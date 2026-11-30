@@ -26,12 +26,13 @@
 </head>
 
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <%- include("../includes/navbar.ejs") %>
 
-  <div class="container">
+  <main id="main-content" class="container wl-main-content" tabindex="-1">
     <%- include("../includes/flash.ejs") %>
     <%- body %>
-  </div>
+  </main>
 
   <%- include("../includes/footer.ejs") %>
   <%- include("../includes/travelGuideButton.ejs") %>

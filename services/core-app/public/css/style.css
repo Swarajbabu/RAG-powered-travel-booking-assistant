@@ -959,3 +959,199 @@ body {
         font-size: 1.7rem;
     }
 }
+
+/* Shared EJS UI polish */
+:root {
+    --wl-brand: #fe424d;
+    --wl-brand-dark: #c93640;
+    --wl-ink: #1c1917;
+    --wl-muted: #78716c;
+    --wl-border: #e7e5e4;
+    --wl-surface: #ffffff;
+    --wl-surface-muted: #fafaf9;
+    --wl-shadow: 0 12px 32px rgba(28, 25, 23, 0.08);
+}
+
+.skip-link {
+    position: fixed;
+    left: 1rem;
+    top: -5rem;
+    z-index: 2000;
+    border-radius: 0.75rem;
+    background: var(--wl-ink);
+    color: #fff;
+    padding: 0.75rem 1rem;
+    text-decoration: none;
+    transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+    top: 1rem;
+    color: #fff;
+}
+
+.wl-main-content {
+    width: 100%;
+    padding-top: 1.25rem;
+    padding-bottom: 2.5rem;
+}
+
+.auth-main-content {
+    min-height: 100vh;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid rgba(254, 66, 77, 0.28);
+    outline-offset: 3px;
+}
+
+.main-navbar {
+    backdrop-filter: blur(14px);
+}
+
+.container .card,
+.auth-main-content .card {
+    border-radius: 1rem !important;
+}
+
+.card {
+    border-color: var(--wl-border) !important;
+}
+
+.card.shadow-sm,
+.shadow-sm {
+    box-shadow: var(--wl-shadow) !important;
+}
+
+.form-control,
+.form-select {
+    min-height: 44px;
+    border-color: #d6d3d1;
+    border-radius: 0.75rem;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--wl-brand);
+    box-shadow: 0 0 0 0.22rem rgba(254, 66, 77, 0.12);
+}
+
+.form-label {
+    color: #44403c;
+}
+
+.btn {
+    min-height: 40px;
+    border-radius: 0.75rem;
+    font-weight: 600;
+}
+
+.btn.rounded-pill {
+    min-height: 42px;
+}
+
+.btn-danger {
+    --bs-btn-bg: var(--wl-brand);
+    --bs-btn-border-color: var(--wl-brand);
+    --bs-btn-hover-bg: var(--wl-brand-dark);
+    --bs-btn-hover-border-color: var(--wl-brand-dark);
+    --bs-btn-active-bg: var(--wl-brand-dark);
+    --bs-btn-active-border-color: var(--wl-brand-dark);
+}
+
+.alert,
+.table,
+.badge {
+    border-radius: 0.75rem;
+}
+
+.table {
+    --bs-table-bg: var(--wl-surface);
+}
+
+.table th {
+    border-bottom-width: 1px;
+    color: #57534e;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.table td,
+.table th {
+    padding: 0.9rem 0.75rem;
+    vertical-align: middle;
+}
+
+.flash {
+    margin-top: 1rem;
+}
+
+.dropdown-menu {
+    animation: wl-dropdown-in 0.12s ease-out;
+}
+
+@keyframes wl-dropdown-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+@media (max-width: 1199.98px) {
+    .wl-main-content {
+        padding-right: max(0.75rem, env(safe-area-inset-right));
+        padding-left: max(0.75rem, env(safe-area-inset-left));
+    }
+
+    .container {
+        --bs-gutter-x: 1.25rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .wl-main-content {
+        padding-top: 0.75rem;
+        padding-bottom: 1.5rem;
+    }
+
+    .wl-main-content h1 {
+        font-size: 1.9rem;
+    }
+
+    .wl-main-content h2 {
+        font-size: 1.55rem;
+    }
+
+    .card {
+        border-radius: 0.9rem !important;
+    }
+
+    .table-responsive {
+        border-radius: 0.75rem;
+    }
+
+    .site-footer {
+        margin-bottom: 0;
+        padding-top: 2.25rem;
+    }
+
+    .travel-guide-button {
+        bottom: 72px;
+    }
+}
