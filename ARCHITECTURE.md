@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `core-app` | Node / Express / EJS | Users, listings, bookings, payments, room sharing, car pools, saved itineraries | Existing app |
 | `rag-service` | Python / FastAPI | PDF ingestion, vector search, chatbot answers (`rag_documents`) | Existing app |
-| `ai-planner-service` | Python | Multi-agent itinerary generation | Not implemented |
+| `ai-planner-service` | Python / FastAPI | Multi-agent itinerary suggestions | Implemented |
 
 The browser communicates only with `core-app`. The Python services are internal:
 
@@ -51,13 +51,10 @@ approval, member chat, and mutually consented contact sharing.
 
 The request/response JSON schemas and endpoint details are maintained in
 [docs/api-contracts.md](docs/api-contracts.md). The RAG service provides
-authenticated `POST /chat`, admin-only PDF ingestion, and `/health`. The future
-planner provides authenticated `POST /plan` and `/health`; it may later return
-a job ID and expose `GET /plan/{jobId}`.
-
-Until the planner exists, itinerary generation responds with HTTP 501 and
-`Planner coming soon`. Saved itinerary listing and viewing remain part of
-`core-app`.
+authenticated `POST /chat`, admin-only PDF ingestion, and `/health`. The
+planner provides authenticated `POST /plan` and `/health`, and currently
+generates synchronous AI suggestions. Venue facts, opening hours, route times,
+and place photos are not independently verified.
 
 ## Deployment
 

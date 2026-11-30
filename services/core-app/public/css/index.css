@@ -1,4 +1,175 @@
 /* Horizontal Filters Scroll & Tax Toggle Styling */
+.listings-hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 2rem;
+    margin: 1.5rem 0 1.25rem;
+    padding: clamp(1.5rem, 3.5vw, 2.75rem);
+    border: 1px solid rgba(28, 25, 23, 0.07);
+    border-radius: 1.5rem;
+    background:
+        radial-gradient(ellipse at 86% 16%, rgba(255, 255, 255, 0.78), transparent 34%),
+        linear-gradient(118deg, #f8eee5 0%, #f5f0e9 48%, #edf3ee 100%);
+}
+
+.listings-hero-copy {
+    max-width: 43rem;
+}
+
+.listings-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin: 0 0 0.85rem;
+    color: #8b4b3b;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.listings-eyebrow span {
+    width: 0.48rem;
+    height: 0.48rem;
+    border-radius: 50%;
+    background: #d94a38;
+}
+
+.listings-hero h1 {
+    max-width: 13ch;
+    margin: 0;
+    color: #1c1917;
+    font-size: clamp(2rem, 4vw, 3.35rem);
+    font-weight: 700;
+    letter-spacing: -0.055em;
+    line-height: 1.08;
+}
+
+.listings-hero-description {
+    max-width: 34rem;
+    margin: 0.9rem 0 0;
+    color: #625c56;
+    font-size: 0.98rem;
+    line-height: 1.65;
+}
+
+.listings-hero-action {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 1.25rem;
+}
+
+.listings-count {
+    display: grid;
+    gap: 0.1rem;
+    color: #57534e;
+    font-size: 0.78rem;
+}
+
+.listings-count strong {
+    color: #1c1917;
+    font-size: 1.55rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.listings-planner-link {
+    border: 1px solid #292524;
+    border-radius: 999px;
+    padding: 0.75rem 1.1rem;
+    background: #292524;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.listings-planner-link:hover,
+.listings-planner-link:focus-visible {
+    border-color: #1c1917;
+    background: #1c1917;
+    color: #fff;
+}
+
+#listingsGridRow {
+    --bs-gutter-y: 1.75rem;
+}
+
+.listing-link:focus-visible {
+    border-radius: 1rem;
+    outline: 3px solid rgba(217, 74, 56, 0.55);
+    outline-offset: 4px;
+}
+
+.listing-card {
+    height: 100%;
+    margin-bottom: 0;
+    overflow: hidden;
+    border-radius: 1rem;
+    background: transparent;
+    transition: transform 180ms ease;
+}
+
+.listing-card .card-img-top {
+    width: 100%;
+    height: auto !important;
+    min-height: 0 !important;
+    aspect-ratio: 4 / 3;
+    border-radius: 1rem !important;
+    object-fit: cover;
+    transition: transform 220ms ease;
+}
+
+.listing-link:hover .listing-card .card-img-top {
+    transform: scale(1.025);
+}
+
+.listing-card .card-body {
+    padding: 0.8rem 0.1rem 0 !important;
+}
+
+.listing-card .listing-title {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}
+
+.listing-location {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.28rem 0 0.42rem;
+    overflow: hidden;
+    color: #78716c;
+    font-size: 0.82rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.listing-location i {
+    color: #a8a29e;
+    font-size: 0.72rem;
+}
+
+.listing-card-price {
+    margin: 0;
+    color: #1c1917;
+    font-size: 0.88rem;
+}
+
+.listing-card-price .listing-price {
+    font-weight: 700;
+}
+
+.card-wishlist-btn {
+    width: 2.5rem !important;
+    height: 2.5rem !important;
+    backdrop-filter: blur(8px);
+}
+
 #filters-container {
     display: flex;
     align-items: center;
@@ -66,6 +237,7 @@
 }
 
 .filter {
+    display: block;
     text-align: center;
     margin-right: 1.5rem;
     padding-top: 0.5rem;
@@ -75,6 +247,7 @@
     color: #57534e;
     transition: opacity 0.15s ease, color 0.15s ease;
     border-bottom: 2px solid transparent;
+    text-decoration: none;
 }
 
 .filter:hover {
@@ -142,6 +315,17 @@
 
 /* Tablet & Mobile Breakpoints */
 @media (max-width: 991.98px) {
+    .listings-hero {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 1.25rem;
+    }
+
+    .listings-hero-action {
+        width: 100%;
+        justify-content: space-between;
+    }
+
     #filters-container {
         flex-direction: column;
         align-items: stretch;
@@ -163,6 +347,24 @@
 }
 
 @media (max-width: 575.98px) {
+    .listings-hero {
+        margin-top: 1rem;
+        border-radius: 1.15rem;
+    }
+
+    .listings-hero h1 {
+        font-size: clamp(1.9rem, 8vw, 2.5rem);
+    }
+
+    .listings-hero-description {
+        font-size: 0.9rem;
+    }
+
+    #listingsGridRow {
+        --bs-gutter-x: 1rem;
+        --bs-gutter-y: 1.4rem;
+    }
+
     .scroll-btn {
         width: 1.75rem;
         height: 1.75rem;

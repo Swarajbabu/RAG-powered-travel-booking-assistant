@@ -5,7 +5,7 @@
       <div class="d-flex justify-content-between align-items-md-center flex-column flex-md-row gap-3 mb-4">
         <div>
           <h2 class="fw-bold mb-1"><i class="fa-solid fa-route text-danger me-2"></i>AI Personalized Trip Planner</h2>
-          <p class="text-muted mb-0">Generate day-wise routes with attraction recommendations, estimated distances, and travel times.</p>
+          <p class="text-muted mb-0">Generate a day-wise plan with estimated visit durations and an automatically calculated exploration pace.</p>
         </div>
         <div class="flex-shrink-0">
           <a href="/itineraries" class="btn btn-outline-dark rounded-pill px-3 py-2 fw-semibold text-nowrap">
@@ -47,9 +47,10 @@
             <div class="col-sm-6">
               <label for="pace" class="form-label fw-semibold small">Exploration Pace</label>
               <select id="pace" name="itinerary[pace]" class="form-select rounded-3">
-                <option value="relaxed" <%= prefill.pace === 'relaxed' ? 'selected' : '' %>>Relaxed (3 stops / day)</option>
-                <option value="balanced" <%= !prefill.pace || prefill.pace === 'balanced' ? 'selected' : '' %>>Balanced (4 stops / day)</option>
-                <option value="packed" <%= prefill.pace === 'packed' ? 'selected' : '' %>>Packed (5 stops / day)</option>
+                <option value="auto" <%= !prefill.pace || prefill.pace === 'auto' ? 'selected' : '' %>>Auto — calculate from estimated visit time and available hours</option>
+                <option value="relaxed" <%= prefill.pace === 'relaxed' ? 'selected' : '' %>>Relaxed — fewer stops and more free time</option>
+                <option value="balanced" <%= prefill.pace === 'balanced' ? 'selected' : '' %>>Balanced — moderate daily workload</option>
+                <option value="packed" <%= prefill.pace === 'packed' ? 'selected' : '' %>>Packed — prioritize more stops</option>
               </select>
             </div>
             <div class="col-sm-6">
@@ -59,6 +60,33 @@
                 <option value="transit" <%= prefill.travelMode === 'transit' ? 'selected' : '' %>>Local Transit</option>
                 <option value="walking" <%= prefill.travelMode === 'walking' ? 'selected' : '' %>>Walking</option>
               </select>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+              <label for="countMode" class="form-label fw-semibold small">How many places?</label>
+              <select id="countMode" name="itinerary[countMode]" class="form-select rounded-3">
+                <option value="auto" <%= !prefill.countMode || prefill.countMode === 'auto' ? 'selected' : '' %>>Auto — based on hours and pace</option>
+                <option value="per_day" <%= prefill.countMode === 'per_day' ? 'selected' : '' %>>Choose places per day</option>
+                <option value="total" <%= prefill.countMode === 'total' ? 'selected' : '' %>>Choose total places for the trip</option>
+              </select>
+            </div>
+            <div class="col-sm-3" id="placesPerDayGroup" hidden>
+              <label for="placesPerDay" class="form-label fw-semibold small">Places per day</label>
+              <input type="number" id="placesPerDay" name="itinerary[placesPerDay]" min="1" max="8" class="form-control rounded-3" value="<%= prefill.placesPerDay || 3 %>">
+            </div>
+            <div class="col-sm-3" id="totalPlacesGroup" hidden>
+              <label for="totalPlaces" class="form-label fw-semibold small">Total places</label>
+              <input type="number" id="totalPlaces" name="itinerary[totalPlaces]" min="1" max="84" class="form-control rounded-3" value="<%= prefill.totalPlaces || 6 %>">
+            </div>
+            <div class="col-sm-6">
+              <label for="startDate" class="form-label fw-semibold small">Trip start date <span class="text-muted fw-normal">(optional)</span></label>
+              <input type="date" id="startDate" name="itinerary[startDate]" class="form-control rounded-3" value="<%= prefill.startDate || '' %>">
+            </div>
+            <div class="col-sm-6">
+              <label for="dailyBudget" class="form-label fw-semibold small">Daily budget per person (INR) <span class="text-muted fw-normal">(optional)</span></label>
+              <input type="number" id="dailyBudget" name="itinerary[dailyBudget]" min="0" max="10000000" step="100" class="form-control rounded-3" value="<%= prefill.dailyBudget || '' %>" placeholder="e.g. 3000">
             </div>
           </div>
 
@@ -79,6 +107,10 @@
             </div>
           </div>
 
+          <p class="small text-muted mb-3">
+            Recommendations and visit durations are AI estimates, not verified listings. Auto pace uses available hours, visit duration, route estimates when available, and a 20-minute between-stop allowance. Check local details and opening hours before visiting.
+          </p>
+
           <div class="d-grid">
             <button type="submit" class="btn btn-danger rounded-pill py-2 fw-semibold shadow-sm" id="generateItineraryBtn">
               <i class="fa-solid fa-wand-magic-sparkles me-2"></i>Generate Personalized Itinerary
@@ -91,6 +123,25 @@
 </div>
 
 <script>
+  const countModeSelect = document.getElementById("countMode");
+  const placesPerDayGroup = document.getElementById("placesPerDayGroup");
+  const totalPlacesGroup = document.getElementById("totalPlacesGroup");
+  const placesPerDayInput = document.getElementById("placesPerDay");
+  const totalPlacesInput = document.getElementById("totalPlaces");
+
+  function updatePlaceCountFields() {
+    const mode = countModeSelect.value;
+    placesPerDayGroup.hidden = mode !== "per_day";
+    totalPlacesGroup.hidden = mode !== "total";
+    placesPerDayInput.required = mode === "per_day";
+    totalPlacesInput.required = mode === "total";
+    placesPerDayInput.disabled = mode !== "per_day";
+    totalPlacesInput.disabled = mode !== "total";
+  }
+
+  countModeSelect.addEventListener("change", updatePlaceCountFields);
+  updatePlaceCountFields();
+
   document.getElementById("itineraryGeneratorForm").addEventListener("submit", function () {
     const btn = document.getElementById("generateItineraryBtn");
     if (btn && this.checkValidity()) {

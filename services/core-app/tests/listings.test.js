@@ -293,6 +293,9 @@ describe("Demo Mode Authz, Wishlist & Host Dashboard Tests", () => {
         // 1. HTML request renders lazy loading container, sentinel, and NO numbered pagination
         const htmlRes = await request(app).get("/listings");
         expect(htmlRes.status).toBe(200);
+        expect(htmlRes.text).toContain('<header class="listings-hero">');
+        expect(htmlRes.text).toMatch(/<strong>15<\/strong>\s*<span>unique stays to explore<\/span>/);
+        expect(htmlRes.text).toContain('<a href="/listings" class="filter');
         expect(htmlRes.text).toContain('id="lazyLoadContainer"');
         expect(htmlRes.text).toContain('id="lazyLoadSentinel"');
         expect(htmlRes.text).toContain('id="lazyLoadSpinner"');

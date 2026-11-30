@@ -3,6 +3,7 @@ const Booking = require("../models/booking");
 const TripItinerary = require("../models/itinerary");
 const ExpressError = require("../utils/ExpressError");
 const plannerClient = require("../services/plannerClient");
+const logger = require("../config/logger");
 
 const ITINERARY_INTERESTS = [
     "Nature", "Adventure", "Heritage", "Culture",
@@ -135,7 +136,7 @@ function deriveScheduleAndPace({ listing, user }) {
         travelMode = "transit";
     }
 
-    return { pace, dailyHours, dailyStartTime, travelMode };
+    return { pace: "auto", dailyHours, dailyStartTime, travelMode };
 }
 
 function buildPlannerPrefill({ booking = null, listing = null, user = null, queryDays = null }) {
@@ -163,6 +164,13 @@ function buildPlannerPrefill({ booking = null, listing = null, user = null, quer
         pace,
         travelMode,
         interests,
+        countMode: "auto",
+        placesPerDay: "",
+        totalPlaces: "",
+        startDate: booking && booking.checkIn
+            ? new Date(booking.checkIn).toISOString().slice(0, 10)
+            : "",
+        dailyBudget: "",
         bookingId: booking ? booking._id.toString() : "",
         listingId: activeListing ? activeListing._id.toString() : "",
         stayTitle: activeListing ? activeListing.title : "",
@@ -216,17 +224,79 @@ module.exports.generateItinerary = async (req, res) => {
         ? interestsRaw.filter(Boolean)
         : (typeof interestsRaw === "string" && interestsRaw.trim() ? [interestsRaw.trim()] : []);
 
-    const result = await plannerClient.generate({
+    let matchedBooking = null;
+    let matchedListing = null;
+    if (payload.bookingId) {
+        matchedBooking = await Booking.findById(payload.bookingId).populate("listing");
+        if (!matchedBooking || !matchedBooking.guest || !matchedBooking.guest.equals(req.user._id) || !matchedBooking.listing) {
+            throw new ExpressError(403, "You cannot attach this itinerary to that booking.");
+        }
+        matchedListing = matchedBooking.listing;
+    } else if (payload.listingId) {
+        matchedListing = await Listing.findById(payload.listingId);
+        if (!matchedListing) {
+            throw new ExpressError(404, "The selected stay could not be found.");
+        }
+    }
+
+    const plannerRequest = {
         destination: payload.destination,
         days: Number(payload.days),
         hoursPerDay: Number(payload.dailyHours || 8),
-        placesPerDay: payload.pace === "relaxed" ? 3 : payload.pace === "packed" ? 5 : 4,
+        countMode: payload.countMode || "auto",
+        dailyStartTime: payload.dailyStartTime || "09:00",
+        pace: payload.pace || "auto",
+        travelMode: payload.travelMode || "driving",
+        startDate: payload.startDate || null,
+        dailyBudget: payload.dailyBudget === "" || payload.dailyBudget === undefined
+            ? null
+            : Number(payload.dailyBudget),
         interests
+    };
+    if (payload.countMode === "per_day") {
+        plannerRequest.placesPerDay = Number(payload.placesPerDay);
+    } else if (payload.countMode === "total") {
+        plannerRequest.totalPlaces = Number(payload.totalPlaces);
+    }
+
+    const plannerResult = await plannerClient.generate(plannerRequest);
+
+    if (plannerResult.status !== 200) {
+        logger.warn(`Planner service returned HTTP ${plannerResult.status}: ${plannerResult.error}`);
+        return res.status(plannerResult.status).render("error.ejs", {
+            err: { statusCode: plannerResult.status, message: plannerResult.error }
+        });
+    }
+
+    const plan = plannerResult.plan;
+    const itinerary = await TripItinerary.create({
+        user: req.user._id,
+        booking: matchedBooking ? matchedBooking._id : null,
+        listing: matchedListing ? matchedListing._id : null,
+        destination: plan.destination,
+        startCoordinates: plan.startCoordinates,
+        days: plan.days,
+        dailyStartTime: plan.dailyStartTime,
+        dailyHours: plan.dailyHours,
+        pace: plan.pace,
+        paceSelection: plan.paceSelection,
+        travelMode: plan.travelMode,
+        interests: plan.interests,
+        countMode: plan.countMode,
+        placesPerDay: plan.placesPerDay,
+        totalPlaces: plan.totalPlaces,
+        startDate: plan.startDate,
+        dailyBudget: plan.dailyBudget,
+        sourceProvider: plan.sourceProvider,
+        generatedContentNotice: plan.generatedContentNotice,
+        warnings: plan.warnings,
+        totalDistanceKm: plan.totalDistanceKm,
+        totalTravelMins: plan.totalTravelMins,
+        dayPlans: plan.dayPlans
     });
 
-    return res.status(result.status).render("error.ejs", {
-        err: { statusCode: result.status, message: result.error }
-    });
+    req.flash("success", "Your AI itinerary is ready. Review the suggestions before you travel.");
+    return res.redirect(`/itineraries/${itinerary._id}`);
 };
 
 module.exports.listItineraries = async (req, res) => {

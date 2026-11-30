@@ -18,3 +18,5 @@ services/rag-service/.venv/
 services/rag-service/**/.env
 services/rag-service/__pycache__/
 services/rag-service/**/__pycache__/
+services/ai-planner-service/.pytest_cache/
+services/ai-planner-service/**/__pycache__/

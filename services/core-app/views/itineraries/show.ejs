@@ -15,17 +15,45 @@
           <i class="fa-solid fa-wand-magic-sparkles me-1"></i>
           Saved itinerary
         </span>
-        <span><strong>Total Route:</strong> <%= itinerary.totalDistanceKm %> km</span>
+        <% if (itinerary.totalDistanceKm > 0) { %>
+          <span><strong>Total Route:</strong> <%= itinerary.totalDistanceKm %> km</span>
+          <span>&bull;</span>
+        <% } %>
+        <% if (itinerary.totalTravelMins > 0) { %>
+          <span><strong>Est. Travel Time:</strong> <%= itinerary.totalTravelMins %> mins</span>
+          <span>&bull;</span>
+        <% } %>
         <span>&bull;</span>
-        <span><strong>Est. Travel Time:</strong> <%= itinerary.totalTravelMins %> mins</span>
-        <span>&bull;</span>
-        <span><strong>Pace:</strong> <%= itinerary.pace %> (<%= itinerary.dailyHours %>h/day via <%= itinerary.travelMode %>)</span>
+        <span><strong>Pace:</strong> <%= itinerary.pace %><%= itinerary.paceSelection === 'auto' ? ' (calculated)' : ' (selected)' %> (<%= itinerary.dailyHours %>h/day via <%= itinerary.travelMode %>)</span>
+        <% if (itinerary.averageVisitMins > 0) { %>
+          <span>&bull;</span>
+          <span><strong>Average visit:</strong> <%= itinerary.averageVisitMins %> mins</span>
+        <% } %>
+        <% if (itinerary.startDate) { %>
+          <span>&bull;</span>
+          <span><strong>Starts:</strong> <%= new Date(itinerary.startDate).toLocaleDateString() %></span>
+        <% } %>
+        <% if (itinerary.dailyBudget !== null && itinerary.dailyBudget !== undefined) { %>
+          <span>&bull;</span>
+          <span><strong>Daily budget:</strong> INR <%= itinerary.dailyBudget %> / person</span>
+        <% } %>
       </div>
     </div>
     <a href="/itineraries/new" class="btn btn-outline-dark rounded-pill px-3 fw-semibold">
       <i class="fa-solid fa-rotate-right me-1"></i>Plan Another Trip
     </a>
   </div>
+
+  <% if (itinerary.generatedContentNotice) { %>
+    <div class="alert alert-warning rounded-3 mb-4" role="status">
+      <i class="fa-solid fa-circle-info me-1"></i><%= itinerary.generatedContentNotice %>
+      <% if (itinerary.warnings && itinerary.warnings.length) { %>
+        <ul class="mb-0 mt-2">
+          <% itinerary.warnings.forEach(function(warning) { %><li><%= warning %></li><% }); %>
+        </ul>
+      <% } %>
+    </div>
+  <% } %>
 
   <div class="row g-4">
     <!-- Day-wise Timeline -->
@@ -47,9 +75,22 @@
               <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom">
                 <h5 class="fw-bold mb-0">Day <%= day.dayNumber %>: <%= day.theme %></h5>
                 <span class="text-muted small">
-                  <i class="fa-solid fa-road me-1 text-danger"></i><%= day.estimatedDistanceKm %> km &bull;
-                  <i class="fa-regular fa-clock ms-1 me-1 text-danger"></i><%= day.estimatedTravelMins %> mins transit
+                  <% if (day.estimatedDistanceKm > 0 || day.estimatedTravelMins > 0) { %>
+                    <i class="fa-solid fa-road me-1 text-danger"></i><%= day.estimatedDistanceKm %> km &bull;
+                    <i class="fa-regular fa-clock ms-1 me-1 text-danger"></i><%= day.estimatedTravelMins %> mins transit
+                  <% } else { %>
+                    Route distance and travel time are not available
+                  <% } %>
                 </span>
+              </div>
+              <div class="d-flex flex-wrap gap-3 small mb-3">
+                <span><strong>Day pace:</strong> <%= day.pace %> (<%= day.workloadPercent %>% of available time)</span>
+                <span><strong>Visits:</strong> <%= day.visitTimeMins %> mins</span>
+                <span><strong>Between-stop allowance:</strong> <%= day.transitionBufferMins %> mins</span>
+                <span><strong>Planned:</strong> <%= day.plannedTimeMins %> / <%= day.availableTimeMins %> mins</span>
+                <% if (day.averageVisitMins > 0) { %>
+                  <span><strong>Avg. visit:</strong> <%= day.averageVisitMins %> mins</span>
+                <% } %>
               </div>
 
               <% if (!day.stops || day.stops.length === 0) { %>
@@ -64,14 +105,29 @@
                           <span class="fw-bold text-dark"><%= stop.name %></span>
                           <span class="badge bg-white text-secondary border ms-1"><%= stop.category %></span>
                         </div>
-                        <span class="small fw-semibold text-secondary">
-                          <i class="fa-regular fa-clock me-1"></i><%= stop.arrivalTime %> (<%= stop.durationMins %> mins)
-                        </span>
+                        <% if (stop.optional) { %>
+                          <span class="small fw-semibold text-warning-emphasis">Optional — outside the available time window</span>
+                        <% } else { %>
+                          <span class="small fw-semibold text-secondary">
+                            <i class="fa-regular fa-clock me-1"></i><%= stop.arrivalTime %> (<%= stop.durationMins %> mins)
+                          </span>
+                        <% } %>
                       </div>
                       <p class="small text-secondary mb-2"><%= stop.description %></p>
+                      <% if (Array.isArray(stop.images) && stop.images.length > 0) { %>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                          <% stop.images.forEach(function(imageUrl) { %>
+                            <img src="<%= imageUrl %>" alt="Image for <%= stop.name %>" class="rounded-3" loading="lazy" style="width: 120px; height: 80px; object-fit: cover;">
+                          <% }); %>
+                        </div>
+                      <% } %>
                       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
                         <div class="d-flex flex-wrap gap-3">
-                          <span><i class="fa-solid fa-route me-1 text-danger"></i><%= stop.distanceFromPrevKm %> km / <%= stop.travelMinsFromPrev %> mins from previous</span>
+                          <% if (stop.distanceFromPrevKm > 0 || stop.travelMinsFromPrev > 0) { %>
+                            <span><i class="fa-solid fa-route me-1 text-danger"></i><%= stop.distanceFromPrevKm %> km / <%= stop.travelMinsFromPrev %> mins from previous</span>
+                          <% } else if (stop.coordinateSource) { %>
+                            <span><i class="fa-solid fa-location-dot me-1 text-danger"></i>Map coordinates from <%= stop.coordinateSource %>; route time not calculated</span>
+                          <% } %>
                           <% if (stop.tips) { %>
                             <span><i class="fa-regular fa-lightbulb me-1 text-warning"></i><%= stop.tips %></span>
                           <% } %>
@@ -91,6 +147,50 @@
                   <% }); %>
                 </div>
               <% } %>
+
+              <% if (day.foodRecommendations && day.foodRecommendations.length) { %>
+                <section class="mt-4">
+                  <h6 class="fw-bold"><i class="fa-solid fa-utensils text-danger me-1"></i>Local food ideas</h6>
+                  <div class="row g-2">
+                    <% day.foodRecommendations.forEach(function(food) { %>
+                      <div class="col-md-6"><div class="border rounded-3 p-3 h-100">
+                        <div class="fw-semibold"><%= food.name %><% if (food.dish) { %> — <%= food.dish %><% } %></div>
+                        <p class="small text-muted mb-0"><%= food.description %></p>
+                      </div></div>
+                    <% }); %>
+                  </div>
+                </section>
+              <% } %>
+
+              <% if (day.shoppingRecommendations && day.shoppingRecommendations.length) { %>
+                <section class="mt-4">
+                  <h6 class="fw-bold"><i class="fa-solid fa-bag-shopping text-danger me-1"></i>Shopping ideas</h6>
+                  <div class="row g-2">
+                    <% day.shoppingRecommendations.forEach(function(item) { %>
+                      <div class="col-md-6"><div class="border rounded-3 p-3 h-100">
+                        <div class="fw-semibold"><%= item.item %></div>
+                        <% if (item.where) { %><div class="small text-secondary">Look for it around <%= item.where %></div><% } %>
+                        <p class="small text-muted mb-0"><%= item.description %></p>
+                      </div></div>
+                    <% }); %>
+                  </div>
+                </section>
+              <% } %>
+
+              <% if (day.photoSpots && day.photoSpots.length) { %>
+                <section class="mt-4">
+                  <h6 class="fw-bold"><i class="fa-solid fa-camera text-danger me-1"></i>Photo opportunities</h6>
+                  <div class="row g-2">
+                    <% day.photoSpots.forEach(function(photo) { %>
+                      <div class="col-md-6"><div class="border rounded-3 p-3 h-100">
+                        <div class="fw-semibold"><%= photo.name %></div>
+                        <p class="small text-muted mb-0"><%= photo.tip %></p>
+                        <span class="small text-secondary">Suggested time: <%= photo.bestTimeOfDay %></span>
+                      </div></div>
+                    <% }); %>
+                  </div>
+                </section>
+              <% } %>
             </div>
           </div>
         <% }); %>
@@ -101,7 +201,7 @@
     <div class="col-lg-5">
       <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border border-light-subtle sticky-top sticky-top-lg-only" style="top: 85px;">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-          <h6 class="fw-bold mb-0"><i class="fa-solid fa-map-pin text-danger me-1"></i>Route Map (<span id="activeDayLabel">Day 1</span>)</h6>
+          <h6 class="fw-bold mb-0"><i class="fa-solid fa-map-pin text-danger me-1"></i>Stop Map (<span id="activeDayLabel">Day 1</span>)</h6>
           <button type="button" id="openDayRouteMapsBtn" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold">
             <i class="fa-solid fa-diamond-turn-right me-1"></i>Open in Maps
           </button>
@@ -153,6 +253,14 @@
       });
     });
 
+    const startAnchor = Array.isArray(itineraryData.startCoordinates) && itineraryData.startCoordinates.length === 2
+      ? itineraryData.startCoordinates
+      : null;
+    const firstLocatedStop = (itineraryData.dayPlans || [])
+      .flatMap((day) => Array.isArray(day.stops) ? day.stops : [])
+      .find((stop) => Array.isArray(stop.coordinates) && stop.coordinates.length === 2);
+    const anchor = startAnchor || (firstLocatedStop ? firstLocatedStop.coordinates : null);
+
     const openDayBtn = document.getElementById("openDayRouteMapsBtn");
     if (openDayBtn) {
       openDayBtn.addEventListener("click", function () {
@@ -161,14 +269,13 @@
         const validStops = (day && Array.isArray(day.stops) ? day.stops : [])
           .filter((s) => Array.isArray(s.coordinates) && s.coordinates.length >= 2);
         if (validStops.length === 0) {
-          const anchorCoords = Array.isArray(itineraryData.startCoordinates) && itineraryData.startCoordinates.length === 2
-            ? itineraryData.startCoordinates
-            : [78.4867, 17.3850];
-          window.wlOpenMapsDirections({
-            lng: anchorCoords[0],
-            lat: anchorCoords[1],
-            travelMode: itineraryData.travelMode
-          });
+          if (startAnchor) {
+            window.wlOpenMapsDirections({
+              lng: startAnchor[0],
+              lat: startAnchor[1],
+              travelMode: itineraryData.travelMode
+            });
+          }
           return;
         }
         const finalStop = validStops[validStops.length - 1];
@@ -191,9 +298,11 @@
     }
 
     mapboxgl.accessToken = itineraryMapToken;
-    const anchor = Array.isArray(itineraryData.startCoordinates) && itineraryData.startCoordinates.length === 2
-      ? itineraryData.startCoordinates
-      : [78.4867, 17.3850];
+
+    if (!anchor) {
+      mapContainer.innerHTML = '<div class="d-flex align-items-center justify-content-center h-100 bg-light text-muted rounded-3 p-3 text-center">No map coordinates are available for this itinerary. Recommendations are still available in the day plan.</div>';
+      return;
+    }
 
     const map = new mapboxgl.Map({
       container: "itineraryMap",
@@ -213,18 +322,21 @@
       const label = document.getElementById("activeDayLabel");
       if (label) label.textContent = "Day " + dayNumber;
 
-      const coords = [anchor];
-      const anchorPopup = document.createElement("div");
-      const anchorTitle = document.createElement("strong");
-      anchorTitle.textContent = "Stay / Trip Start";
-      anchorPopup.appendChild(anchorTitle);
-      anchorPopup.appendChild(createDirectionsBtn(anchor, "Navigate Here from My Location"));
-      activeMarkers.push(
-        new mapboxgl.Marker({ color: "#111827" })
-          .setLngLat(anchor)
-          .setPopup(new mapboxgl.Popup({ offset: 20 }).setDOMContent(anchorPopup))
-          .addTo(map)
-      );
+      const coords = [];
+      if (startAnchor) {
+        coords.push(startAnchor);
+        const anchorPopup = document.createElement("div");
+        const anchorTitle = document.createElement("strong");
+        anchorTitle.textContent = "Trip Start";
+        anchorPopup.appendChild(anchorTitle);
+        anchorPopup.appendChild(createDirectionsBtn(startAnchor, "Navigate Here from My Location"));
+        activeMarkers.push(
+          new mapboxgl.Marker({ color: "#111827" })
+            .setLngLat(startAnchor)
+            .setPopup(new mapboxgl.Popup({ offset: 20 }).setDOMContent(anchorPopup))
+            .addTo(map)
+        );
+      }
 
       if (day && Array.isArray(day.stops)) {
         day.stops.forEach((stop) => {
@@ -235,7 +347,10 @@
           const h = document.createElement("strong");
           h.textContent = "#" + stop.order + " " + stop.name;
           const p = document.createElement("div");
-          p.textContent = stop.arrivalTime + " • " + stop.durationMins + " mins (" + stop.distanceFromPrevKm + " km)";
+          p.textContent = stop.arrivalTime + " • " + stop.durationMins + " mins";
+          if (stop.distanceFromPrevKm > 0) {
+            p.textContent += " (" + stop.distanceFromPrevKm + " km)";
+          }
           pop.appendChild(h);
           pop.appendChild(p);
           pop.appendChild(createDirectionsBtn(stop.coordinates, "Navigate from My Location"));
@@ -261,7 +376,7 @@
         coords.forEach((c) => bounds.extend(c));
         map.fitBounds(bounds, { padding: 45, maxZoom: 13 });
       } else {
-        map.flyTo({ center: anchor, zoom: 11 });
+        map.flyTo({ center: coords[0] || anchor, zoom: 11 });
       }
     }
 

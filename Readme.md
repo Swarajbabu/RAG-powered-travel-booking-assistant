@@ -45,6 +45,7 @@ A production-grade, full-stack vacation rental & solo travel companion matching 
 ## 📑 Table of Contents
 
 - [About The Project](#-about-the-project)
+- [RAG Chatbot & Authentication Walkthrough](#-rag-chatbot--authentication-walkthrough)
 - [Key Features](#-key-features)
   - [👥 Solo Room Sharing & Companion Matching](#-solo-room-sharing--companion-matching)
   - [🤖 AI Travel Planner & Chatbot](#-ai-travel-planner--chatbot)
@@ -79,6 +80,97 @@ A production-grade, full-stack vacation rental & solo travel companion matching 
 
 ---
 
+## 🤖 RAG Chatbot & Authentication Walkthrough
+
+This walkthrough follows the two flows that make the travel assistant useful and safe: how a question is grounded in Wanderlust's own documents, and how people create and use accounts.
+
+### How the RAG chat works
+
+```text
+Browser chatbot
+  -> core-app POST /api/chat (session + CSRF, public endpoint)
+  -> rag-service POST /chat (X-Service-Secret, private service-to-service call)
+  -> sentence-transformers embedding
+  -> MongoDB Atlas Vector Search on wanderlust.rag_documents
+  -> Gemini answer grounded in the retrieved PDF passages
+  -> answer and source file/page references back to the browser
+```
+
+The browser never receives the internal service secret. RAG chat is available without signing in; the core app forwards its session ID and the UI's recent turns, but the service does not persist conversations and currently grounds each answer on the current question and retrieved PDF passages. It is separate from Passport authentication, and a RAG outage does not prevent browsing or booking.
+
+#### 1. Configure services
+
+Use Node.js 18–22 for `core-app` (per its `package.json`) and Python 3.10 or later for `rag-service`. Create a MongoDB Atlas database user and connection string, a Google Gemini API key, and a long random service secret. Configure Atlas Network Access to allow the machines running the app and RAG service.
+
+From the repository root, copy `.env.example` to `.env`, then edit it with your local credentials. Set at least:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+```dotenv
+MONGODB_ATLAS=mongodb+srv://<user>:<password>@<cluster>/wanderlust
+SECRET=<long-random-session-and-csrf-secret>
+GEMINI_API_KEY=<your-gemini-api-key>
+RAG_SERVICE_URL=http://localhost:8000
+RAG_SERVICE_SECRET=<shared-random-service-secret>
+RAG_CHAT_ENABLED=true
+```
+
+The RAG service loads `services/rag-service/.env` first and the repository-root `.env` for any missing values. If you also create a service-specific `.env`, set the **same** `MONGODB_ATLAS`, `GEMINI_API_KEY`, and `RAG_SERVICE_SECRET` values there. Keep secrets out of source control.
+
+MongoDB Atlas must have a Vector Search index named `rag_vector_index` on database `wanderlust`, collection `rag_documents`. Configure its vector field as `embedding`, with **384 dimensions** and **cosine** similarity. This matches the `sentence-transformers/all-MiniLM-L6-v2` model used to embed documents and questions.
+
+The core app validates additional settings at startup, including `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `MAP_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL`. For local Google sign-in, register `http://localhost:8080/auth/google/callback` as an authorized redirect URI and use that value for `GOOGLE_CALLBACK_URL`. Set `PORT` if you want the core app on a different port, and update the callback URL to match.
+
+#### 2. Install and start the RAG service
+
+In PowerShell, from the repository root:
+
+```powershell
+py -m venv services\rag-service\.venv
+.\services\rag-service\.venv\Scripts\python -m pip install -r services\rag-service\requirements.txt
+.\services\rag-service\.venv\Scripts\python -m uvicorn main:app --app-dir services\rag-service --reload --port 8000
+```
+
+The first startup downloads the sentence-transformer model. Check `http://localhost:8000/health`; a healthy service returns `{"status":"ok"}`.
+
+#### 3. Index the provided guides
+
+The PDFs in `services/rag-service/documents/` are the chatbot's knowledge base. Ingest each PDF with the RAG service's local Swagger page at `http://localhost:8000/docs`: open `POST /ingest`, provide the matching `X-Service-Secret` header, select a PDF, and execute. The endpoint accepts one PDF per request (maximum 25 MB). It extracts text page-by-page, splits it into overlapping chunks, stores 384-value embeddings and source/page metadata in Atlas, and removes stale chunks for that same file.
+
+`POST /ingest` is not routed through `core-app` and is protected by the internal service secret, not by a browser login or an application admin-role check. Keep the RAG service private; only trusted internal tooling should be able to call this endpoint.
+
+#### 4. Start the web app and try a question
+
+In a second PowerShell window:
+
+```powershell
+Set-Location services\core-app
+npm ci
+npm run dev
+```
+
+Open `http://localhost:8080`, open the floating travel assistant, and ask a question answerable from an ingested guide, such as a question about room sharing or a listed policy. The UI displays the answer and source document references. If the retrieved passages are insufficient, the assistant says it could not find reliable information rather than inventing an answer.
+
+The browser sends the message to `POST /api/chat`. The core app validates the message, applies a 20-request-per-10-minute rate limit, includes its service secret in the internal request, and enforces a 10-second default timeout. Set `RAG_CHAT_ENABLED=false` to turn off chat. The internal FastAPI `POST /chat` independently requires the matching `X-Service-Secret`.
+
+#### How account sign-in works
+
+The core app uses Passport and Mongo-backed sessions; the RAG service secret is not a user credential.
+
+1. **Create an account:** open `/signup` and submit a username, email, and password. Passport Local Mongoose stores a password hash. The app creates a six-digit OTP, stores only its bcrypt hash with a 10-minute expiry, emails the code, and starts a session.
+2. **Verify email:** submit the code at `/login/otp/verify`. A correct, unexpired OTP is cleared and marks the account's email verified. Local signup's session is established before verification, but operations guarded by `isEmailVerified` redirect to verification until the email is confirmed.
+3. **Sign in:** use `/login` for username/password, `/login/otp/request` followed by `/login/otp/verify` for passwordless email sign-in, or `/auth/google` for Google OAuth. Google OAuth creates or links an account by email and marks it verified. Set up the Google OAuth client and callback URI in the environment before using Google sign-in.
+4. **Recover access:** `/forgot-password` sends a reset link when the email exists. The response is intentionally generic; the random reset token expires after one hour. Submitting a new password clears the token.
+5. **Sign out:** `/logout` ends the Passport login session. `/guest-login` is also available for demo/evaluation access.
+
+Sessions are stored in MongoDB via `connect-mongo`; the session cookie is HTTP-only and lasts seven days. Production cookies are secure by default (`COOKIE_SECURE` can explicitly override this). State-changing browser requests use CSRF protection. Password, password-reset, and OTP endpoints are rate-limited outside tests (10 attempts per 15 minutes for local auth/reset; 5 per 15 minutes per IP and email for OTP). Google OAuth and guest login use their own flows. `SMTP_USER` and `SMTP_PASS` enable actual email delivery; without them, the development email transport writes message contents to the app log for local testing.
+
+To verify the relevant flows, run `npm test -- --runTestsByPath tests/auth.test.js tests/chat.test.js` from `services/core-app`, and run `pytest` from `services/rag-service`. The core-app chat tests mock the Python call; they do not replace a live Atlas/Gemini end-to-end check.
+
+---
+
 ## ✨ Key Features
 
 ### 👥 Solo Room Sharing & Companion Matching
@@ -92,9 +184,9 @@ A production-grade, full-stack vacation rental & solo travel companion matching 
 - **Cancellation & Unresponsive Member Flow:** If a companion fails to complete payment or abandons the pool, the initiator can cancel the request with structured reasons and claim their refund.
 
 ### 🤖 AI Travel Planner & Chatbot
-- **Gemini AI Multi-Day Itinerary Engine:** Generates comprehensive daily schedules (Day 1..Day 14) with activities, estimated costs, recommended homestays, and packing advice.
-- **Interactive Route Map:** Plotted on Mapbox GL with connected coordinates showing exact sequence of daily stops.
-- **RAG Chatbot Implementation:** The floating UI is present, and MongoDB Atlas Vector Search is configured with `wanderlust.rag_documents` and `rag_vector_index` (384 dimensions, cosine similarity). PDF ingestion and Python FastAPI retrieval are currently being implemented.
+- **Multi-Agent AI Itinerary Suggestions:** Parallel Gemini specialists suggest attractions, local food, shopping ideas, and photography/adventure stops. Travelers can choose automatic place counts, places per day, or a trip total.
+- **Mapbox Stop Map:** Geocoded recommendations appear as markers when coordinates are available. The current planner does not verify venue hours/prices, calculate route durations, or provide place photos; it labels these limitations in saved plans.
+- **Grounded RAG Chatbot:** A floating chat UI sends questions through `core-app` to a private FastAPI service, retrieves relevant PDF chunks with MongoDB Atlas Vector Search, and generates Gemini answers with document/page citations.
 
 ### 🏡 Property Listings & Infinite Scroll
 - **Infinite Scroll Lazy Loading:** Responsive grid that asynchronously fetches the next batch of properties (`/listings?format=json&page=...`) using `IntersectionObserver`, with fallback "Load More Stays" button and spinner.
@@ -116,7 +208,8 @@ A production-grade, full-stack vacation rental & solo travel companion matching 
 - **Instant Wishlist (Save to Favorites):** One-click AJAX heart button on property cards, organized in a dedicated `/profile/wishlist` dashboard.
 
 ### 🔐 Authentication & Authorization
-- **Multi-Strategy Passport Auth:** Local email/username + password, Google OAuth 2.0, and passwordless email OTP.
+- **Multi-Strategy Passport Auth:** Username + password, Google OAuth 2.0, and passwordless email OTP, with email verification during local signup and expiring password-reset links.
+- **Persistent Sessions & Guarded Actions:** MongoDB-backed sessions, CSRF protection, rate-limited authentication routes, verified-email checks, and ownership/participant authorization.
 - **Strict Role-Based Middleware:** Ownership verification for editing/deleting listings, review author checks, and booking participant authorization.
 - **Session Persistence with Shared Mongo Client:** Sessions stored via `connect-mongo` using a shared client promise with Mongoose to prevent duplicate connections and Windows DNS SRV lookup timeouts.
 
@@ -132,12 +225,12 @@ A production-grade, full-stack vacation rental & solo travel companion matching 
 
 | Category | Technology | Purpose |
 |---|---|---|
-| **Runtime** | Node.js (v20+ / v25) | High-performance asynchronous JavaScript server runtime |
+| **Runtime** | Node.js (v18–v22) | Supported JavaScript server runtime for `core-app` |
 | **Web Framework** | Express.js | Robust HTTP routing, middleware pipeline, REST APIs |
 | **Database & ODM** | MongoDB Atlas & Mongoose | Scalable document database with schema validation and population |
 | **AI Integration** | Google Gemini AI (`@google/genai`) | Intelligent multi-day itinerary generation & travel chatbot |
 | **Template Engine** | EJS + `ejs-mate` | Modular server-rendered views with layouts and partials |
-| **Authentication** | Passport.js (`local`, `google-oauth20`) | Multi-strategy authentication and session serialization |
+| **Authentication** | Passport.js (`local`, `google-oauth20`) | Username/password, Google OAuth, and session serialization |
 | **Session Management** | `express-session` + `connect-mongo` | Resilient, distributed session storage sharing Mongoose client |
 | **Payment Gateway** | Razorpay Node SDK | Split payments, order creation, and HMAC-SHA256 signature verification |
 | **Maps & Geocoding** | Mapbox GL JS & SDK | Interactive vector maps, cluster pins, and coordinate geocoding |
@@ -166,9 +259,9 @@ flowchart TD
         R_Listing["/listings (Listing CRUD, Search, Lazy Loading)"]
         R_RoomShare["/room-shares (Matching, Chat, Split Pay)"]
         R_Itinerary["/itineraries (AI Generator, Route Map)"]
-        R_Chatbot["/api/chat (Gemini AI Assistant)"]
+        R_Chatbot["/api/chat (RAG Travel Assistant)"]
         R_Booking["/bookings (Checkout, Razorpay Verification)"]
-        R_User["/user (Auth, OTP, Google OAuth, Wishlist)"]
+        R_User["/signup, /login, /auth (Auth, OTP, Google OAuth, Wishlist)"]
     end
     SecurityPipeline --> RoutingLayer
     
@@ -185,10 +278,17 @@ flowchart TD
         Cloudinary["Cloudinary CDN"]
         Mapbox["Mapbox Geocoding & Tiles"]
         Razorpay["Razorpay Gateway"]
-        GeminiAPI["Google Gemini AI"]
         Nodemailer["Nodemailer (SMTP / Log Stub)"]
     end
     ServiceLayer --> ExternalServices
+
+    subgraph InternalRAG ["Private RAG Service"]
+        RAG["FastAPI /chat and /ingest"]
+        VectorSearch["Atlas Vector Search"]
+        RAG --> VectorSearch
+        RAG --> GeminiAPI["Google Gemini AI"]
+    end
+    ExpressApp -->|POST /api/chat + service secret| RAG
 ```
 
 ---
@@ -232,20 +332,79 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant User as Traveler
-    participant Server as Wanderlust Server
+    participant Server as core-app
+    participant Planner as AI Planner Service
     participant Gemini as Google Gemini AI
     participant Map as Mapbox SDK
     participant DB as MongoDB Atlas
 
-    User->>Server: POST /itineraries (Destination, Duration, Budget, Pace, Interests)
-    Server->>Gemini: Request Structured JSON Itinerary Plan
-    Gemini-->>Server: Daily Schedule (Morning, Afternoon, Evening, Stay & Cost)
-    loop For each daily stop
-        Server->>Map: Geocode place name to coordinates [lng, lat]
-        Map-->>Server: Point Coordinates
+    User->>Server: POST /itineraries/generate (Destination, Days, Count Mode, Interests)
+    Server->>Planner: Authenticated POST /plan
+    par Specialist recommendations
+        Planner->>Gemini: Attractions and activities
+    and
+        Planner->>Gemini: Food recommendations
+    and
+        Planner->>Gemini: Shopping ideas
+    and
+        Planner->>Gemini: Photography opportunities
     end
-    Server->>DB: Persist Itinerary with Route Waypoints
-    Server-->>User: Render Interactive Itinerary with Mapbox Route Map
+    Planner->>Map: Geocode suggested stop names when configured
+    Planner-->>Server: Structured day plan with warnings
+    Server->>DB: Validate and persist itinerary
+    Server-->>User: Render saved suggestions and available map markers
+```
+
+### 3. RAG Chat Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as Traveler
+    participant Browser as Chat UI
+    participant Core as core-app
+    participant RAG as Private RAG Service
+    participant Atlas as MongoDB Atlas Vector Search
+    participant Gemini as Google Gemini
+
+    User->>Browser: Ask a question
+    Browser->>Core: POST /api/chat (session + CSRF token)
+    Core->>Core: Validate input and apply rate limit
+    Core->>RAG: POST /chat (X-Service-Secret)
+    RAG->>RAG: Embed question (384 dimensions)
+    RAG->>Atlas: Retrieve relevant PDF chunks
+    Atlas-->>RAG: Chunks with source and page metadata
+    alt Relevant chunks found
+        RAG->>Gemini: Answer using retrieved context only
+        Gemini-->>RAG: Grounded answer
+    else No relevant chunks found
+        RAG-->>Core: Not-found-in-guides answer + no sources
+    end
+    RAG-->>Core: Answer + source references
+    Core-->>Browser: JSON response
+    Browser-->>User: Display answer and citations
+```
+
+### 4. Account Signup and Verification
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User as New traveler
+    participant Core as core-app
+    participant Passport as Passport Local Mongoose
+    participant Mongo as MongoDB Atlas
+    participant Email as SMTP or development log
+
+    User->>Core: POST /signup (username, email, password)
+    Core->>Passport: Register account
+    Passport->>Mongo: Save user with password hash
+    Core->>Core: Generate OTP; store bcrypt hash and 10-minute expiry
+    Core->>Email: Send verification code
+    Core-->>User: Redirect to /login/otp/verify
+    User->>Core: Submit email and OTP
+    Core->>Mongo: Verify OTP expiry/hash; mark email verified
+    Core-->>User: Establish Passport session
 ```
 
 ---
@@ -321,9 +480,23 @@ Review
 |---|---|---|---|
 | `GET` | `/itineraries` | View user's saved AI itineraries | `isLoggedIn` |
 | `GET` | `/itineraries/new` | Interactive form to generate customized multi-day travel plans | `isLoggedIn` |
-| `POST` | `/itineraries` | Trigger Google Gemini AI generation and Mapbox coordinate plotting | `isLoggedIn` |
+| `POST` | `/itineraries/generate` | Generate and save multi-agent itinerary suggestions | `isLoggedIn` |
 | `GET` | `/itineraries/:id` | View day-by-day plan with interactive route map | `isLoggedIn` |
-| `POST` | `/api/chat` | Planned RAG chatbot endpoint for grounded travel guidance | Public |
+| `POST` | `/api/chat` | Forward a validated chat turn to the private RAG service | Public (rate-limited; CSRF-protected) |
+
+### Authentication (`/signup`, `/login`, `/auth`)
+| Method | Route | Description | Access Control |
+|---|---|---|---|
+| `GET`, `POST` | `/signup` | Register a local account and send an email-verification OTP | Public; rate-limited |
+| `GET`, `POST` | `/login` | Authenticate with username and password | Public; rate-limited |
+| `GET`, `POST` | `/login/otp/request` | Request a passwordless email OTP | Public; rate-limited by IP and email |
+| `GET`, `POST` | `/login/otp/verify` | Verify signup email or sign in with OTP | Public; rate-limited by IP and email |
+| `GET` | `/auth/google` | Begin Google OAuth sign-in | Public |
+| `GET` | `/auth/google/callback` | Complete Google OAuth sign-in or account linking | OAuth callback |
+| `GET` | `/forgot-password` | Request a password-reset email | Public; rate-limited |
+| `GET`, `POST` | `/reset-password/:token` | Validate a reset token and set a new password | Public; rate-limited |
+| `GET` | `/guest-login` | Start the demo guest session | Public |
+| `GET` | `/logout` | End the current Passport session | Signed-in session |
 
 ### Bookings & Checkout (`/bookings`)
 | Method | Route | Description | Access Control |
@@ -341,92 +514,28 @@ Review
 ## 📁 Project Structure
 
 ```text
-Major Project Using HCJNE Stacks/
-├── config/
-│   ├── csrf.js                 # Double-submit cookie CSRF configuration
-│   ├── db.js                   # Mongoose connection with exponential backoff retry
-│   ├── email.js                # Nodemailer transport (with development logger stub)
-│   ├── logger.js               # Winston structured logging
-│   ├── passport.js             # Local & Google OAuth 2.0 Passport strategies
-│   ├── session.js              # express-session sharing Mongoose client with connect-mongo
-│   └── validateEnv.js          # Startup environment variables validation
-│
-├── controllers/
-│   ├── booking.js              # Reservation logic, Razorpay checkout & refund calculation
-│   ├── chat.js                 # Planned RAG chat endpoint and Python service forwarding
-│   ├── host.js                 # Host dashboard analytics, earnings & occupancy metrics
-│   ├── itinerary.js            # Gemini AI multi-day planner & Mapbox route generation
-│   ├── listing.js              # Listing CRUD, text search, JSON API & infinite scroll
-│   ├── review.js               # Review creation (verified stay check) & deletion
-│   ├── roomShare.js            # Solo room sharing matching, pool chat & split payments
-│   └── user.js                 # Local signup/login, Google OAuth, OTP verification & wishlist
-│
-├── models/                     # Mongoose Schemas & Models
-│   ├── booking.js
-│   ├── itinerary.js
-│   ├── listing.js
-│   ├── review.js
-│   ├── roomShare.js
-│   └── user.js
-│
-├── public/
-│   ├── css/
-│   │   ├── index.css           # Responsive filters & infinite scroll styling
-│   │   └── style.css           # Global Wanderlust themes, mobile breakpoints & navbar
-│   └── js/
-│       ├── cascadingLocationSelect.js # Shared State -> City -> Stay dropdown controller
-│       ├── travelGuideButton.js # Floating RAG travel assistant UI (placeholder until RAG integration)
-│       ├── map.js              # Mapbox GL listing & cluster map controller
-│       └── script.js           # Form validations & UI utilities
-│
-├── routes/
-│   ├── booking.js
-│   ├── chat.js                 # Planned RAG Node route
-│   ├── host.js
-│   ├── itinerary.js
-│   ├── listing.js
-│   ├── pages.js
-│   ├── review.js
-│   ├── roomShare.js
-│   └── user.js
-│
+.
 ├── services/
-│   └── companionMatcher.js     # Travel compatibility scoring engine
-│
-├── tests/
-│   ├── auth.test.js            # Auth, OTP, Google OAuth & password reset tests
-│   ├── bookings.test.js        # Date overlap, server-side pricing & payment verification
-│   ├── chat.test.js            # Planned RAG API and security tests
-│   ├── itineraries.test.js     # AI itinerary validation & route saving tests
-│   ├── listings.test.js        # Listing CRUD, authorization & lazy load API tests
-│   ├── reviews.test.js         # Verified stay review gating tests
-│   └── roomShares.test.js      # Room share pool matching, chat & split pay tests
-│
-├── utils/
-│   └── locationHierarchy.js    # Data tree builder for State/City/Stay cascading selects
-│
-├── utility/
-│   ├── bookingHelpers.js       # Razorpay client & tax pricing calculators
-│   ├── ExpressError.js         # Custom application error handler
-│   ├── geminiClient.js         # Google Gemini AI SDK integration
-│   └── wrapAsync.js            # Async wrapper for route controllers
-│
-├── views/
-│   ├── bookings/               # Checkout, my-bookings & receipt views
-│   ├── host/                   # Host analytics dashboard
-│   ├── includes/               # Navbar, footer, flash alerts, chatbot widget
-│   ├── itineraries/            # AI itinerary generator & interactive route map
-│   ├── layouts/                # ejs-mate boilerplate layout
-│   ├── listings/               # Index (lazy load), show, new, edit views
-│   ├── roomShares/             # Solo room share hub, pool show & split checkout
-│   └── users/                  # Login, signup, OTP, profile & wishlist
-│
-├── app.js                      # Express application entry point
-├── cloudconfig.js              # Cloudinary storage configuration
-├── middleware.js               # Route protection & Joi validation middlewares
-├── schema.js                   # Joi validation schemas
-├── package.json
-└── README.md
+│   ├── core-app/                 # Express, EJS, Passport and Mongo-backed sessions
+│   │   ├── config/               # Passport, session, CSRF, DB and email setup
+│   │   ├── controllers/          # Auth, chat, booking, listing and other logic
+│   │   ├── routes/               # HTTP routes including chat and authentication
+│   │   ├── services/ragClient.js # Internal authenticated RAG client
+│   │   ├── public/js/            # Browser chatbot and app scripts
+│   │   ├── views/users/          # Signup, login, OTP and password forms
+│   │   ├── tests/                # Core app tests including auth and chat
+│   │   └── app.js
+│   ├── rag-service/              # FastAPI PDF ingestion and grounded chat
+│   │   ├── app/                  # Embeddings, ingestion, retrieval and Gemini
+│   │   ├── documents/             # Source PDFs for the travel assistant
+│   │   ├── tests/
+│   │   └── main.py
+│   └── ai-planner-service/       # FastAPI itinerary generation service
+├── shared/contracts/             # JSON request and response contracts
+├── docs/                         # Service and API documentation
+├── .env.example                  # Shared local development configuration
+├── ARCHITECTURE.md
+└── Readme.md
 ```
 
 ---
@@ -436,22 +545,19 @@ Major Project Using HCJNE Stacks/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Swarajbabu/Wanderlust-Travel-Stay-Booking-Application.git
-cd Wanderlust-Travel-Stay-Booking-Application
+git clone https://github.com/Swarajbabu/RAG-powered-travel-booking-assistant.git
+cd RAG-powered-travel-booking-assistant
 ```
 
-### 2. Install dependencies
+### 2. Configure the shared environment
 
-```bash
-npm install
-```
+Copy `.env.example` to `.env` in the repository root and fill in the credentials required by `core-app`. To configure the RAG walkthrough, follow the [RAG Chatbot & Authentication Walkthrough](#-rag-chatbot--authentication-walkthrough). The core app loads this root `.env` file even when it is started from `services/core-app`.
 
-### 3. Configure environment variables
+### 3. Install core-app dependencies
 
-Create a `.env` file in the project root based on `.env.example`:
-
-```bash
-cp .env.example .env
+```powershell
+Set-Location services\core-app
+npm ci
 ```
 
 ---
@@ -460,48 +566,40 @@ cp .env.example .env
 
 | Variable | Required | Description |
 |---|---|---|
-| `SECRET` | ✅ | Session encryption and CSRF cookie secret |
-| `MONGODB_ATLAS` | ✅ | MongoDB Atlas connection string (`mongodb+srv://...`) |
-| `PORT` | Optional | Port to run server on (default: `8081`) |
-| `MAP_TOKEN` | ✅ | Mapbox public access token for vector maps & geocoding |
-| `CLOUDINARY_CLOUD_NAME` | ✅ | Cloudinary cloud account name |
-| `CLOUDINARY_API_KEY` | ✅ | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | ✅ | Cloudinary API secret |
-| `RAZORPAY_KEY_ID` | ✅ | Razorpay Sandbox Key ID |
-| `RAZORPAY_KEY_SECRET` | ✅ | Razorpay Sandbox Key Secret |
-| `GOOGLE_CLIENT_ID` | ✅ | Google OAuth 2.0 Web Client ID |
-| `GOOGLE_CLIENT_SECRET` | ✅ | Google OAuth 2.0 Client Secret |
-| `GOOGLE_CALLBACK_URL` | ✅ | OAuth redirect URL (e.g. `http://localhost:8081/auth/google/callback`) |
-| `GEMINI_API_KEY` | Optional | Google Gemini AI API key for AI Planner & Chatbot |
-| `GEMINI_MODEL` | Optional | Gemini model identifier (default: `gemini-flash-lite-latest`) |
-| `RAG_SERVICE_URL` | Planned | Internal URL of the Python FastAPI RAG service |
-| `RAG_SERVICE_SECRET` | Planned | Shared secret between Node.js and the RAG service |
-| `RAG_CHAT_ENABLED` | Planned | Enables or disables the RAG chatbot endpoint |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Optional | SMTP mail credentials (falls back to Winston logger stub if unset) |
+| `SECRET`, `MONGODB_ATLAS` | Required | Session/CSRF secret and MongoDB Atlas connection string |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Required | Image storage configuration |
+| `MAP_TOKEN` | Required | Mapbox token |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Required | Razorpay credentials |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | Required at startup | Google OAuth client and callback URI |
+| `PORT` | Optional | Core app port (default: `8080`) |
+| `COOKIE_SECURE` | Optional | Force secure cookies with `true` or `false`; production defaults to secure |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional | SMTP for OTP and password-reset emails; without credentials, messages are written to the app log |
+| `GEMINI_API_KEY` | Required for AI services | Gemini API key, used by the RAG service and planner |
+| `RAG_SERVICE_URL` | Required for chat | Internal RAG service URL (default in `.env.example`: `http://localhost:8000`) |
+| `RAG_SERVICE_SECRET` | Required for chat | Shared secret; must match the value configured for the RAG service |
+| `RAG_CHAT_ENABLED` | Optional | Set to `false` to disable the web chat |
+| `RAG_REQUEST_TIMEOUT_MS` | Optional | Core-to-RAG timeout in milliseconds (default: `10000`) |
+| `GEMINI_MODEL`, `EMBEDDING_MODEL`, `ATLAS_VECTOR_INDEX` | Optional | RAG generation model, embedding model and Atlas vector index; defaults are set by the service |
 
 ---
 
 ## ▶️ Running Locally
 
 ### Start Server
-```bash
+```powershell
+Set-Location services\core-app
 npm start
 ```
-The server will initialize on `http://localhost:8081`. 
-
-### Seed Initial Sample Stays
-```bash
-node init/index.js
-```
-This populates sample properties with categories, images, and Mapbox coordinates across multiple states and cities.
+The core app listens on `http://localhost:8080` unless `PORT` is set. Start the Python RAG service separately as described in the [RAG walkthrough](#-rag-chatbot--authentication-walkthrough).
 
 ---
 
 ## 🧪 Testing
 
-The platform includes **41 automated tests** across **7 test suites** powered by Jest, Supertest, and `mongodb-memory-server` (runs completely isolated without modifying your production or Atlas database):
+The core app uses Jest, Supertest, and `mongodb-memory-server` for tests:
 
-```bash
+```powershell
+Set-Location services\core-app
 npm test
 ```
 
@@ -510,9 +608,11 @@ npm test
 - **`tests/listings.test.js`**: CRUD operations, owner-only authorization, text search, and JSON pagination API (`/listings?format=json`).
 - **`tests/bookings.test.js`**: Double-booking date overlap rejection, server-side tax pricing (18% GST), and HMAC-SHA256 signature verification.
 - **`tests/itineraries.test.js`**: Gemini AI prompt handling, structured day-by-day plan storage, and route coordinate saving.
-- **RAG chatbot tests**: Planned coverage for grounded answers, refusals, service authentication, CSRF, timeouts, and rate limiting.
+- **`tests/chat.test.js`**: Chat input validation, service-secret forwarding, and controlled handling of RAG outages.
 - **`tests/reviews.test.js`**: Verified-stay review gating (preventing non-guests or future checkouts from posting reviews).
 - **`tests/auth.test.js`**: Local signup, password hashing, Google OAuth, 6-digit OTP verification, and rate limiting.
+
+The RAG service's Python tests can be run with `pytest` from `services/rag-service`. The core-app chat tests mock the Python service; end-to-end testing also requires a configured Atlas vector index, ingested PDFs, and Gemini API access.
 
 ---
 

@@ -119,11 +119,27 @@ module.exports.itineraryRequestSchema = Joi.object({
         destination: Joi.string().trim().min(2).max(150).required(),
         days: Joi.number().integer().min(1).max(14).required(),
         dailyHours: Joi.number().min(2).max(14).default(8),
-        dailyStartTime: Joi.string().pattern(/^\d{2}:\d{2}$/).default("09:00"),
-        pace: Joi.string().valid("relaxed", "balanced", "packed").default("balanced"),
+        dailyStartTime: Joi.string().pattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/).default("09:00"),
+        pace: Joi.string().valid("auto", "relaxed", "balanced", "packed").default("auto"),
         travelMode: Joi.string().valid("driving", "walking", "transit").default("driving"),
+        countMode: Joi.string().valid("auto", "per_day", "total").default("auto"),
+        placesPerDay: Joi.number().integer().min(1).max(8).when("countMode", {
+            is: "per_day",
+            then: Joi.required(),
+            otherwise: Joi.forbidden()
+        }),
+        totalPlaces: Joi.number().integer().min(1).max(84).when("countMode", {
+            is: "total",
+            then: Joi.required(),
+            otherwise: Joi.forbidden()
+        }),
+        startDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow("").default(""),
+        dailyBudget: Joi.alternatives().try(
+            Joi.number().min(0).max(10000000),
+            Joi.valid("")
+        ).optional(),
         interests: Joi.array().items(Joi.string().trim().max(40)).single().optional(),
-        bookingId: Joi.string().allow("", null).optional(),
-        listingId: Joi.string().allow("", null).optional()
+        bookingId: Joi.string().hex().length(24).allow("", null).optional(),
+        listingId: Joi.string().hex().length(24).allow("", null).optional()
     }).required()
 });

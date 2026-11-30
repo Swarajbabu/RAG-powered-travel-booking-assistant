@@ -3,74 +3,196 @@
   "title": "AI Planner Response",
   "type": "object",
   "additionalProperties": false,
-  "required": ["destination", "days"],
+  "required": [
+    "destination",
+    "startCoordinates",
+    "days",
+    "dailyStartTime",
+    "dailyHours",
+    "pace",
+    "paceSelection",
+    "travelMode",
+    "interests",
+    "countMode",
+    "placesPerDay",
+    "totalPlaces",
+    "startDate",
+    "dailyBudget",
+    "sourceProvider",
+    "generatedContentNotice",
+    "warnings",
+    "totalDistanceKm",
+    "totalTravelMins",
+    "averageVisitMins",
+    "dayPlans"
+  ],
   "properties": {
-    "destination": { "type": "string" },
-    "days": {
+    "destination": { "type": "string", "minLength": 1, "maxLength": 150 },
+    "startCoordinates": {
+      "oneOf": [
+        { "$ref": "#/$defs/coordinates" },
+        { "type": "null" }
+      ]
+    },
+    "days": { "type": "integer", "minimum": 1, "maximum": 14 },
+    "dailyStartTime": { "type": "string" },
+    "dailyHours": { "type": "number", "minimum": 2, "maximum": 14 },
+    "pace": { "type": "string", "enum": ["relaxed", "balanced", "packed"] },
+    "paceSelection": { "type": "string", "enum": ["auto", "relaxed", "balanced", "packed"] },
+    "travelMode": { "type": "string", "enum": ["driving", "walking", "transit"] },
+    "interests": { "type": "array", "items": { "type": "string" } },
+    "countMode": { "type": "string", "enum": ["auto", "per_day", "total"] },
+    "placesPerDay": { "type": ["integer", "null"], "minimum": 1, "maximum": 8 },
+    "totalPlaces": { "type": ["integer", "null"], "minimum": 1, "maximum": 84 },
+    "startDate": { "type": ["string", "null"], "format": "date" },
+    "dailyBudget": { "type": ["number", "null"], "minimum": 0 },
+    "sourceProvider": { "type": "string", "enum": ["gemini"] },
+    "generatedContentNotice": { "type": "string" },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "totalDistanceKm": { "type": "number", "minimum": 0 },
+    "totalTravelMins": { "type": "integer", "minimum": 0 },
+    "averageVisitMins": { "type": "integer", "minimum": 0 },
+    "dayPlans": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["day", "stops"],
-        "properties": {
-          "day": { "type": "integer", "minimum": 1 },
-          "stops": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["time", "name", "category", "lat", "lng"],
-              "properties": {
-                "time": { "type": "string" },
-                "name": { "type": "string" },
-                "category": { "type": "string" },
-                "lat": { "type": "number", "minimum": -90, "maximum": 90 },
-                "lng": { "type": "number", "minimum": -180, "maximum": 180 },
-                "directionsUrl": { "type": "string", "format": "uri" },
-                "food": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["name", "directionsUrl"],
-                    "properties": {
-                      "name": { "type": "string" },
-                      "directionsUrl": { "type": "string", "format": "uri" }
-                    }
-                  }
-                },
-                "shopping": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["item", "where"],
-                    "properties": {
-                      "item": { "type": "string" },
-                      "where": { "type": "string" }
-                    }
-                  }
-                },
-                "photoSpots": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["name", "tip"],
-                    "properties": {
-                      "name": { "type": "string" },
-                      "tip": { "type": "string" }
-                    }
-                  }
-                },
-                "images": {
-                  "type": "array",
-                  "items": { "type": "string", "format": "uri" }
-                }
+      "minItems": 1,
+      "maxItems": 14,
+      "items": { "$ref": "#/$defs/dayPlan" }
+    }
+  },
+  "$defs": {
+    "coordinates": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "dayPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dayNumber",
+        "theme",
+        "pace",
+        "visitTimeMins",
+        "transitionBufferMins",
+        "plannedTimeMins",
+        "availableTimeMins",
+        "averageVisitMins",
+        "workloadPercent",
+        "estimatedDistanceKm",
+        "estimatedTravelMins",
+        "stops",
+        "foodRecommendations",
+        "shoppingRecommendations",
+        "photoSpots"
+      ],
+      "properties": {
+        "dayNumber": { "type": "integer", "minimum": 1 },
+        "theme": { "type": "string" },
+        "pace": { "type": "string", "enum": ["relaxed", "balanced", "packed"] },
+        "visitTimeMins": { "type": "integer", "minimum": 0 },
+        "transitionBufferMins": { "type": "integer", "minimum": 0 },
+        "plannedTimeMins": { "type": "integer", "minimum": 0 },
+        "availableTimeMins": { "type": "integer", "minimum": 0 },
+        "averageVisitMins": { "type": "integer", "minimum": 0 },
+        "workloadPercent": { "type": "integer", "minimum": 0 },
+        "estimatedDistanceKm": { "type": "number", "minimum": 0 },
+        "estimatedTravelMins": { "type": "integer", "minimum": 0 },
+        "stops": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/stop" }
+        },
+        "foodRecommendations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "dish", "description"],
+            "properties": {
+              "name": { "type": "string" },
+              "dish": { "type": "string" },
+              "description": { "type": "string" }
+            }
+          }
+        },
+        "shoppingRecommendations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["item", "where", "description"],
+            "properties": {
+              "item": { "type": "string" },
+              "where": { "type": "string" },
+              "description": { "type": "string" }
+            }
+          }
+        },
+        "photoSpots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "tip", "bestTimeOfDay"],
+            "properties": {
+              "name": { "type": "string" },
+              "tip": { "type": "string" },
+              "bestTimeOfDay": {
+                "type": "string",
+                "enum": ["morning", "afternoon", "evening", "any"]
               }
             }
           }
         }
+      }
+    },
+    "stop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order",
+        "name",
+        "category",
+        "description",
+        "coordinates",
+        "coordinateSource",
+        "images",
+        "bestTimeOfDay",
+        "arrivalTime",
+        "durationMins",
+        "optional",
+        "distanceFromPrevKm",
+        "travelMinsFromPrev",
+        "tips"
+      ],
+      "properties": {
+        "order": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "coordinates": {
+          "oneOf": [
+            { "$ref": "#/$defs/coordinates" },
+            { "type": "null" }
+          ]
+        },
+        "coordinateSource": {
+          "oneOf": [
+            { "type": "string", "enum": ["mapbox_geocoding"] },
+            { "type": "null" }
+          ]
+        },
+        "images": { "type": "array", "items": { "type": "string", "format": "uri" } },
+        "bestTimeOfDay": {
+          "type": "string",
+          "enum": ["morning", "afternoon", "evening", "any"]
+        },
+        "arrivalTime": { "type": "string" },
+        "durationMins": { "type": "integer", "minimum": 15, "maximum": 480 },
+        "optional": { "type": "boolean" },
+        "distanceFromPrevKm": { "type": "number", "minimum": 0 },
+        "travelMinsFromPrev": { "type": "integer", "minimum": 0 },
+        "tips": { "type": "string" }
       }
     }
   }

@@ -29,7 +29,8 @@
               <span class="badge bg-dark-subtle text-dark rounded-pill"><%= item.days %> Days</span>
             </div>
             <p class="text-muted small mb-3">
-              <%= item.pace.charAt(0).toUpperCase() + item.pace.slice(1) %> pace &bull; <%= item.travelMode %> &bull; <%= item.totalDistanceKm %> km total
+              <%= item.pace.charAt(0).toUpperCase() + item.pace.slice(1) %> pace &bull; <%= item.travelMode %>
+              <% if (item.totalDistanceKm > 0) { %>&bull; <%= item.totalDistanceKm %> km total<% } %>
             </p>
             <% if (item.interests && item.interests.length > 0) { %>
               <div class="d-flex flex-wrap gap-1 mb-3">
