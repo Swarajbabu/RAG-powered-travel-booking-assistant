@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RAG Chat Response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answer", "sources"],
+  "properties": {
+    "answer": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "page"],
+        "properties": {
+          "title": { "type": "string" },
+          "page": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

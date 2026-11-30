@@ -1,7 +1,10 @@
 const cloudinary = require("cloudinary").v2;
 const { CloudinaryStorage } = require("multer-storage-cloudinary");
 if (process.env.NODE_ENV !== "test") {
-    require("dotenv").config({ override: true });
+    require("dotenv").config({
+        path: require("path").resolve(__dirname, "../../.env"),
+        override: true
+    });
 }
 
 cloudinary.config({

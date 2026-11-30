@@ -25,7 +25,7 @@ afterAll(async () => {
     await mongoServer.stop();
 });
 
-describe("AI Personalized Itinerary Generator Tests", () => {
+describe("Saved itineraries and planner routes", () => {
     let travellerCookie;
     let otherCookie;
     let travellerUser;
@@ -89,7 +89,7 @@ describe("AI Personalized Itinerary Generator Tests", () => {
         expect(await TripItinerary.countDocuments({})).toBe(0);
     });
 
-    test("Generates day-wise Manali itinerary with distances, travel times, and saved route", async () => {
+    test("planner generation returns 501 until the planner service exists", async () => {
         const genRes = await request(app)
             .post("/itineraries/generate")
             .set("Cookie", travellerCookie)
@@ -105,25 +105,31 @@ describe("AI Personalized Itinerary Generator Tests", () => {
                 "itinerary[listingId]": manaliListing._id.toString()
             });
 
-        expect(genRes.status).toBe(302);
+        expect(genRes.status).toBe(501);
+        expect(genRes.text).toContain("Planner coming soon");
+        expect(await TripItinerary.countDocuments({})).toBe(0);
+    });
 
-        const saved = await TripItinerary.findOne({ user: travellerUser._id });
-        expect(saved).toBeTruthy();
-        expect(saved.sourceProvider).toBe("curated_fallback");
-        expect(saved.dayPlans.length).toBe(3);
-        expect(saved.totalDistanceKm).toBeGreaterThan(0);
-        expect(saved.totalTravelMins).toBeGreaterThan(0);
-        expect(saved.startCoordinates).toEqual([77.1892, 32.2432]);
-        expect(saved.dayPlans[0].stops.length).toBeGreaterThanOrEqual(1);
+    test("owners can list, view, and delete saved itineraries", async () => {
+        const saved = await TripItinerary.create({
+            user: travellerUser._id,
+            destination: "Manali, India",
+            days: 3,
+            dayPlans: []
+        });
 
-        // View detail page
+        const listRes = await request(app)
+            .get("/itineraries")
+            .set("Cookie", travellerCookie);
+        expect(listRes.status).toBe(200);
+        expect(listRes.text).toContain("Manali, India");
+
         const showRes = await request(app)
             .get(`/itineraries/${saved._id}`)
             .set("Cookie", travellerCookie);
         expect(showRes.status).toBe(200);
         expect(showRes.text).toContain("Manali, India");
 
-        // Unrelated user cannot view or delete itinerary
         const otherView = await request(app)
             .get(`/itineraries/${saved._id}`)
             .set("Cookie", otherCookie);
@@ -135,7 +141,6 @@ describe("AI Personalized Itinerary Generator Tests", () => {
         expect(otherDel.status).toBe(302);
         expect(await TripItinerary.findById(saved._id)).toBeTruthy();
 
-        // Owner can delete
         const ownerDel = await request(app)
             .delete(`/itineraries/${saved._id}`)
             .set("Cookie", travellerCookie);

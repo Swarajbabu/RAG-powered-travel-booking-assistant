@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router({ mergeParams: true });
 
-const wrapAsync = require("../utility/wrapAsync");              // wrapErr
+const wrapAsync = require("../utils/wrapAsync");              // wrapErr
 const { isLoggedIn, isOwner, validateListing, isEmailVerified } = require("../middleware.js");
 const listingController = require("../controllers/listing.js");
 

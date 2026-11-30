@@ -1,4 +1,5 @@
 const logger = require("../config/logger");
+const ragClient = require("../services/ragClient");
 
 function parseHistory(history) {
     if (!Array.isArray(history)) {
@@ -37,37 +38,17 @@ async function sendMessage(req, res) {
         return res.status(503).json({ error: "The travel assistant is temporarily unavailable." });
     }
 
-    const timeoutMs = Number.parseInt(process.env.RAG_REQUEST_TIMEOUT_MS || "30000", 10);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
     try {
-        const response = await fetch(`${ragServiceUrl.replace(/\/$/, "")}/chat`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-RAG-Service-Key": ragServiceSecret
-            },
-            body: JSON.stringify({
-                question: message,
-                history,
-                pageContext: String(req.body.pageContext || req.originalUrl || "").slice(0, 500),
-                language: "en"
-            }),
-            signal: controller.signal
+        const payload = await ragClient.chat({
+            question: message,
+            sessionId: String(req.sessionID || "anonymous"),
+            history,
+            pageContext: String(req.body.pageContext || req.originalUrl || "").slice(0, 500)
         });
-
-        const payload = await response.json().catch(() => null);
-        if (!response.ok) {
-            logger.error(`RAG service returned HTTP ${response.status}`);
-            return res.status(502).json({
-                error: "The travel assistant is temporarily unavailable. Please try again."
-            });
-        }
 
         return res.status(200).json(payload);
     } catch (error) {
-        if (error.name === "AbortError") {
+        if (error.name === "AbortError" || error.name === "TimeoutError") {
             logger.warn("RAG service request timed out.");
         } else {
             logger.error(`RAG service request failed: ${error.message}`);
@@ -75,8 +56,6 @@ async function sendMessage(req, res) {
         return res.status(502).json({
             error: "The travel assistant is temporarily unavailable. Please try again."
         });
-    } finally {
-        clearTimeout(timeout);
     }
 }
 

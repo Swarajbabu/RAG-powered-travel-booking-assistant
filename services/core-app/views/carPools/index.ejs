@@ -1,0 +1,57 @@
+<% layout('layouts/boilerplate') -%>
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+      <h1 class="h2 fw-bold mb-1">Car pools</h1>
+      <p class="text-muted mb-0">Find a ride, request a seat, and coordinate with fellow travellers.</p>
+    </div>
+    <% if (currUser) { %>
+      <a class="btn btn-primary rounded-pill px-4" href="/car-pools/new">Post a trip</a>
+    <% } else { %>
+      <a class="btn btn-primary rounded-pill px-4" href="/login">Log in to post a trip</a>
+    <% } %>
+  </div>
+
+  <form class="card card-body border-0 shadow-sm mb-4" method="GET" action="/car-pools">
+    <div class="row g-3 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label" for="origin">From</label>
+        <input class="form-control" id="origin" name="origin" value="<%= filters.origin %>" maxlength="150">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="destination">To</label>
+        <input class="form-control" id="destination" name="destination" value="<%= filters.destination %>" maxlength="150">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="date">Date</label>
+        <input class="form-control" id="date" name="date" type="date" value="<%= filters.date %>">
+      </div>
+      <div class="col-md-2 d-grid">
+        <button class="btn btn-outline-primary" type="submit">Filter trips</button>
+      </div>
+    </div>
+  </form>
+
+  <% if (!trips.length) { %>
+    <div class="alert alert-light border">No upcoming trips match those filters yet.</div>
+  <% } else { %>
+    <div class="row g-3">
+      <% trips.forEach(function(trip) { %>
+        <% const reservedSeats = trip.passengers.filter(function(passenger) { return ['pending', 'accepted'].includes(passenger.status); }).length; %>
+        <div class="col-md-6 col-lg-4">
+          <article class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+              <p class="text-muted small mb-2"><%= trip.departureAt.toLocaleString() %></p>
+              <h2 class="h5 fw-bold"><%= trip.origin %> <i class="fa-solid fa-arrow-right mx-1"></i> <%= trip.destination %></h2>
+              <p class="mb-1">Driver: <%= trip.driver.username %></p>
+              <p class="mb-1"><%= trip.availableSeats - reservedSeats %> seat(s) available</p>
+              <% if (trip.pricePerSeat > 0) { %><p class="mb-1">Share: <%= trip.pricePerSeat %> per seat</p><% } %>
+              <% if (trip.vehicle) { %><p class="text-muted small mb-2"><%= trip.vehicle %></p><% } %>
+              <a class="btn btn-sm btn-outline-primary rounded-pill mt-2" href="/car-pools/<%= trip._id %>">View trip</a>
+            </div>
+          </article>
+        </div>
+      <% }); %>
+    </div>
+  <% } %>
+</div>

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router({ mergeParams: true });               //For to use req.perams true mergeParams 
-const wrapAsync = require("../utility/wrapAsync.js");
+const wrapAsync = require("../utils/wrapAsync.js");
 const passport = require("passport");
 const { saveRedirectUrl, isLoggedIn } = require("../middleware.js");
 const rateLimit = require("express-rate-limit");

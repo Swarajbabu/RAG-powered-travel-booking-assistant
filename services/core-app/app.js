@@ -1,6 +1,10 @@
 // Reload environment configuration
 const overrideEnv = process.env.NODE_ENV !== "test";
-require("dotenv").config({ override: overrideEnv });
+const path = require("path");
+require("dotenv").config({
+    path: path.resolve(__dirname, "../../.env"),
+    override: overrideEnv
+});
 if (process.env.NODE_ENV !== "test") {
     const validateEnv = require("./config/validateEnv");
     validateEnv();
@@ -8,7 +12,6 @@ if (process.env.NODE_ENV !== "test") {
 
 const express = require("express");
 const app = express();
-const path = require("path");
 const ejsMate = require("ejs-mate");
 const methodOverride = require("method-override");
 const cookieParser = require("cookie-parser");
@@ -30,7 +33,7 @@ const sessionMiddleware = require("./config/session");
 const configurePassport = require("./config/passport");
 
 // Custom Error Class
-const ExpressError = require("./utility/ExpressError.js");
+const ExpressError = require("./utils/ExpressError.js");
 const { hasAdminOrDemoPrivilege } = require("./middleware.js");
 
 // Router requires
@@ -41,6 +44,7 @@ const router_bookings = require("./routes/booking.js");
 const router_host = require("./routes/host.js");
 const router_pages = require("./routes/pages.js");
 const router_roomShares = require("./routes/roomShare.js");
+const router_carPools = require("./routes/carPool.js");
 const router_itineraries = require("./routes/itinerary.js");
 const router_chat = require("./routes/chat.js");
 
@@ -147,6 +151,7 @@ app.use("/listings/:id/reviews", router_reviews);
 app.use("/", router_bookings);
 app.use("/host", router_host);
 app.use("/", router_roomShares);
+app.use("/", router_carPools);
 app.use("/", router_itineraries);
 app.use("/api/chat", router_chat);
 app.use("/", router_pages);

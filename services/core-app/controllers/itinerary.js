@@ -1,8 +1,8 @@
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const TripItinerary = require("../models/itinerary");
-const ExpressError = require("../utility/ExpressError");
-const { generatePersonalizedItinerary } = require("../services/itineraryService");
+const ExpressError = require("../utils/ExpressError");
+const plannerClient = require("../services/plannerClient");
 
 const ITINERARY_INTERESTS = [
     "Nature", "Adventure", "Heritage", "Culture",
@@ -216,62 +216,17 @@ module.exports.generateItinerary = async (req, res) => {
         ? interestsRaw.filter(Boolean)
         : (typeof interestsRaw === "string" && interestsRaw.trim() ? [interestsRaw.trim()] : []);
 
-    let startCoordinates = [78.4867, 17.3850];
-    let linkedBooking = null;
-    let linkedListing = null;
-
-    if (payload.bookingId) {
-        const booking = await Booking.findById(payload.bookingId).populate("listing");
-        if (booking && booking.guest && booking.guest.equals(req.user._id)) {
-            linkedBooking = booking._id;
-            if (booking.listing) {
-                linkedListing = booking.listing._id;
-                if (booking.listing.geometry && Array.isArray(booking.listing.geometry.coordinates) && booking.listing.geometry.coordinates.length === 2) {
-                    startCoordinates = booking.listing.geometry.coordinates;
-                }
-            }
-        }
-    } else if (payload.listingId) {
-        const listing = await Listing.findById(payload.listingId);
-        if (listing) {
-            linkedListing = listing._id;
-            if (listing.geometry && Array.isArray(listing.geometry.coordinates) && listing.geometry.coordinates.length === 2) {
-                startCoordinates = listing.geometry.coordinates;
-            }
-        }
-    }
-
-    const plan = await generatePersonalizedItinerary({
+    const result = await plannerClient.generate({
         destination: payload.destination,
         days: Number(payload.days),
-        dailyHours: Number(payload.dailyHours || 8),
-        dailyStartTime: payload.dailyStartTime || "09:00",
-        pace: payload.pace || "balanced",
-        travelMode: payload.travelMode || "driving",
-        interests,
-        startCoordinates
+        hoursPerDay: Number(payload.dailyHours || 8),
+        placesPerDay: payload.pace === "relaxed" ? 3 : payload.pace === "packed" ? 5 : 4,
+        interests
     });
 
-    const itinerary = new TripItinerary({
-        user: req.user._id,
-        booking: linkedBooking,
-        listing: linkedListing,
-        destination: plan.destination,
-        startCoordinates: plan.startCoordinates,
-        days: plan.days,
-        dailyStartTime: plan.dailyStartTime,
-        dailyHours: plan.dailyHours,
-        pace: plan.pace,
-        travelMode: plan.travelMode,
-        interests: plan.interests,
-        sourceProvider: plan.sourceProvider,
-        totalDistanceKm: plan.totalDistanceKm,
-        totalTravelMins: plan.totalTravelMins,
-        dayPlans: plan.dayPlans
+    return res.status(result.status).render("error.ejs", {
+        err: { statusCode: result.status, message: result.error }
     });
-
-    await itinerary.save();
-    res.redirect(`/itineraries/${itinerary._id}`);
 };
 
 module.exports.listItineraries = async (req, res) => {

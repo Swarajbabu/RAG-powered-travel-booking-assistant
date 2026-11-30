@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Planner Request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["destination", "days", "hoursPerDay", "placesPerDay", "interests"],
+  "properties": {
+    "destination": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 150
+    },
+    "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 14
+    },
+    "hoursPerDay": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 24
+    },
+    "placesPerDay": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "interests": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 
 RAG_SERVICE_DIR = Path(__file__).resolve().parent.parent
-PROJECT_ROOT = RAG_SERVICE_DIR.parent
+PROJECT_ROOT = RAG_SERVICE_DIR.parent.parent
 
 load_dotenv(RAG_SERVICE_DIR / ".env")
 load_dotenv(PROJECT_ROOT / ".env")
@@ -24,7 +24,7 @@ ATLAS_VECTOR_INDEX = os.getenv(
     "rag_vector_index",
 )
 
-DOCUMENTS_DIR = PROJECT_ROOT / "documents"
+DOCUMENTS_DIR = RAG_SERVICE_DIR / "documents"
 PORT = int(os.getenv("PORT", "8000"))
 
 CHUNK_SIZE = 800

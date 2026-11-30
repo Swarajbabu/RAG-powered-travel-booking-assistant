@@ -7,5 +7,6 @@ sentence-transformers
 numpy
 httpx
 python-dotenv
+python-multipart
 pytest
 pytest

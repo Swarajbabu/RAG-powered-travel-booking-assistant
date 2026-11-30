@@ -1,4 +1,4 @@
-from rag_service.app.retrieval import MIN_RELEVANCE_SCORE, retrieve_chunks
+from app.retrieval import MIN_RELEVANCE_SCORE, retrieve_chunks
 
 
 class MockCollection:

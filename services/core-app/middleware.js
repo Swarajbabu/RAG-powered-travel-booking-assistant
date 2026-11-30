@@ -2,8 +2,23 @@ const Listing = require("./models/listing");
 const Review = require("./models/review");
 const Booking = require("./models/booking");
 const RoomSharePool = require("./models/roomShare");
-const { ListingSchema, reviewSchema, bookingSchema, editBookingDatesSchema, cancelBookingSchema, roomShareSchema, roomShareJoinSchema, roomShareSelectStaySchema, itineraryRequestSchema } = require("./schema.js");
-const ExpressError = require("./utility/ExpressError.js");
+const {
+    ListingSchema,
+    reviewSchema,
+    bookingSchema,
+    editBookingDatesSchema,
+    cancelBookingSchema,
+    roomShareSchema,
+    roomShareJoinSchema,
+    roomShareSelectStaySchema,
+    carPoolSchema,
+    carPoolJoinSchema,
+    carPoolStatusSchema,
+    carPoolMessageSchema,
+    carPoolContactSchema,
+    itineraryRequestSchema
+} = require("./schema.js");
+const ExpressError = require("./utils/ExpressError.js");
 
 const DEMO_PRIVILEGED_USERNAMES = new Set(["guest_user", "wanderlust_admin", "Wonderlust_host"]);
 
@@ -93,6 +108,11 @@ module.exports.validateCancellation = createJoiValidator(cancelBookingSchema, { 
 module.exports.validateRoomShare = createJoiValidator(roomShareSchema, { redirectFallback: "/room-shares" });
 module.exports.validateRoomShareJoin = createJoiValidator(roomShareJoinSchema, { redirectFallback: "/room-shares" });
 module.exports.validateRoomShareSelectStay = createJoiValidator(roomShareSelectStaySchema, { redirectFallback: "/room-shares" });
+module.exports.validateCarPool = createJoiValidator(carPoolSchema, { redirectFallback: "/car-pools/new" });
+module.exports.validateCarPoolJoin = createJoiValidator(carPoolJoinSchema, { redirectFallback: "/car-pools" });
+module.exports.validateCarPoolStatus = createJoiValidator(carPoolStatusSchema, { redirectFallback: "/car-pools" });
+module.exports.validateCarPoolMessage = createJoiValidator(carPoolMessageSchema, { redirectFallback: "/car-pools" });
+module.exports.validateCarPoolContact = createJoiValidator(carPoolContactSchema, { redirectFallback: "/car-pools" });
 module.exports.validateItineraryRequest = createJoiValidator(itineraryRequestSchema, { redirectFallback: "/itineraries/new" });
 
 // Middleware to authorize review deletion by verifying if the logged-in user is the author of the review.

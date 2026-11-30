@@ -1,7 +1,7 @@
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
-const ExpressError = require("../utility/ExpressError");
+const ExpressError = require("../utils/ExpressError");
 const crypto = require("crypto");
 const emailTransporter = require("../config/email");
 const logger = require("../config/logger");
@@ -10,7 +10,7 @@ const {
     getRazorpayInstance,
     activeBookingFilter,
     calculateBookingPricing
-} = require("../utility/bookingHelpers");
+} = require("../utils/bookingHelpers");
 
 const razorpayInstance = getRazorpayInstance();
 
@@ -57,7 +57,7 @@ async function sendBookingCancellationEmail(bookingId, cancellationReason, refun
     }
 }
 
-// Shared pricing and active-hold filters live in ../utility/bookingHelpers.js.
+// Shared pricing and active-hold filters live in ../utils/bookingHelpers.js.
 
 module.exports.createBooking = async (req, res) => {
     const { id } = req.params;

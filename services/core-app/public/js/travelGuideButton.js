@@ -79,8 +79,8 @@ document.addEventListener("DOMContentLoaded", () => {
         return message;
     }
 
-    function cleanSourceName(sourceFile) {
-        return String(sourceFile || "Wanderlust guide")
+    function cleanSourceName(sourceTitle) {
+        return String(sourceTitle || "Wanderlust guide")
             .replace(/^\d+\.\s*/, "")
             .replace(/\.pdf$/i, "")
             .replace(/_/g, " ")
@@ -102,8 +102,8 @@ document.addEventListener("DOMContentLoaded", () => {
         sources.forEach((source) => {
             const item = document.createElement("span");
             item.className = "travel-guide-source";
-            item.textContent = cleanSourceName(source.sourceFile);
-            item.title = `${source.sourceFile || "Source"}, page ${source.pageNumber || "?"}`;
+            item.textContent = cleanSourceName(source.title);
+            item.title = `${source.title || "Source"}, page ${source.page || "?"}`;
             sourceList.append(item);
         });
 

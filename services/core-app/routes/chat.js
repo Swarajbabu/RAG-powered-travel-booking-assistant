@@ -1,7 +1,7 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const chatController = require("../controllers/chat.js");
-const wrapAsync = require("../utility/wrapAsync");
+const wrapAsync = require("../utils/wrapAsync");
 
 const router = express.Router();
 

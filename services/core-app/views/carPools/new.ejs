@@ -1,0 +1,42 @@
+<% layout('layouts/boilerplate') -%>
+<div class="container py-4" style="max-width: 760px;">
+  <h1 class="h2 fw-bold mb-2">Post a car-pool trip</h1>
+  <p class="text-muted mb-4">Share your route and available seats. Contact details stay private until both sides opt in.</p>
+  <form action="/car-pools" method="POST" class="card card-body border-0 shadow-sm">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label" for="origin">From</label>
+        <input class="form-control" id="origin" name="trip[origin]" required maxlength="150">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="destination">To</label>
+        <input class="form-control" id="destination" name="trip[destination]" required maxlength="150">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="departureAt">Departure</label>
+        <input class="form-control" id="departureAt" name="trip[departureAt]" type="datetime-local" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="availableSeats">Available seats</label>
+        <input class="form-control" id="availableSeats" name="trip[availableSeats]" type="number" min="1" max="8" value="1" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label" for="pricePerSeat">Cost share / seat</label>
+        <input class="form-control" id="pricePerSeat" name="trip[pricePerSeat]" type="number" min="0" max="500000" value="0">
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="vehicle">Vehicle (optional)</label>
+        <input class="form-control" id="vehicle" name="trip[vehicle]" maxlength="100">
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="note">Trip note (optional)</label>
+        <textarea class="form-control" id="note" name="trip[note]" rows="3" maxlength="500"></textarea>
+      </div>
+      <div class="col-12 d-flex gap-2">
+        <button class="btn btn-primary rounded-pill px-4" type="submit">Post trip</button>
+        <a class="btn btn-outline-secondary rounded-pill px-4" href="/car-pools">Cancel</a>
+      </div>
+    </div>
+  </form>
+</div>

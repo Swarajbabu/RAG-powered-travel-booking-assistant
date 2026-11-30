@@ -1,7 +1,7 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const router = express.Router();
-const wrapAsync = require("../utility/wrapAsync");
+const wrapAsync = require("../utils/wrapAsync");
 const { isLoggedIn, validateItineraryRequest } = require("../middleware.js");
 const itineraryController = require("../controllers/itinerary.js");
 

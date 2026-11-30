@@ -43,9 +43,7 @@ describe("RAG chat controller", () => {
             status: 200,
             json: jest.fn().mockResolvedValue({
                 answer: "Room sharing is described in the guide.",
-                sources: [{ documentId: "04-room-share", sourceFile: "04. room_share.pdf", pageNumber: 3 }],
-                confidence: "high",
-                grounded: true
+                sources: [{ title: "04. room_share.pdf", page: 3 }]
             })
         });
 
@@ -59,13 +57,14 @@ describe("RAG chat controller", () => {
         }, res);
 
         expect(res.statusCode).toBe(200);
-        expect(res.body.grounded).toBe(true);
+        expect(res.body.answer).toContain("Room sharing");
         expect(global.fetch).toHaveBeenCalledTimes(1);
 
         const [url, options] = global.fetch.mock.calls[0];
         expect(url).toBe("http://127.0.0.1:8000/chat");
-        expect(options.headers["X-RAG-Service-Key"]).toBe("test-secret");
+        expect(options.headers["X-Service-Secret"]).toBe("test-secret");
         expect(JSON.parse(options.body).question).toBe("How does room sharing work?");
+        expect(JSON.parse(options.body).sessionId).toBe("anonymous");
     });
 
     test("returns a controlled error when Python is unavailable", async () => {

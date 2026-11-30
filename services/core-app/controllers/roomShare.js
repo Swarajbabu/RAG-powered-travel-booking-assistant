@@ -2,9 +2,9 @@ const crypto = require("crypto");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
-const ExpressError = require("../utility/ExpressError");
+const ExpressError = require("../utils/ExpressError");
 const logger = require("../config/logger");
-const { getRazorpayInstance, activeBookingFilter, calculateBookingPricing } = require("../utility/bookingHelpers");
+const { getRazorpayInstance, activeBookingFilter, calculateBookingPricing } = require("../utils/bookingHelpers");
 const { scorePoolCompatibility } = require("../services/companionMatcher");
 const { buildLocationTree, findInitialSelection } = require("../utils/locationHierarchy");
 

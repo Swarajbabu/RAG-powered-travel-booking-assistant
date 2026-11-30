@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Planner Response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["destination", "days"],
+  "properties": {
+    "destination": { "type": "string" },
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["day", "stops"],
+        "properties": {
+          "day": { "type": "integer", "minimum": 1 },
+          "stops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["time", "name", "category", "lat", "lng"],
+              "properties": {
+                "time": { "type": "string" },
+                "name": { "type": "string" },
+                "category": { "type": "string" },
+                "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+                "lng": { "type": "number", "minimum": -180, "maximum": 180 },
+                "directionsUrl": { "type": "string", "format": "uri" },
+                "food": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "directionsUrl"],
+                    "properties": {
+                      "name": { "type": "string" },
+                      "directionsUrl": { "type": "string", "format": "uri" }
+                    }
+                  }
+                },
+                "shopping": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["item", "where"],
+                    "properties": {
+                      "item": { "type": "string" },
+                      "where": { "type": "string" }
+                    }
+                  }
+                },
+                "photoSpots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "tip"],
+                    "properties": {
+                      "name": { "type": "string" },
+                      "tip": { "type": "string" }
+                    }
+                  }
+                },
+                "images": {
+                  "type": "array",
+                  "items": { "type": "string", "format": "uri" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

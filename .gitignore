@@ -14,7 +14,7 @@ build/
 .venv/
 .npm-cache/
 .pytest_cache/
-rag_service/.venv/
-rag_service/**/.env
-rag_service/__pycache__/
-rag_service/**/__pycache__/
+services/rag-service/.venv/
+services/rag-service/**/.env
+services/rag-service/__pycache__/
+services/rag-service/**/__pycache__/

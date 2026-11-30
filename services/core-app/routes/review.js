@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router({ mergeParams: true });               //For to use req.perams true mergeParams 
 
-const wrapAsync = require("../utility/wrapAsync");                  // wrapErr
+const wrapAsync = require("../utils/wrapAsync");                  // wrapErr
 const { isLoggedIn, validateReview, isReviewAuthor } = require("../middleware.js");
 const reviewController = require("../controllers/review.js");
 

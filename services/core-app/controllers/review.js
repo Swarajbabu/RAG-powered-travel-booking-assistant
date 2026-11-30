@@ -1,7 +1,7 @@
 const Listing = require("../models/listing");
 const Review = require("../models/review");
 const Booking = require("../models/booking");
-const ExpressError = require("../utility/ExpressError");
+const ExpressError = require("../utils/ExpressError");
 
 module.exports.createReview = async (req, res) => {
     const { id } = req.params;

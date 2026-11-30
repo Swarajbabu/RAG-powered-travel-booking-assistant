@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router({ mergeParams: true });
 
-const wrapAsync = require("../utility/wrapAsync");
+const wrapAsync = require("../utils/wrapAsync");
 const { isLoggedIn, isEmailVerified, validateBooking, validateEditBookingDates, validateCancellation, isBookingOwner, isBookingGuest, isBookingGuestOrOwner, isGuestDemoUser } = require("../middleware.js");
 const bookingController = require("../controllers/booking.js");
 

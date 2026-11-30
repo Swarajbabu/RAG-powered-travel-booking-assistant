@@ -1,0 +1,120 @@
+<% layout('layouts/boilerplate') -%>
+<div class="container py-4" style="max-width: 900px;">
+  <a class="small text-decoration-none" href="/car-pools">&larr; All car pools</a>
+  <section class="card border-0 shadow-sm mt-3 mb-4">
+    <div class="card-body p-4">
+      <div class="d-flex flex-wrap justify-content-between gap-3">
+        <div>
+          <p class="text-muted mb-1"><%= trip.departureAt.toLocaleString() %></p>
+          <h1 class="h3 fw-bold"><%= trip.origin %> <i class="fa-solid fa-arrow-right mx-1"></i> <%= trip.destination %></h1>
+          <p class="mb-1">Driver: <%= trip.driver.username %></p>
+          <p class="mb-1"><%= trip.availableSeats %> seat(s) offered · cost share <%= trip.pricePerSeat || 0 %> per seat</p>
+          <% if (trip.vehicle) { %><p class="mb-1">Vehicle: <%= trip.vehicle %></p><% } %>
+          <% if (trip.note) { %><p class="mt-3 mb-0"><%= trip.note %></p><% } %>
+        </div>
+        <span class="badge text-bg-<%= trip.status === 'open' ? 'success' : 'secondary' %> align-self-start"><%= trip.status %></span>
+      </div>
+    </div>
+  </section>
+
+  <% if (currUser && !isDriver && (!currentPassenger || currentPassenger.status === 'rejected') && trip.status === 'open') { %>
+    <form action="/car-pools/<%= trip._id %>/join" method="POST" class="card card-body border-0 shadow-sm mb-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="form-label" for="requestMessage">Request a seat</label>
+      <textarea class="form-control mb-3" id="requestMessage" name="requestMessage" rows="2" maxlength="300" placeholder="Introduce yourself to the driver (optional)"></textarea>
+      <button class="btn btn-primary rounded-pill align-self-start px-4" type="submit">Send seat request</button>
+    </form>
+  <% } else if (currentPassenger) { %>
+    <div class="alert alert-info">Your seat request is <strong><%= currentPassenger.status %></strong>.</div>
+  <% } %>
+
+  <% if (isDriver) { %>
+    <section class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h5 fw-bold">Seat requests</h2>
+        <% const requests = trip.passengers.filter(function(passenger) { return ['pending', 'accepted'].includes(passenger.status); }); %>
+        <% if (!requests.length) { %><p class="text-muted mb-0">No requests yet.</p><% } %>
+        <% requests.forEach(function(passenger) { %>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top py-3">
+            <div>
+              <strong><%= passenger.user.username %></strong>
+              <span class="badge text-bg-light"><%= passenger.status %></span>
+              <% if (passenger.requestMessage) { %><p class="small text-muted mb-0"><%= passenger.requestMessage %></p><% } %>
+            </div>
+            <% if (passenger.status === 'pending') { %>
+              <div class="d-flex gap-2">
+                <form action="/car-pools/<%= trip._id %>/passengers/<%= passenger._id %>?_method=PATCH" method="POST">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="status" value="accepted">
+                  <button class="btn btn-sm btn-success" type="submit">Accept</button>
+                </form>
+                <form action="/car-pools/<%= trip._id %>/passengers/<%= passenger._id %>?_method=PATCH" method="POST">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="status" value="rejected">
+                  <button class="btn btn-sm btn-outline-danger" type="submit">Decline</button>
+                </form>
+              </div>
+            <% } %>
+          </div>
+        <% }); %>
+      </div>
+    </section>
+  <% } %>
+
+  <% if (isDriver || (currentPassenger && currentPassenger.status === 'accepted')) { %>
+    <section class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h5 fw-bold">Contact exchange</h2>
+        <p class="small text-muted">Contact details are visible only after the driver and passenger both opt in. You can revoke your consent at any time.</p>
+        <% const hasSharedContact = isDriver ? Boolean(trip.driverContactSharedAt) : Boolean(currentPassenger.contactSharedAt); %>
+        <% if (hasSharedContact) { %>
+          <form action="/car-pools/<%= trip._id %>/contact" method="POST">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="shareContact" value="false">
+            <button class="btn btn-sm btn-outline-secondary" type="submit">Stop sharing my contact</button>
+          </form>
+        <% } else { %>
+          <form action="/car-pools/<%= trip._id %>/contact" method="POST">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="shareContact" value="true">
+            <button class="btn btn-sm btn-outline-primary" type="submit">Share my contact with this trip</button>
+          </form>
+        <% } %>
+
+        <% if (isDriver && trip.driverContactSharedAt) { %>
+          <% trip.passengers.filter(function(passenger) { return passenger.status === 'accepted' && passenger.contactSharedAt; }).forEach(function(passenger) { %>
+            <div class="alert alert-success mt-3 mb-0">
+              <strong><%= passenger.user.username %></strong> shared:
+              <%= passenger.user.email %><% if (passenger.user.phone) { %> · <%= passenger.user.phone %><% } %>
+            </div>
+          <% }); %>
+        <% } else if (!isDriver && currentPassenger && currentPassenger.status === 'accepted' && currentPassenger.contactSharedAt && trip.driverContactSharedAt) { %>
+          <div class="alert alert-success mt-3 mb-0">
+            Driver contact: <%= trip.driver.email %><% if (trip.driver.phone) { %> · <%= trip.driver.phone %><% } %>
+          </div>
+        <% } %>
+      </div>
+    </section>
+  <% } %>
+
+  <% if (isMember) { %>
+    <section id="trip-chat" class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h5 fw-bold">Trip chat</h2>
+        <div class="mb-3">
+          <% if (!trip.messages.length) { %><p class="text-muted">No messages yet. Start the conversation.</p><% } %>
+          <% trip.messages.forEach(function(message) { %>
+            <p class="mb-2"><strong><%= message.sender.username %>:</strong> <%= message.text %> <small class="text-muted"><%= message.createdAt.toLocaleString() %></small></p>
+          <% }); %>
+        </div>
+        <form action="/car-pools/<%= trip._id %>/messages" method="POST" class="d-flex gap-2">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input class="form-control" name="message" maxlength="500" required placeholder="Write a message">
+          <button class="btn btn-primary" type="submit">Send</button>
+        </form>
+      </div>
+    </section>
+  <% } else { %>
+    <p class="text-muted">Request a seat to join the trip chat.</p>
+  <% } %>
+</div>

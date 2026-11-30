@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+import tempfile
+from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 try:
@@ -15,6 +16,7 @@ try:
     )
     from .app.embeddings import generate_embedding, get_embedding_model
     from .app.gemini import generate_grounded_answer
+    from .app.ingestion import ingest_pdf_directory
     from .app.mongo import connect_to_collection
     from .app.retrieval import retrieve_chunks
 except ImportError:
@@ -28,6 +30,7 @@ except ImportError:
     )
     from app.embeddings import generate_embedding, get_embedding_model
     from app.gemini import generate_grounded_answer
+    from app.ingestion import ingest_pdf_directory
     from app.mongo import connect_to_collection
     from app.retrieval import retrieve_chunks
 
@@ -35,26 +38,25 @@ except ImportError:
 app = FastAPI(title="Wanderlust RAG Service", version="0.2.0")
 _mongo_client = None
 _rag_collection = None
+MAX_INGEST_FILE_BYTES = 25 * 1024 * 1024
 
 
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    sessionId: str = Field(min_length=1, max_length=128)
     history: list[dict[str, str]] = Field(default_factory=list, max_length=4)
     pageContext: str = Field(default="", max_length=500)
     language: Literal["en"] = "en"
 
 
 class ChatSource(BaseModel):
-    documentId: str
-    sourceFile: str
-    pageNumber: int
+    title: str
+    page: int
 
 
 class ChatResponse(BaseModel):
     answer: str
     sources: list[ChatSource]
-    confidence: Literal["high", "low"]
-    grounded: bool
 
 
 def get_collection():
@@ -66,9 +68,9 @@ def get_collection():
     return _rag_collection
 
 
-def verify_service_key(x_rag_service_key: str | None) -> None:
-    if not RAG_SERVICE_SECRET or x_rag_service_key != RAG_SERVICE_SECRET:
-        raise HTTPException(status_code=401, detail="Invalid RAG service key")
+def verify_service_secret(x_service_secret: str | None) -> None:
+    if not RAG_SERVICE_SECRET or x_service_secret != RAG_SERVICE_SECRET:
+        raise HTTPException(status_code=401, detail="Invalid service secret")
 
 
 @app.on_event("startup")
@@ -78,18 +80,49 @@ def warm_embedding_model():
 
 @app.get("/health")
 def health():
-    return {
-        "status": "healthy",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    }
+    return {"status": "ok"}
+
+
+@app.post("/ingest")
+def ingest_pdf(
+    file: UploadFile = File(...),
+    x_service_secret: str | None = Header(default=None),
+):
+    verify_service_secret(x_service_secret)
+
+    filename = Path(file.filename or "").name
+    if not filename or Path(filename).suffix.lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Upload a PDF file")
+
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        pdf_path = Path(temporary_directory) / filename
+        total_bytes = 0
+        with pdf_path.open("wb") as destination:
+            while chunk := file.file.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_INGEST_FILE_BYTES:
+                    raise HTTPException(status_code=413, detail="PDF must be 25 MB or smaller")
+                destination.write(chunk)
+
+        with pdf_path.open("rb") as uploaded_pdf:
+            if not uploaded_pdf.read(5).startswith(b"%PDF-"):
+                raise HTTPException(status_code=400, detail="Upload a valid PDF file")
+
+        documents = ingest_pdf_directory(
+            documents_dir=pdf_path.parent,
+            collection=get_collection(),
+            model=get_embedding_model(),
+        )
+
+    return {"status": "ok", "documents": documents}
 
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(
     request: ChatRequest,
-    x_rag_service_key: str | None = Header(default=None),
+    x_service_secret: str | None = Header(default=None),
 ):
-    verify_service_key(x_rag_service_key)
+    verify_service_secret(x_service_secret)
 
     question = request.question.strip()
     if not question:
@@ -108,8 +141,6 @@ def chat(
             return ChatResponse(
                 answer="I could not find reliable information about that in the Wanderlust documents.",
                 sources=[],
-                confidence="low",
-                grounded=False,
             )
 
         if not GEMINI_API_KEY:
@@ -130,16 +161,13 @@ def chat(
                 continue
             seen.add(source_key)
             sources.append(ChatSource(
-                documentId=str(chunk.get("documentId", "")),
-                sourceFile=str(chunk["sourceFile"]),
-                pageNumber=int(chunk["pageNumber"]),
+                title=str(chunk["sourceFile"]),
+                page=int(chunk["pageNumber"]),
             ))
 
         return ChatResponse(
             answer=answer,
             sources=sources,
-            confidence="high",
-            grounded=True,
         )
     except HTTPException:
         raise

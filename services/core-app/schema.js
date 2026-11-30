@@ -86,6 +86,34 @@ module.exports.roomShareJoinSchema = Joi.object({
     introMessage: Joi.string().allow("", null).max(300).optional()
 });
 
+module.exports.carPoolSchema = Joi.object({
+    trip: Joi.object({
+        origin: Joi.string().trim().min(2).max(150).required(),
+        destination: Joi.string().trim().min(2).max(150).required(),
+        departureAt: Joi.date().greater("now").required(),
+        availableSeats: Joi.number().integer().min(1).max(8).required(),
+        pricePerSeat: Joi.number().min(0).max(500000).default(0),
+        vehicle: Joi.string().trim().allow("").max(100).default(""),
+        note: Joi.string().trim().allow("").max(500).default("")
+    }).required()
+});
+
+module.exports.carPoolJoinSchema = Joi.object({
+    requestMessage: Joi.string().trim().allow("").max(300).default("")
+});
+
+module.exports.carPoolStatusSchema = Joi.object({
+    status: Joi.string().valid("accepted", "rejected").required()
+});
+
+module.exports.carPoolMessageSchema = Joi.object({
+    message: Joi.string().trim().min(1).max(500).required()
+});
+
+module.exports.carPoolContactSchema = Joi.object({
+    shareContact: Joi.boolean().truthy("true", "on", "1").falsy("false", "0", "").required()
+});
+
 module.exports.itineraryRequestSchema = Joi.object({
     itinerary: Joi.object({
         destination: Joi.string().trim().min(2).max(150).required(),
