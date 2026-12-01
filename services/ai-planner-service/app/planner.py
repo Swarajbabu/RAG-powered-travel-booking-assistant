@@ -822,8 +822,17 @@ async def generate_itinerary(
             media_entries.append((idea, idea.name))
 
         image_semaphore = asyncio.Semaphore(MEDIA_CONCURRENCY)
+        reserved_image_urls = set()
+        image_reservation_lock = asyncio.Lock()
         image_results = list(await asyncio.gather(*(
-            resolve_image(client, name, request.destination, image_semaphore)
+            resolve_image(
+                client,
+                name,
+                request.destination,
+                image_semaphore,
+                reserved_image_urls,
+                image_reservation_lock,
+            )
             for _, name in media_entries[:MAX_IMAGE_LOOKUPS_PER_PLAN]
         )))
         image_results.extend(

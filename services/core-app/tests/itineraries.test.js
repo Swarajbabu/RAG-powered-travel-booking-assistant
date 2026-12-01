@@ -447,9 +447,8 @@ describe("Saved itineraries and planner routes", () => {
         expect(response.text).toContain("Day 2: Mountain views");
         expect(response.text).toContain("Hadimba Temple");
         expect(response.text).toContain("Solang Valley");
-        expect(response.text).toContain("Nearby food");
-        expect(response.text).toContain("Siddu");
-        expect(response.text).toContain("Open place details");
+        expect(response.text).toContain("View details");
+        expect(response.text).not.toContain("Nearby food");
         expect(response.text).not.toContain('id="dayTabs"');
 
         const placeUrl = `/itineraries/${saved._id}/days/1/stops/1`;
@@ -460,6 +459,7 @@ describe("Saved itineraries and planner routes", () => {
         expect(placePage.text).toContain("Hadimba Temple");
         expect(placePage.text).toContain("Swap with an optional place from Day 1");
         expect(placePage.text).toContain("Sarnath Museum");
+        expect(placePage.text).toContain("Siddu");
 
         const otherPlacePage = await request(app)
             .get(placeUrl)

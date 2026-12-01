@@ -237,7 +237,7 @@ const itinerarySchema = new Schema({
     agentTrace: [{
         stage: { type: String, required: true },
         status: { type: String, enum: ["completed", "partial", "unavailable"], required: true },
-        source: { type: String, enum: ["core", "groq", "gemini", "mapbox", "wikimedia_commons"], required: true },
+        source: { type: String, enum: ["core", "groq", "gemini", "mapbox", "wikimedia_commons", "photo_providers"], required: true },
         durationMs: { type: Number, min: 0, required: true },
         message: { type: String, required: true }
     }],

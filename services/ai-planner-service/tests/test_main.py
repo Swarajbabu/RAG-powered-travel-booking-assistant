@@ -54,7 +54,8 @@ def test_wikimedia_image_lookup_returns_license_credit_and_safe_placeholder():
     def handle_image_search(request):
         assert "github.com/Swarajbabu/" in request.headers["user-agent"]
         assert request.url.params["iiurlwidth"] == "500"
-        assert request.url.params["gsrsearch"].endswith("filetype:bitmap")
+        assert request.url.params["gsrsearch"] == "City Palace Jaipur"
+        assert request.url.params["gsrlimit"] == "8"
         return httpx.Response(
             200,
             json={
@@ -105,6 +106,96 @@ def test_wikimedia_image_lookup_returns_license_credit_and_safe_placeholder():
     fallback, used_placeholder = anyio.run(lookup_fallback)
     assert fallback["imageUrl"] == PLACEHOLDER_IMAGE_URL
     assert used_placeholder is True
+
+
+def test_wikimedia_lookup_retries_with_clean_place_name_and_rejects_generic_image():
+    queries = []
+
+    def image_page(title, image_url):
+        return {
+            "title": title,
+            "imageinfo": [{
+                "thumburl": image_url,
+                "mime": "image/jpeg",
+                "extmetadata": {},
+            }],
+        }
+
+    def handle_image_search(request):
+        query = request.url.params["gsrsearch"]
+        queries.append(query)
+        if query == "Rohtang Pass Manali India":
+            page = image_page(
+                "File:Clear Sky in Manali India.jpg",
+                "https://thumb.wikimedia.org/manali.jpg",
+            )
+        else:
+            page = image_page(
+                "File:Rohtang Pass from Manali.jpg",
+                "https://thumb.wikimedia.org/rohtang.jpg",
+            )
+        return httpx.Response(200, json={"query": {"pages": {"1": page}}})
+
+    async def lookup():
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handle_image_search)
+        ) as client:
+            return await find_wikimedia_image(
+                client, "Rohtang Pass Trek", "Manali, India", asyncio.Semaphore(1)
+            )
+
+    image = anyio.run(lookup)
+
+    assert queries == ["Rohtang Pass Manali India", "Rohtang Pass"]
+    assert image["imageUrl"] == "https://thumb.wikimedia.org/rohtang.jpg"
+
+
+def test_image_resolution_reserves_distinct_photos_for_itinerary_stops():
+    def image_page(title, image_url):
+        return {
+            "title": title,
+            "imageinfo": [{
+                "thumburl": image_url,
+                "mime": "image/jpeg",
+                "extmetadata": {},
+            }],
+        }
+
+    def handle_image_search(_request):
+        return httpx.Response(200, json={"query": {"pages": {
+            "1": image_page(
+                "File:Rohtang Pass 1.jpg", "https://thumb.wikimedia.org/rohtang-1.jpg"
+            ),
+            "2": image_page(
+                "File:Rohtang Pass 2.jpg", "https://thumb.wikimedia.org/rohtang-2.jpg"
+            ),
+        }}})
+
+    async def lookup():
+        reserved_urls = set()
+        reservation_lock = asyncio.Lock()
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handle_image_search)
+        ) as client:
+            return await asyncio.gather(*(
+                resolve_image(
+                    client,
+                    "Rohtang Pass",
+                    "Manali, India",
+                    asyncio.Semaphore(2),
+                    reserved_urls,
+                    reservation_lock,
+                )
+                for _ in range(2)
+            ))
+
+    results = anyio.run(lookup)
+
+    assert {image["imageUrl"] for image, _ in results} == {
+        "https://thumb.wikimedia.org/rohtang-1.jpg",
+        "https://thumb.wikimedia.org/rohtang-2.jpg",
+    }
+    assert all(not used_placeholder for _, used_placeholder in results)
 
 
 def test_enriched_attraction_schema_inlines_nested_groq_types():
@@ -594,7 +685,7 @@ def test_generator_enriches_and_distributes_total_places(monkeypatch):
     progress_events = []
     monkeypatch.setattr(planner, "MAP_TOKEN", None)
 
-    async def fake_image(client, name, destination, semaphore):
+    async def fake_image(client, name, destination, semaphore, *_):
         return ({
             "imageUrl": "https://upload.wikimedia.org/example.jpg",
             "imageCredit": "Wikimedia Commons · Test Artist · CC BY-SA",

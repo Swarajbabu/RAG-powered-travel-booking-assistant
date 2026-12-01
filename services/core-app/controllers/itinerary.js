@@ -391,7 +391,7 @@ function buildPlannerPrefill({ booking = null, listing = null, user = null, quer
 }
 
 module.exports.renderPlanner = async (req, res) => {
-    const { bookingId = "", listingId = "", days: queryDays = "" } = req.query;
+    const { bookingId = "", listingId = "", days: queryDays = "", editId = "" } = req.query;
     let matchedBooking = null;
     let matchedListing = null;
 
@@ -415,12 +415,35 @@ module.exports.renderPlanner = async (req, res) => {
         }
     }
 
-    const prefill = buildPlannerPrefill({
+    let prefill = buildPlannerPrefill({
         booking: matchedBooking,
         listing: matchedListing,
         user: req.user,
         queryDays
     });
+    if (editId && mongoose.isValidObjectId(editId)) {
+        const existing = await TripItinerary.findOne({ _id: editId, user: req.user._id }).lean();
+        if (existing) {
+            prefill = {
+                ...prefill,
+                destination: existing.destination,
+                days: existing.days,
+                dailyStartTime: existing.dailyStartTime,
+                dailyHours: existing.dailyHours,
+                pace: existing.paceSelection || existing.pace,
+                travelMode: existing.travelMode,
+                interests: existing.interests || [],
+                countMode: existing.countMode || "auto",
+                placesPerDay: existing.placesPerDay || "",
+                totalPlaces: existing.totalPlaces || "",
+                startDate: existing.startDate ? new Date(existing.startDate).toISOString().slice(0, 10) : "",
+                dailyBudget: existing.dailyBudget ?? "",
+                foodPreference: existing.foodPreference || "",
+                startingArea: existing.startingArea || "",
+                autoFillSummary: "Trip details loaded from your saved itinerary. Changes will create a new saved version."
+            };
+        }
+    }
 
     res.render("itineraries/new.ejs", {
         prefill,

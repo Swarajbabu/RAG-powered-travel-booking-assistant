@@ -5,11 +5,17 @@
         if (!image.matches("img[data-itinerary-photo]")) return;
         const kind = image.dataset.itineraryPhoto;
         delete image.dataset.itineraryPhoto;
+        const card = image.closest("[data-itinerary-photo-card]");
+
+        if (kind === "scenery" && card?.classList.contains("wl-stop-preview__image")) {
+            card.classList.add("wl-stop-preview__image--placeholder");
+            image.remove();
+            return;
+        }
 
         try {
             fallbackPhotos ??= fetch("/images/itinerary/fallbacks.json").then((response) => response.json());
             const { imageUrl, imageCredit, imageCreditUrl } = (await fallbackPhotos)[kind];
-            const card = image.closest("[data-itinerary-photo-card]");
             let credit = card?.querySelector("[data-itinerary-photo-credit]");
             if (!credit) {
                 credit = document.createElement("a");
