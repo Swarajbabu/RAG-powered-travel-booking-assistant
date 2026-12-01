@@ -1,0 +1,123 @@
+const express = require("express");
+const ejsMate = require("ejs-mate");
+const path = require("path");
+
+const app = express();
+app.set("views", path.join(__dirname, "..", "views"));
+app.set("view engine", "ejs");
+app.engine("ejs", ejsMate);
+
+function renderPlace({ stop, swapOptions = [] }) {
+    return new Promise((resolve, reject) => {
+        app.render("itineraries/place.ejs", {
+            itinerary: { _id: "itinerary-id" },
+            day: { dayNumber: 1 },
+            stop,
+            swapOptions,
+            title: "Test place",
+            currUser: null,
+            isPrivilegedUser: false,
+            csrfToken: "test-token",
+            success: [],
+            error: []
+        }, (error, html) => {
+            if (error) return reject(error);
+            resolve(html);
+        });
+    });
+}
+
+function getHeadingLevels(html) {
+    const mainContent = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/);
+    const content = mainContent ? mainContent[1] : html;
+    return Array.from(content.matchAll(/<h([1-6])\b/g), (match) => Number(match[1]));
+}
+
+describe("itinerary place details view", () => {
+    test("renders stop information, all recommendation groups, and a same-day swap form", async () => {
+        const html = await renderPlace({
+            stop: {
+                order: 1,
+                name: "Kashi Vishwanath Temple",
+                category: "Heritage",
+                description: "A historic temple.",
+                locationName: "Old City",
+                imageUrl: "/images/temple.jpg",
+                directionsUrl: "https://maps.example/temple",
+                arrivalTime: "09:00",
+                endTime: "10:30",
+                durationMins: 90,
+                optional: false,
+                foods: [{
+                    name: "Kachori",
+                    description: "Local breakfast.",
+                    locationName: "Kachori Gali",
+                    imageUrl: "/images/food.jpg",
+                    directionsUrl: "https://maps.example/food"
+                }],
+                photoSpots: [{
+                    name: "Riverfront",
+                    description: "Golden-hour view.",
+                    locationName: "Dashashwamedh Ghat"
+                }],
+                shoppingItems: [{
+                    name: "Silk textile",
+                    locationName: "Thatheri Bazaar"
+                }],
+                localFavorites: [{
+                    name: "Wooden toy",
+                    locationName: "Old City"
+                }]
+            },
+            swapOptions: [{ order: 4, name: "Museum", durationMins: 90 }]
+        });
+
+        expect(html).toContain("Kashi Vishwanath Temple");
+        expect(html).toContain("Food nearby");
+        expect(html).toContain("Kachori");
+        expect(html).toContain("Photo ideas");
+        expect(html).toContain("Riverfront");
+        expect(html).toContain("Shopping &amp; favorites");
+        expect(html).toContain("Silk textile");
+        expect(html).toContain("Wooden toy");
+        expect(html).toContain("swap[replacementOrder]");
+        expect(html).toContain("Only this day's scheduled stop changes");
+        expect(html).toContain("https://maps.example/food");
+        expect(html).toContain("_csrf");
+        expect(html).toContain('aria-label="Breadcrumb"');
+        expect(html).toContain('aria-label="Place overview"');
+        expect(html).toContain('for="replacementOrder"');
+        expect(html).toContain('id="replacementOrder"');
+        expect(html).toContain('alt="Photo of Kashi Vishwanath Temple"');
+        expect(html).toContain('rel="noopener noreferrer"');
+        expect(getHeadingLevels(html)[0]).toBe(1);
+        expect(getHeadingLevels(html).every((level, index, levels) =>
+            index === 0 || level <= levels[index - 1] + 1
+        )).toBe(true);
+        const imageTags = Array.from(html.matchAll(/<img\b[^>]*>/g), (match) => match[0]);
+        expect(imageTags.length).toBeGreaterThan(0);
+        expect(imageTags.every((tag) => /\balt=/.test(tag))).toBe(true);
+    });
+
+    test("escapes untrusted place descriptions and explains when no recommendations exist", async () => {
+        const html = await renderPlace({
+            stop: {
+                order: 1,
+                name: "Museum",
+                category: "Culture",
+                description: "<script>alert(1)</script>",
+                durationMins: 60,
+                optional: true,
+                foods: [],
+                photoSpots: [],
+                shoppingItems: [],
+                localFavorites: []
+            }
+        });
+
+        expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+        expect(html).not.toContain("<script>alert(1)</script>");
+        expect(html).toContain("No nearby food, photo, or shopping suggestions");
+        expect(html).not.toContain("Swap with an optional place");
+    });
+});

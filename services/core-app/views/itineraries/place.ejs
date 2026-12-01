@@ -1,0 +1,135 @@
+<% layout('layouts/boilerplate') -%>
+<%
+  const placeLocation = stop.locationName || stop.name;
+  const placeDirectionsUrl = stop.directionsUrl ||
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeLocation)}`;
+  const currencyFormatter = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+  const recommendationGroups = [
+    { title: "Food nearby", items: stop.foods || [], icon: "fa-utensils" },
+    { title: "Photo ideas", items: stop.photoSpots || [], icon: "fa-camera" },
+    { title: "Shopping & favorites", items: [...(stop.shoppingItems || []), ...(stop.localFavorites || [])], icon: "fa-bag-shopping" }
+  ];
+%>
+<div class="container mt-4 mb-5 itinerary-place-page">
+  <nav class="small mb-3" aria-label="Breadcrumb">
+    <a href="/itineraries/<%= itinerary._id %>#day-<%= day.dayNumber %>" class="text-decoration-none text-secondary">
+      <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Back to Day <%= day.dayNumber %> route
+    </a>
+  </nav>
+
+  <p class="itinerary-review-eyebrow mb-1">DAY <%= day.dayNumber %> · STOP <%= stop.order %></p>
+  <h1 class="h2 fw-bold mb-2"><%= stop.name %></h1>
+  <p class="text-secondary mb-4">Place details and every related recommendation for this stop.</p>
+
+  <section class="itinerary-place-hero card border-0 shadow-sm rounded-4 overflow-hidden mb-4" aria-label="Place overview">
+    <div class="row g-0">
+      <div class="col-lg-4">
+        <img
+          src="<%= stop.imageUrl || '/images/itinerary-placeholder.svg' %>"
+          alt="Photo of <%= stop.name %>"
+          class="itinerary-place-hero__image"
+          loading="lazy">
+        <% if (stop.imageCreditUrl) { %>
+          <a class="small text-muted d-block px-3 pt-2" href="<%= stop.imageCreditUrl %>" target="_blank" rel="noopener noreferrer"><%= stop.imageCredit || "Image source" %></a>
+        <% } %>
+      </div>
+      <div class="col-lg-8">
+        <div class="card-body p-4 p-xl-5">
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <span class="badge rounded-pill text-bg-danger"><%= stop.optional ? "Optional stop" : `Stop ${stop.order}` %></span>
+            <span class="badge rounded-pill bg-white text-secondary border"><%= stop.category %></span>
+            <% if (stop.arrivalTime && !stop.optional) { %>
+              <span class="small text-secondary"><i class="fa-regular fa-clock me-1" aria-hidden="true"></i><%= stop.arrivalTime %><% if (stop.endTime) { %>–<%= stop.endTime %><% } %></span>
+            <% } %>
+          </div>
+          <% if (stop.description) { %><p class="text-secondary"><%= stop.description %></p><% } %>
+          <% if (stop.whyForYou) { %><p><strong>Why this place:</strong> <%= stop.whyForYou %></p><% } %>
+          <p class="mb-2"><i class="fa-solid fa-location-dot text-danger me-2" aria-hidden="true"></i><%= placeLocation %></p>
+          <% if (stop.whatToCarry && stop.whatToCarry.length) { %>
+            <p class="mb-2"><strong>Carry:</strong> <%= stop.whatToCarry.join(", ") %></p>
+          <% } %>
+          <% if (stop.tips) { %><p class="mb-3"><strong>Tip:</strong> <%= stop.tips %></p><% } %>
+          <p class="small text-muted mb-3">Estimated visit: <%= stop.durationMins %> minutes. Place details and availability are AI-generated suggestions; verify before travel.</p>
+          <% if (stop.estimatedCostRange) { %>
+            <p class="small text-muted">Estimated entry cost per person: INR <%= currencyFormatter.format(stop.estimatedCostRange.lowInr) %>–<%= currencyFormatter.format(stop.estimatedCostRange.highInr) %></p>
+          <% } %>
+          <a href="<%= placeDirectionsUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-danger rounded-pill px-4 fw-semibold">
+            <i class="fa-solid fa-location-arrow me-1" aria-hidden="true"></i>Get directions
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <% if (!stop.optional) { %>
+    <section class="itinerary-place-swap card border-0 rounded-4 p-4 mb-4" aria-labelledby="swapHeading">
+      <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
+        <div>
+          <h2 class="h5 fw-bold mb-1" id="swapHeading">Swap with an optional place from Day <%= day.dayNumber %></h2>
+          <p class="small text-secondary mb-0">Only this day's scheduled stop changes. Other days remain untouched. Route, travel-time, and cost estimates for this day will be cleared because they are not recalculated.</p>
+        </div>
+        <% if (swapOptions.length) { %>
+          <form action="/itineraries/<%= itinerary._id %>/days/<%= day.dayNumber %>/stops/<%= stop.order %>/swap" method="post" class="itinerary-place-swap__form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="form-label fw-semibold" for="replacementOrder">Optional replacement</label>
+            <div class="d-flex flex-wrap gap-2">
+              <select class="form-select" name="swap[replacementOrder]" id="replacementOrder" required>
+                <% swapOptions.forEach(function(option) { %>
+                  <option value="<%= option.order %>">#<%= option.order %> · <%= option.name %> (<%= option.durationMins %> min)</option>
+                <% }); %>
+              </select>
+              <button type="submit" class="btn btn-outline-danger rounded-pill px-4 fw-semibold">Swap this place</button>
+            </div>
+          </form>
+        <% } else { %>
+          <p class="small text-secondary mb-0">There are no unused optional places available to swap into this day.</p>
+        <% } %>
+      </div>
+    </section>
+  <% } %>
+
+  <section aria-labelledby="recommendationsHeading">
+    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
+      <h2 class="h4 fw-bold mb-0" id="recommendationsHeading">Recommended around this stop</h2>
+      <span class="small text-secondary">Suggestions only; check availability and local guidance.</span>
+    </div>
+    <% const hasRecommendations = recommendationGroups.some(function(group) { return group.items.length > 0; }); %>
+    <% if (hasRecommendations) { %>
+      <div class="itinerary-place-recommendation-grid">
+        <% recommendationGroups.forEach(function(group) { %>
+          <% if (group.items.length) { %>
+            <section class="itinerary-place-recommendation-group" aria-labelledby="group-<%= group.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') %>">
+              <h3 class="h5 fw-bold mb-3" id="group-<%= group.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') %>">
+                <i class="fa-solid <%= group.icon %> text-danger me-2" aria-hidden="true"></i><%= group.title %>
+              </h3>
+              <div class="d-grid gap-3">
+                <% group.items.forEach(function(item) { %>
+                  <article class="card h-100 border rounded-3 overflow-hidden">
+                    <img src="<%= item.imageUrl || '/images/itinerary-placeholder.svg' %>" alt="Photo for <%= item.name %>" class="itinerary-place-recommendation__image" loading="lazy">
+                    <div class="card-body d-flex flex-column">
+                      <h4 class="h6 fw-bold"><%= item.name %></h4>
+                      <% if (item.description) { %><p class="small text-secondary"><%= item.description %></p><% } %>
+                      <p class="small text-muted mb-2"><i class="fa-solid fa-location-dot text-danger me-1" aria-hidden="true"></i><%= item.locationName || item.name %></p>
+                      <% if (item.imageCreditUrl) { %>
+                        <a class="small text-muted mb-2" href="<%= item.imageCreditUrl %>" target="_blank" rel="noopener noreferrer"><%= item.imageCredit || "Image source" %></a>
+                      <% } %>
+                      <a
+                        href="<%= item.directionsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.locationName || item.name)}` %>"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn btn-outline-danger btn-sm rounded-pill mt-auto">
+                        <i class="fa-solid fa-location-arrow me-1" aria-hidden="true"></i>Get directions
+                      </a>
+                    </div>
+                  </article>
+                <% }); %>
+              </div>
+            </section>
+          <% } %>
+        <% }); %>
+      </div>
+    <% } else { %>
+      <p class="text-secondary">No nearby food, photo, or shopping suggestions were provided for this stop.</p>
+    <% } %>
+  </section>
+</div>

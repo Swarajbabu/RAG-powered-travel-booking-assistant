@@ -1,0 +1,25 @@
+<%
+  const steps = [
+    { number: 1, title: "Trip details" },
+    { number: 2, title: "Building your plan" },
+    { number: 3, title: "Review itinerary" },
+    { number: 4, title: "Place details" }
+  ];
+  const currentStep = Number(activeStep) || 1;
+%>
+<nav class="wl-planner-stepper" aria-label="Itinerary planning steps">
+  <ol class="wl-planner-stepper__list">
+    <% steps.forEach(function(step) { %>
+      <li class="wl-planner-step<%= step.number === currentStep ? ' is-active' : '' %><%= step.number < currentStep ? ' is-complete' : '' %>"<%= step.number === currentStep ? ' aria-current="step"' : '' %>>
+        <span class="wl-planner-step__number" aria-hidden="true">
+          <% if (step.number < currentStep) { %>
+            <i class="fa-solid fa-check"></i>
+          <% } else { %>
+            <%= step.number %>
+          <% } %>
+        </span>
+        <span class="wl-planner-step__title"><%= step.title %></span>
+      </li>
+    <% }); %>
+  </ol>
+</nav>

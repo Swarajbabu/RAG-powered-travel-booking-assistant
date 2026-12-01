@@ -13,11 +13,11 @@
     "days": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 14
+      "maximum": 7
     },
     "hoursPerDay": {
       "type": "number",
-      "minimum": 2,
+      "minimum": 3,
       "maximum": 14
     },
     "countMode": {
@@ -27,13 +27,13 @@
     },
     "placesPerDay": {
       "type": "integer",
-      "minimum": 1,
+      "minimum": 2,
       "maximum": 8
     },
     "totalPlaces": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 84
+      "maximum": 56
     },
     "interests": {
       "type": "array",
@@ -63,8 +63,19 @@
       "type": ["number", "null"],
       "minimum": 0,
       "maximum": 10000000
+    },
+    "foodPreference": {
+      "type": "string",
+      "maxLength": 160,
+      "default": ""
+    },
+    "startingArea": {
+      "type": "string",
+      "maxLength": 150,
+      "default": ""
     }
   },
+  "description": "dailyStartTime plus hoursPerDay must not extend past midnight.",
   "allOf": [
     {
       "if": {

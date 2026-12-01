@@ -1,0 +1,64 @@
+<% layout('layouts/itinerary') -%>
+<div
+  class="wl-planner-content wl-itinerary-progress"
+  id="itineraryGenerationProgress"
+  data-status-url="/itineraries/generation/<%= job.id %>/status"
+  data-events-url="/itineraries/generation/<%= job.id %>/events"
+  data-initial-status="<%= job.status %>"
+>
+  <%- include("partials/_step-header.ejs", { activeStep: 2 }) %>
+
+  <header class="wl-planner-intro">
+    <p class="wl-planner-eyebrow">YOUR ITINERARY IS TAKING SHAPE</p>
+    <h1>Building your <%= job.destination %> trip.</h1>
+    <p>We’re checking recommendations, routes, images, and your daily schedule. You can keep this page open while we work.</p>
+  </header>
+
+  <section class="wl-generation-card" aria-labelledby="generationStatusHeading">
+    <div class="wl-generation-card__status">
+      <span class="wl-generation-spinner" aria-hidden="true" data-generation-spinner></span>
+      <div>
+        <h2 id="generationStatusHeading" data-generation-message aria-live="polite">
+          Getting your trip ready…
+        </h2>
+        <p data-generation-connection>Connecting to live progress updates…</p>
+      </div>
+    </div>
+
+    <div
+      class="wl-generation-progress"
+      role="progressbar"
+      aria-label="Itinerary generation progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="<%= job.progressPercent %>"
+      data-generation-progress
+    >
+      <span style="width: <%= job.progressPercent %>%"></span>
+    </div>
+    <p class="wl-generation-progress__percent"><span data-progress-percent><%= job.progressPercent %></span>% complete</p>
+
+    <ol class="wl-generation-stages" data-generation-stages>
+      <% job.stages.forEach(function(stage) { %>
+        <li class="wl-generation-stage is-<%= stage.status %>" data-stage-key="<%= stage.key %>">
+          <span class="wl-generation-stage__icon" aria-hidden="true">
+            <i class="fa-solid fa-circle" data-stage-icon></i>
+          </span>
+          <div class="wl-generation-stage__copy">
+            <h3><%= stage.title %></h3>
+            <p data-stage-message><%= stage.message || "Waiting to start" %></p>
+          </div>
+          <span class="wl-generation-stage__state" data-stage-state><%= stage.status %></span>
+        </li>
+      <% }); %>
+    </ol>
+
+    <div class="wl-generation-error" data-generation-error role="alert" hidden>
+      <h2>We couldn’t finish this itinerary.</h2>
+      <p data-generation-error-message></p>
+      <a href="/itineraries/new">Try again</a>
+    </div>
+    <a class="wl-generation-result-link" data-generation-result hidden>Open your itinerary</a>
+  </section>
+</div>
+<script src="/js/itinerary-progress.js" defer></script>

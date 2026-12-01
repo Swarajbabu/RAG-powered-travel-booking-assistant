@@ -16,7 +16,8 @@ const {
     carPoolStatusSchema,
     carPoolMessageSchema,
     carPoolContactSchema,
-    itineraryRequestSchema
+    itineraryRequestSchema,
+    itineraryStopSwapSchema
 } = require("./schema.js");
 const ExpressError = require("./utils/ExpressError.js");
 
@@ -114,6 +115,7 @@ module.exports.validateCarPoolStatus = createJoiValidator(carPoolStatusSchema, {
 module.exports.validateCarPoolMessage = createJoiValidator(carPoolMessageSchema, { redirectFallback: "/car-pools" });
 module.exports.validateCarPoolContact = createJoiValidator(carPoolContactSchema, { redirectFallback: "/car-pools" });
 module.exports.validateItineraryRequest = createJoiValidator(itineraryRequestSchema, { redirectFallback: "/itineraries/new" });
+module.exports.validateItineraryStopSwap = createJoiValidator(itineraryStopSwapSchema);
 
 // Middleware to authorize review deletion by verifying if the logged-in user is the author of the review.
 module.exports.isReviewAuthor = async (req, res, next) => {

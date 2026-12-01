@@ -117,23 +117,25 @@ module.exports.carPoolContactSchema = Joi.object({
 module.exports.itineraryRequestSchema = Joi.object({
     itinerary: Joi.object({
         destination: Joi.string().trim().min(2).max(150).required(),
-        days: Joi.number().integer().min(1).max(14).required(),
-        dailyHours: Joi.number().min(2).max(14).default(8),
+        days: Joi.number().integer().min(1).max(7).required(),
+        dailyHours: Joi.number().min(3).max(14).default(8),
         dailyStartTime: Joi.string().pattern(/^(?:[01]\d|2[0-3]):[0-5]\d$/).default("09:00"),
         pace: Joi.string().valid("auto", "relaxed", "balanced", "packed").default("auto"),
         travelMode: Joi.string().valid("driving", "walking", "transit").default("driving"),
         countMode: Joi.string().valid("auto", "per_day", "total").default("auto"),
-        placesPerDay: Joi.number().integer().min(1).max(8).when("countMode", {
+        placesPerDay: Joi.number().integer().min(2).max(8).when("countMode", {
             is: "per_day",
             then: Joi.required(),
             otherwise: Joi.forbidden()
         }),
-        totalPlaces: Joi.number().integer().min(1).max(84).when("countMode", {
+        totalPlaces: Joi.number().integer().min(1).max(56).when("countMode", {
             is: "total",
             then: Joi.required(),
             otherwise: Joi.forbidden()
         }),
         startDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow("").default(""),
+        foodPreference: Joi.string().trim().max(160).allow("").default(""),
+        startingArea: Joi.string().trim().max(150).allow("").default(""),
         dailyBudget: Joi.alternatives().try(
             Joi.number().min(0).max(10000000),
             Joi.valid("")
@@ -141,5 +143,38 @@ module.exports.itineraryRequestSchema = Joi.object({
         interests: Joi.array().items(Joi.string().trim().max(40)).single().optional(),
         bookingId: Joi.string().hex().length(24).allow("", null).optional(),
         listingId: Joi.string().hex().length(24).allow("", null).optional()
+    }).required()
+}).custom((body, helpers) => {
+        const itinerary = body && body.itinerary;
+        if (
+            !itinerary ||
+            typeof itinerary.dailyStartTime !== "string" ||
+            !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(itinerary.dailyStartTime) ||
+            !Number.isFinite(Number(itinerary.dailyHours))
+        ) {
+            return body;
+        }
+        const [startHour, startMinute] = itinerary.dailyStartTime.split(":").map(Number);
+    const startMinutes = startHour * 60 + startMinute;
+    if (startMinutes + Number(itinerary.dailyHours) * 60 > 24 * 60) {
+        return helpers.error("itinerary.midnight");
+    }
+        if (
+            itinerary.countMode === "total" &&
+            Number.isFinite(Number(itinerary.totalPlaces)) &&
+            Number.isFinite(Number(itinerary.days)) &&
+            Number(itinerary.totalPlaces) > Number(itinerary.days) * 8
+        ) {
+        return helpers.error("itinerary.totalPlaces");
+    }
+    return body;
+}).messages({
+    "itinerary.midnight": "Daily start time and exploration hours cannot pass midnight.",
+    "itinerary.totalPlaces": "Total places cannot exceed 8 per day."
+});
+
+module.exports.itineraryStopSwapSchema = Joi.object({
+    swap: Joi.object({
+        replacementOrder: Joi.number().integer().min(1).max(56).required()
     }).required()
 });

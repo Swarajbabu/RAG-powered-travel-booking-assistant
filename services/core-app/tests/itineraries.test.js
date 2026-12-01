@@ -5,6 +5,7 @@ const Listing = require("../models/listing");
 const User = require("../models/user");
 const Booking = require("../models/booking");
 const TripItinerary = require("../models/itinerary");
+const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
 
 let mongoServer;
 let app;
@@ -22,7 +23,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await mongoose.disconnect();
-    await mongoServer.stop();
+    if (mongoServer) {
+        await mongoServer.stop();
+    }
 });
 
 describe("Saved itineraries and planner routes", () => {
@@ -33,6 +36,7 @@ describe("Saved itineraries and planner routes", () => {
     let manaliListing;
 
     beforeEach(async () => {
+        await ItineraryGenerationJob.deleteMany({});
         await TripItinerary.deleteMany({});
         await Booking.deleteMany({});
         await Listing.deleteMany({});
@@ -74,14 +78,14 @@ describe("Saved itineraries and planner routes", () => {
         });
     });
 
-    test("Itinerary validation rejects days outside 1..14", async () => {
+    test("Itinerary validation rejects days outside 1..7", async () => {
         const res = await request(app)
             .post("/itineraries/generate")
             .set("Cookie", travellerCookie)
             .type("form")
             .send({
                 "itinerary[destination]": "Manali, India",
-                "itinerary[days]": 30,
+                "itinerary[days]": 8,
                 "itinerary[dailyHours]": 8
             });
 
@@ -89,11 +93,58 @@ describe("Saved itineraries and planner routes", () => {
         expect(await TripItinerary.countDocuments({})).toBe(0);
     });
 
+    test("generation status is visible only to the job owner", async () => {
+        const job = await ItineraryGenerationJob.create({
+            user: travellerUser._id,
+            plannerRequest: { destination: "Manali, India" }
+        });
+
+        const ownerPage = await request(app)
+            .get(`/itineraries/generation/${job._id}`)
+            .set("Cookie", travellerCookie);
+        const ownerStatus = await request(app)
+            .get(`/itineraries/generation/${job._id}/status`)
+            .set("Cookie", travellerCookie);
+        const otherStatus = await request(app)
+            .get(`/itineraries/generation/${job._id}/status`)
+            .set("Cookie", otherCookie);
+
+        expect(ownerPage.status).toBe(200);
+        expect(ownerPage.text).toContain("Finding places and meals");
+        expect(ownerStatus.status).toBe(200);
+        expect(ownerStatus.body.status).toBe("queued");
+        expect(otherStatus.status).toBe(404);
+    });
+
+    test("planner progress callbacks require the internal service secret", async () => {
+        const originalPlannerSecret = process.env.PLANNER_SERVICE_SECRET;
+        process.env.PLANNER_SERVICE_SECRET = "test-planner-secret";
+        try {
+            const response = await request(app)
+                .post("/internal/itinerary-progress")
+                .set("X-Service-Secret", "incorrect-secret")
+                .send({
+                    jobId: new mongoose.Types.ObjectId().toString(),
+                    stage: "place_meal_recommendations",
+                    status: "running",
+                    progressPercent: 12,
+                    message: "Generating suggestions."
+                });
+
+            expect(response.status).toBe(401);
+            expect(response.body.error).toBe("Planner progress authentication failed.");
+        } finally {
+            if (originalPlannerSecret === undefined) delete process.env.PLANNER_SERVICE_SECRET;
+            else process.env.PLANNER_SERVICE_SECRET = originalPlannerSecret;
+        }
+    });
+
     test("planner generation saves a response and forwards the selected count mode", async () => {
         const originalFetch = global.fetch;
         const originalPlannerUrl = process.env.PLANNER_SERVICE_URL;
         const originalPlannerSecret = process.env.PLANNER_SERVICE_SECRET;
         const originalPlannerTimeout = process.env.PLANNER_REQUEST_TIMEOUT_MS;
+        const originalProgressCallbackUrl = process.env.PLANNER_PROGRESS_CALLBACK_URL;
         const plan = {
             destination: "Manali, India",
             startCoordinates: null,
@@ -109,6 +160,27 @@ describe("Saved itineraries and planner routes", () => {
             totalPlaces: 1,
             startDate: null,
             dailyBudget: 3000,
+            foodPreference: "Vegetarian",
+            startingArea: "Old Manali",
+            weatherStatus: "unavailable",
+            itineraryCheck: {
+                status: "passed",
+                uniquePlaceCount: 1,
+                duplicatePlaceCount: 0,
+                scheduledStopCount: 1,
+                optionalStopCount: 0,
+                expectedDayCount: 1,
+                returnedDayCount: 1,
+                allDaysWithinWindow: true,
+                warnings: []
+            },
+            agentTrace: [{
+                stage: "attraction_recommendations",
+                status: "completed",
+                source: "gemini",
+                durationMs: 16,
+                message: "Generated and validated one attraction."
+            }],
             sourceProvider: "gemini",
             generatedContentNotice: "AI-generated suggestions; verify details before visiting.",
             warnings: ["Place photos are not included yet."],
@@ -127,6 +199,24 @@ describe("Saved itineraries and planner routes", () => {
                 workloadPercent: 19,
                 estimatedDistanceKm: 0,
                 estimatedTravelMins: 0,
+                estimatedCostRange: {
+                    lowInr: 100,
+                    highInr: 200,
+                    label: "AI estimate"
+                },
+                costEstimateBasis: "AI estimate",
+                meals: [{
+                    type: "meal",
+                    name: "Local breakfast",
+                    mealPeriod: "breakfast",
+                    locationName: "Old Manali",
+                    estimatedCostRange: {
+                        lowInr: 80,
+                        highInr: 120,
+                        label: "AI estimate"
+                    }
+                }],
+                warnings: [],
                 stops: [{
                     order: 1,
                     name: "Hadimba Temple",
@@ -141,7 +231,49 @@ describe("Saved itineraries and planner routes", () => {
                     optional: false,
                     distanceFromPrevKm: 0,
                     travelMinsFromPrev: 0,
-                    tips: "Check local entry details."
+                    tips: "Check local entry details.",
+                    locationName: "Hadimba Temple, Manali",
+                    whyForYou: "A peaceful heritage visit among cedar trees.",
+                    whatToCarry: ["Water"],
+                    imageUrl: "/images/itinerary-placeholder.svg",
+                    imageCredit: "Wanderlust placeholder",
+                    imageCreditUrl: "",
+                    directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Hadimba",
+                    estimatedCostRange: {
+                        lowInr: 100,
+                        highInr: 200,
+                        label: "AI estimate"
+                    },
+                    foods: [{
+                        type: "food",
+                        name: "Siddu",
+                        description: "A local steamed bread.",
+                        locationName: "Old Manali",
+                        coordinates: null,
+                        coordinateSource: null,
+                        imageUrl: "/images/itinerary-placeholder.svg",
+                        imageCredit: "Wanderlust placeholder",
+                        imageCreditUrl: "",
+                        directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Siddu"
+                    }],
+                    shoppingItems: [{
+                        type: "local_favorite",
+                        name: "Local craft",
+                        locationName: "Old Manali Market",
+                        imageUrl: "/images/itinerary-placeholder.svg",
+                        imageCredit: "Wanderlust placeholder",
+                        imageCreditUrl: "",
+                        directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Craft"
+                    }],
+                    localFavorites: [{
+                        type: "local_favorite",
+                        name: "Local craft",
+                        locationName: "Old Manali Market",
+                        imageUrl: "/images/itinerary-placeholder.svg",
+                        imageCredit: "Wanderlust placeholder",
+                        imageCreditUrl: "",
+                        directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Craft"
+                    }]
                 }],
                 foodRecommendations: [{ name: "Local cafe", dish: "Siddu", description: "A local food idea." }],
                 shoppingRecommendations: [{ item: "Woolen craft", where: "Local market", description: "A shopping idea." }],
@@ -152,6 +284,7 @@ describe("Saved itineraries and planner routes", () => {
         process.env.PLANNER_SERVICE_URL = "http://127.0.0.1:8002";
         process.env.PLANNER_SERVICE_SECRET = "test-planner-secret";
         process.env.PLANNER_REQUEST_TIMEOUT_MS = "60000";
+        process.env.PLANNER_PROGRESS_CALLBACK_URL = "http://localhost:8080/internal/itinerary-progress";
         global.fetch = jest.fn().mockResolvedValue({
             ok: true,
             status: 200,
@@ -173,21 +306,36 @@ describe("Saved itineraries and planner routes", () => {
                     "itinerary[countMode]": "total",
                     "itinerary[totalPlaces]": 1,
                     "itinerary[dailyBudget]": 3000,
+                    "itinerary[foodPreference]": "Vegetarian",
+                    "itinerary[startingArea]": "Old Manali",
                     "itinerary[interests][]": ["Nature", "Photography"],
                     "itinerary[listingId]": manaliListing._id.toString()
                 });
 
             expect(genRes.status).toBe(302);
-            expect(genRes.headers.location).toMatch(/^\/itineraries\//);
+            expect(genRes.headers.location).toMatch(/^\/itineraries\/generation\//);
             expect(global.fetch).toHaveBeenCalledTimes(1);
             const [, options] = global.fetch.mock.calls[0];
             expect(options.headers["X-Service-Secret"]).toBe("test-planner-secret");
+            expect(options.headers["X-Progress-Callback-URL"]).toBe("http://localhost:8080/internal/itinerary-progress");
+            expect(options.headers["X-Progress-Job-Id"]).toMatch(/^[a-f0-9]{24}$/);
             expect(JSON.parse(options.body)).toMatchObject({
                 countMode: "total",
                 totalPlaces: 1,
                 pace: "auto",
-                dailyBudget: 3000
+                dailyBudget: 3000,
+                foodPreference: "Vegetarian",
+                startingArea: "Old Manali"
             });
+
+            const generationJobId = genRes.headers.location.split("/").pop();
+            let generationJob = null;
+            for (let attempt = 0; attempt < 50; attempt += 1) {
+                generationJob = await ItineraryGenerationJob.findById(generationJobId);
+                if (generationJob && generationJob.status === "completed") break;
+                await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            expect(generationJob.status).toBe("completed");
 
             const saved = await TripItinerary.findOne({ user: travellerUser._id });
             expect(saved).toBeTruthy();
@@ -195,6 +343,15 @@ describe("Saved itineraries and planner routes", () => {
             expect(saved.dayPlans[0].shoppingRecommendations[0].item).toBe("Woolen craft");
             expect(saved.dayPlans[0].photoSpots[0].name).toBe("Old Manali");
             expect(saved.dayPlans[0].stops[0].coordinates).toBeNull();
+            expect(saved.dayPlans[0].stops[0].foods[0].name).toBe("Siddu");
+            expect(saved.dayPlans[0].meals[0].mealPeriod).toBe("breakfast");
+            expect(saved.dayPlans[0].estimatedCostRange.highInr).toBe(200);
+            expect(saved.dayPlans[0].stops[0].localFavorites[0].name).toBe("Local craft");
+            expect(saved.foodPreference).toBe("Vegetarian");
+            expect(saved.startingArea).toBe("Old Manali");
+            expect(saved.weatherStatus).toBe("unavailable");
+            expect(saved.itineraryCheck.duplicatePlaceCount).toBe(0);
+            expect(saved.agentTrace[0].durationMs).toBe(16);
             expect(saved.paceSelection).toBe("auto");
             expect(saved.dayPlans[0].plannedTimeMins).toBe(90);
         } finally {
@@ -205,16 +362,117 @@ describe("Saved itineraries and planner routes", () => {
             else process.env.PLANNER_SERVICE_SECRET = originalPlannerSecret;
             if (originalPlannerTimeout === undefined) delete process.env.PLANNER_REQUEST_TIMEOUT_MS;
             else process.env.PLANNER_REQUEST_TIMEOUT_MS = originalPlannerTimeout;
+            if (originalProgressCallbackUrl === undefined) delete process.env.PLANNER_PROGRESS_CALLBACK_URL;
+            else process.env.PLANNER_PROGRESS_CALLBACK_URL = originalProgressCallbackUrl;
         }
     });
 
-    test("owners can list, view, and delete saved itineraries", async () => {
+    test("owners can view details, swap a same-day optional stop, list, and delete itineraries", async () => {
         const saved = await TripItinerary.create({
             user: travellerUser._id,
             destination: "Manali, India",
-            days: 3,
-            dayPlans: []
+            days: 2,
+            dayPlans: [
+                {
+                    dayNumber: 1,
+                    theme: "Heritage",
+                    availableTimeMins: 300,
+                    estimatedDistanceKm: 8,
+                    estimatedTravelMins: 25,
+                    estimatedCostRange: { lowInr: 100, highInr: 300 },
+                    stops: [
+                        {
+                            order: 1,
+                            name: "Hadimba Temple",
+                            durationMins: 90,
+                            arrivalTime: "09:00",
+                            endTime: "10:30",
+                            imageUrl: "/images/itinerary-placeholder.svg",
+                            directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Hadimba",
+                            foods: [{
+                                type: "food",
+                                name: "Siddu",
+                                description: "Try a local steamed bread.",
+                                locationName: "Old Manali",
+                                directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Siddu"
+                            }]
+                        },
+                        {
+                            order: 2,
+                            name: "Sarnath Museum",
+                            category: "Museum",
+                            durationMins: 60,
+                            optional: true,
+                            imageUrl: "/images/itinerary-placeholder.svg",
+                            directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Sarnath"
+                        }
+                    ]
+                },
+                {
+                    dayNumber: 2,
+                    theme: "Mountain views",
+                    estimatedDistanceKm: 12,
+                    estimatedTravelMins: 35,
+                    stops: [{
+                        order: 1,
+                        name: "Solang Valley",
+                        imageUrl: "/images/itinerary-placeholder.svg",
+                        directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=Solang"
+                    }]
+                }
+            ]
         });
+
+        const response = await request(app)
+            .get(`/itineraries/${saved._id}`)
+            .set("Cookie", travellerCookie);
+        expect(response.status).toBe(200);
+        expect(response.text).toContain("Day 1: Heritage");
+        expect(response.text).toContain("Day 2: Mountain views");
+        expect(response.text).toContain("Hadimba Temple");
+        expect(response.text).toContain("Solang Valley");
+        expect(response.text).toContain("Nearby food");
+        expect(response.text).toContain("Siddu");
+        expect(response.text).toContain("Open place details");
+        expect(response.text).not.toContain('id="dayTabs"');
+
+        const placeUrl = `/itineraries/${saved._id}/days/1/stops/1`;
+        const placePage = await request(app)
+            .get(placeUrl)
+            .set("Cookie", travellerCookie);
+        expect(placePage.status).toBe(200);
+        expect(placePage.text).toContain("Hadimba Temple");
+        expect(placePage.text).toContain("Swap with an optional place from Day 1");
+        expect(placePage.text).toContain("Sarnath Museum");
+
+        const otherPlacePage = await request(app)
+            .get(placeUrl)
+            .set("Cookie", otherCookie);
+        expect(otherPlacePage.status).toBe(404);
+
+        const unauthorizedSwap = await request(app)
+            .post(`${placeUrl}/swap`)
+            .set("Cookie", otherCookie)
+            .type("form")
+            .send({ "swap[replacementOrder]": 2 });
+        expect(unauthorizedSwap.status).toBe(404);
+
+        const swapResponse = await request(app)
+            .post(`${placeUrl}/swap`)
+            .set("Cookie", travellerCookie)
+            .type("form")
+            .send({ "swap[replacementOrder]": 2 });
+        expect(swapResponse.status).toBe(302);
+
+        const updated = await TripItinerary.findById(saved._id);
+        expect(updated.dayPlans[0].stops.find((stop) => stop.order === 1).name).toBe("Sarnath Museum");
+        expect(updated.dayPlans[0].stops.find((stop) => stop.order === 2)).toMatchObject({
+            name: "Hadimba Temple",
+            optional: true
+        });
+        expect(updated.dayPlans[0].estimatedDistanceKm).toBe(0);
+        expect(updated.dayPlans[1].stops[0].name).toBe("Solang Valley");
+        expect(updated.dayPlans[1].estimatedDistanceKm).toBe(12);
 
         const listRes = await request(app)
             .get("/itineraries")

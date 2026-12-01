@@ -1,8 +1,18 @@
+const crypto = require("crypto");
+const mongoose = require("mongoose");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const TripItinerary = require("../models/itinerary");
+const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
 const ExpressError = require("../utils/ExpressError");
 const plannerClient = require("../services/plannerClient");
+const { swapScheduledStopWithOptional } = require("../services/itineraryDaySwap");
+const {
+    JOB_RETENTION_MS,
+    markGenerationJobFailed,
+    serializeGenerationJob,
+    updateGenerationProgress
+} = require("../services/itineraryGenerationJobs");
 const logger = require("../config/logger");
 
 const ITINERARY_INTERESTS = [
@@ -41,14 +51,212 @@ const KEYWORD_INTEREST_RULES = [
     { interest: "Wellness", regex: /\b(spa|wellness|pool|yoga|hot spring|retreat|relax|jacuzzi|quiet|calm|peaceful)\b/i }
 ];
 
+function getItineraryDocument(job, plan) {
+    return {
+        user: job.user,
+        booking: job.booking,
+        listing: job.listing,
+        destination: plan.destination,
+        startCoordinates: plan.startCoordinates,
+        days: plan.days,
+        dailyStartTime: plan.dailyStartTime,
+        dailyHours: plan.dailyHours,
+        pace: plan.pace,
+        paceSelection: plan.paceSelection,
+        travelMode: plan.travelMode,
+        interests: plan.interests,
+        countMode: plan.countMode,
+        placesPerDay: plan.placesPerDay,
+        totalPlaces: plan.totalPlaces,
+        startDate: plan.startDate,
+        dailyBudget: plan.dailyBudget,
+        foodPreference: plan.foodPreference,
+        startingArea: plan.startingArea,
+        weatherStatus: plan.weatherStatus,
+        itineraryCheck: plan.itineraryCheck,
+        agentTrace: plan.agentTrace,
+        sourceProvider: plan.sourceProvider,
+        generatedContentNotice: plan.generatedContentNotice,
+        warnings: plan.warnings,
+        totalDistanceKm: plan.totalDistanceKm,
+        totalTravelMins: plan.totalTravelMins,
+        dayPlans: plan.dayPlans
+    };
+}
+
+function isValidPlannerProgressSecret(receivedSecret) {
+    const expectedSecret = process.env.PLANNER_SERVICE_SECRET;
+    if (!expectedSecret || typeof receivedSecret !== "string") {
+        return false;
+    }
+
+    const expected = Buffer.from(expectedSecret);
+    const received = Buffer.from(receivedSecret);
+    return expected.length === received.length && crypto.timingSafeEqual(expected, received);
+}
+
+async function applyPlannerTraceFallback(job, plan) {
+    const traces = new Map((plan.agentTrace || []).map((trace) => [trace.stage, trace]));
+    const progressStages = [
+        {
+            key: "place_meal_recommendations",
+            traces: ["attraction_recommendations", "meal_recommendations"],
+            progressPercent: 40,
+            title: "Place and meal suggestions are ready."
+        },
+        {
+            key: "map_route_estimates",
+            traces: ["map_and_route_estimates"],
+            progressPercent: 65,
+            title: "Route estimates are ready."
+        },
+        {
+            key: "image_enrichment",
+            traces: ["image_enrichment"],
+            progressPercent: 80,
+            title: "Place and recommendation images are ready."
+        },
+        {
+            key: "schedule_and_estimate_costs",
+            traces: ["schedule_and_itinerary_checks", "daily_cost_estimates"],
+            progressPercent: 94,
+            title: "The itinerary schedule and cost estimates are ready."
+        }
+    ];
+
+    for (const stage of progressStages) {
+        const stageTraces = stage.traces.map((key) => traces.get(key)).filter(Boolean);
+        if (stageTraces.length === 0) {
+            continue;
+        }
+        const status = stageTraces.some((trace) => trace.status === "partial")
+            ? "partial"
+            : stageTraces.every((trace) => trace.status === "unavailable")
+                ? "unavailable"
+                : "completed";
+        const durationMs = stageTraces.reduce((total, trace) => total + trace.durationMs, 0);
+        await updateGenerationProgress(job._id, {
+            stage: stage.key,
+            status,
+            progressPercent: stage.progressPercent,
+            message: stage.title,
+            durationMs
+        });
+    }
+}
+
+async function processGenerationJob(jobId) {
+    try {
+        let job = await ItineraryGenerationJob.findById(jobId);
+        if (!job || ["completed", "failed"].includes(job.status)) {
+            return;
+        }
+
+        await updateGenerationProgress(jobId, {
+            stage: "request_validation",
+            status: "completed",
+            progressPercent: 5,
+            message: "Trip details passed server validation."
+        });
+        await updateGenerationProgress(jobId, {
+            stage: "place_meal_recommendations",
+            status: "running",
+            progressPercent: 12,
+            message: "Requesting destination and meal recommendations."
+        });
+
+        const plannerResult = await plannerClient.generate(job.plannerRequest, { jobId });
+        if (plannerResult.status !== 200) {
+            logger.warn(`Planner service returned HTTP ${plannerResult.status}: ${plannerResult.error}`);
+            job = await ItineraryGenerationJob.findById(jobId);
+            if (job) {
+                await markGenerationJobFailed(job, plannerResult.error);
+            }
+            return;
+        }
+
+        job = await ItineraryGenerationJob.findById(jobId);
+        if (!job || ["completed", "failed"].includes(job.status)) {
+            return;
+        }
+        await applyPlannerTraceFallback(job, plannerResult.plan);
+        job = await ItineraryGenerationJob.findById(jobId);
+        if (!job) {
+            throw new Error("Itinerary generation job disappeared before saving.");
+        }
+
+        await updateGenerationProgress(jobId, {
+            stage: "saving_itinerary",
+            status: "running",
+            progressPercent: 96,
+            message: "Saving your completed itinerary."
+        });
+        const itinerary = await TripItinerary.create(getItineraryDocument(job, plannerResult.plan));
+        job = await ItineraryGenerationJob.findById(jobId);
+        if (!job) {
+            throw new Error("Itinerary generation job disappeared after saving.");
+        }
+
+        const savingStage = job.stages.find((stage) => stage.key === "saving_itinerary");
+        savingStage.status = "completed";
+        savingStage.progressPercent = 100;
+        savingStage.message = "Your itinerary is ready.";
+        savingStage.updatedAt = new Date();
+        job.status = "completed";
+        job.progressPercent = 100;
+        job.itinerary = itinerary._id;
+        job.errorMessage = "";
+        job.expiresAt = new Date(Date.now() + JOB_RETENTION_MS);
+        await job.save();
+    } catch (error) {
+        logger.error(`Itinerary generation job ${jobId} failed: ${error.message}`);
+        const job = await ItineraryGenerationJob.findById(jobId);
+        if (job && !["completed", "failed"].includes(job.status)) {
+            await markGenerationJobFailed(
+                job,
+                "We couldn't finish building your itinerary. Please try again."
+            );
+        }
+    }
+}
+
+async function findOwnedGenerationJob(req) {
+    if (!mongoose.isValidObjectId(req.params.jobId)) {
+        return null;
+    }
+    const job = await ItineraryGenerationJob.findOne({
+        _id: req.params.jobId,
+        user: req.user._id
+    });
+    if (!job) {
+        return null;
+    }
+
+    const configuredTimeoutMs = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS || "60000", 10);
+    const requestTimeoutMs = Number.isInteger(configuredTimeoutMs) && configuredTimeoutMs > 0
+        ? configuredTimeoutMs
+        : 60000;
+    const staleAfterMs = Math.max(requestTimeoutMs + 60000, 120000);
+    if (
+        ["queued", "running"].includes(job.status) &&
+        Date.now() - job.updatedAt.getTime() > staleAfterMs
+    ) {
+        await markGenerationJobFailed(
+            job,
+            "This generation was interrupted. Please start a new itinerary."
+        );
+    }
+    return job;
+}
+
 function deriveStayDays({ booking, listing, queryDays }) {
     if (booking && booking.checkIn && booking.checkOut) {
         const diff = Math.ceil((new Date(booking.checkOut) - new Date(booking.checkIn)) / (1000 * 60 * 60 * 24));
-        return Math.max(1, Math.min(14, diff || 1));
+        return Math.max(1, Math.min(7, diff || 1));
     }
 
     const parsedQueryDays = Number(queryDays);
-    if (Number.isInteger(parsedQueryDays) && parsedQueryDays >= 1 && parsedQueryDays <= 14) {
+    if (Number.isInteger(parsedQueryDays) && parsedQueryDays >= 1 && parsedQueryDays <= 7) {
         return parsedQueryDays;
     }
 
@@ -56,7 +264,7 @@ function deriveStayDays({ booking, listing, queryDays }) {
     const explicitDayMatch = /\b(\d{1,2})\s*[- ]?(?:day|days|night|nights)\b/i.exec(titleText);
     if (explicitDayMatch) {
         const val = Number(explicitDayMatch[1]);
-        if (val >= 1 && val <= 14) return val;
+        if (val >= 1 && val <= 7) return val;
     }
     if (/\bweekend\b/i.test(titleText)) return 2;
     if (/\bweek\b/i.test(titleText)) return 7;
@@ -93,7 +301,7 @@ function deriveInterests({ listing, booking, user }) {
     });
 
     if (picked.size === 0) {
-        return ["Nature", "Adventure", "Heritage"];
+        return [];
     }
     return [...picked].slice(0, 5);
 }
@@ -171,6 +379,8 @@ function buildPlannerPrefill({ booking = null, listing = null, user = null, quer
             ? new Date(booking.checkIn).toISOString().slice(0, 10)
             : "",
         dailyBudget: "",
+        foodPreference: "",
+        startingArea: activeListing ? activeListing.location : "",
         bookingId: booking ? booking._id.toString() : "",
         listingId: activeListing ? activeListing._id.toString() : "",
         stayTitle: activeListing ? activeListing.title : "",
@@ -248,6 +458,12 @@ module.exports.generateItinerary = async (req, res) => {
         pace: payload.pace || "auto",
         travelMode: payload.travelMode || "driving",
         startDate: payload.startDate || null,
+        foodPreference: typeof payload.foodPreference === "string"
+            ? payload.foodPreference.trim()
+            : "",
+        startingArea: typeof payload.startingArea === "string"
+            ? payload.startingArea.trim()
+            : "",
         dailyBudget: payload.dailyBudget === "" || payload.dailyBudget === undefined
             ? null
             : Number(payload.dailyBudget),
@@ -259,44 +475,124 @@ module.exports.generateItinerary = async (req, res) => {
         plannerRequest.totalPlaces = Number(payload.totalPlaces);
     }
 
-    const plannerResult = await plannerClient.generate(plannerRequest);
-
-    if (plannerResult.status !== 200) {
-        logger.warn(`Planner service returned HTTP ${plannerResult.status}: ${plannerResult.error}`);
-        return res.status(plannerResult.status).render("error.ejs", {
-            err: { statusCode: plannerResult.status, message: plannerResult.error }
-        });
-    }
-
-    const plan = plannerResult.plan;
-    const itinerary = await TripItinerary.create({
+    const job = await ItineraryGenerationJob.create({
         user: req.user._id,
         booking: matchedBooking ? matchedBooking._id : null,
         listing: matchedListing ? matchedListing._id : null,
-        destination: plan.destination,
-        startCoordinates: plan.startCoordinates,
-        days: plan.days,
-        dailyStartTime: plan.dailyStartTime,
-        dailyHours: plan.dailyHours,
-        pace: plan.pace,
-        paceSelection: plan.paceSelection,
-        travelMode: plan.travelMode,
-        interests: plan.interests,
-        countMode: plan.countMode,
-        placesPerDay: plan.placesPerDay,
-        totalPlaces: plan.totalPlaces,
-        startDate: plan.startDate,
-        dailyBudget: plan.dailyBudget,
-        sourceProvider: plan.sourceProvider,
-        generatedContentNotice: plan.generatedContentNotice,
-        warnings: plan.warnings,
-        totalDistanceKm: plan.totalDistanceKm,
-        totalTravelMins: plan.totalTravelMins,
-        dayPlans: plan.dayPlans
+        plannerRequest
     });
 
-    req.flash("success", "Your AI itinerary is ready. Review the suggestions before you travel.");
-    return res.redirect(`/itineraries/${itinerary._id}`);
+    setImmediate(() => {
+        processGenerationJob(job._id.toString()).catch((error) => {
+            logger.error(`Itinerary generation worker failed: ${error.message}`);
+        });
+    });
+    return res.redirect(`/itineraries/generation/${job._id}`);
+};
+
+module.exports.showGenerationProgress = async (req, res) => {
+    const job = await findOwnedGenerationJob(req);
+    if (!job) {
+        throw new ExpressError(404, "Itinerary generation job not found.");
+    }
+    const status = serializeGenerationJob(job);
+    if (job.status === "completed" && status.itineraryUrl) {
+        return res.redirect(status.itineraryUrl);
+    }
+    return res.render("itineraries/progress.ejs", {
+        job: status,
+        title: `Building your ${status.destination} itinerary`
+    });
+};
+
+module.exports.getGenerationStatus = async (req, res) => {
+    const job = await findOwnedGenerationJob(req);
+    if (!job) {
+        throw new ExpressError(404, "Itinerary generation job not found.");
+    }
+    res.set("Cache-Control", "no-store");
+    return res.json(serializeGenerationJob(job));
+};
+
+module.exports.streamGenerationProgress = async (req, res) => {
+    const firstJob = await findOwnedGenerationJob(req);
+    if (!firstJob) {
+        throw new ExpressError(404, "Itinerary generation job not found.");
+    }
+
+    res.status(200).set({
+        "Cache-Control": "no-cache, no-transform",
+        "Connection": "keep-alive",
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "X-Accel-Buffering": "no"
+    });
+    res.flushHeaders();
+
+    let lastPayload = "";
+    let checking = false;
+    const sendLatestStatus = async () => {
+        if (checking || res.writableEnded) {
+            return;
+        }
+        checking = true;
+        try {
+            const job = await findOwnedGenerationJob(req);
+            if (!job) {
+                res.write("event: error\ndata: {\"message\":\"Itinerary generation job not found.\"}\n\n");
+                res.end();
+                return;
+            }
+            const status = serializeGenerationJob(job);
+            const payload = JSON.stringify(status);
+            if (payload !== lastPayload) {
+                res.write(`event: status\ndata: ${payload}\n\n`);
+                if (typeof res.flush === "function") {
+                    res.flush();
+                }
+                lastPayload = payload;
+            }
+            if (["completed", "failed"].includes(status.status)) {
+                res.end();
+            }
+        } finally {
+            checking = false;
+        }
+    };
+
+    const pollTimer = setInterval(() => {
+        sendLatestStatus().catch((error) => {
+            logger.error(`Itinerary progress stream failed: ${error.message}`);
+            res.end();
+        });
+    }, 1000);
+    const heartbeatTimer = setInterval(() => {
+        if (!res.writableEnded) {
+            res.write(": keep-alive\n\n");
+            if (typeof res.flush === "function") {
+                res.flush();
+            }
+        }
+    }, 15000);
+    res.on("close", () => {
+        clearInterval(pollTimer);
+        clearInterval(heartbeatTimer);
+    });
+
+    await sendLatestStatus();
+};
+
+module.exports.receivePlannerProgress = async (req, res) => {
+    if (!isValidPlannerProgressSecret(req.get("X-Service-Secret"))) {
+        return res.status(process.env.PLANNER_SERVICE_SECRET ? 401 : 503)
+            .json({ error: "Planner progress authentication failed." });
+    }
+
+    const { jobId, ...progress } = req.body || {};
+    if (typeof jobId !== "string" || !mongoose.isValidObjectId(jobId)) {
+        throw new ExpressError(400, "A valid itinerary generation job id is required.");
+    }
+    await updateGenerationProgress(jobId, progress);
+    return res.status(202).json({ received: true });
 };
 
 module.exports.listItineraries = async (req, res) => {
@@ -323,6 +619,82 @@ module.exports.showItinerary = async (req, res) => {
         itinerary,
         title: `${itinerary.destination} (${itinerary.days}-Day Itinerary)`
     });
+};
+
+async function findOwnedItineraryOr404(req) {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        throw new ExpressError(404, "Itinerary not found.");
+    }
+    const itinerary = await TripItinerary.findOne({
+        _id: req.params.id,
+        user: req.user._id
+    });
+    if (!itinerary) {
+        throw new ExpressError(404, "Itinerary not found.");
+    }
+    return itinerary;
+}
+
+module.exports.showPlaceDetails = async (req, res) => {
+    const itinerary = await findOwnedItineraryOr404(req);
+    const dayNumber = Number(req.params.dayNumber);
+    const order = Number(req.params.order);
+    if (!Number.isInteger(dayNumber) || !Number.isInteger(order)) {
+        throw new ExpressError(404, "Itinerary place not found.");
+    }
+    const day = itinerary.dayPlans.find((item) => item.dayNumber === dayNumber);
+    const dayStops = day && Array.isArray(day.stops) ? day.stops : [];
+    const stop = dayStops.find((item) => item.order === order);
+    if (!day || !stop) {
+        throw new ExpressError(404, "Itinerary place not found.");
+    }
+
+    const activePlaceNames = new Set(
+        itinerary.dayPlans.flatMap((item) => Array.isArray(item.stops) ? item.stops : [])
+            .filter((item) => !item.optional && item !== stop)
+            .map((item) => String(item.name || "").trim().toLocaleLowerCase())
+    );
+    const stopName = String(stop.name || "").trim().toLocaleLowerCase();
+    const swapOptions = !stop.optional
+        ? dayStops.filter((item) =>
+            item.optional &&
+            item.order !== stop.order &&
+            String(item.name || "").trim().toLocaleLowerCase() !== stopName &&
+            !activePlaceNames.has(String(item.name || "").trim().toLocaleLowerCase())
+        )
+        : [];
+
+    res.render("itineraries/place.ejs", {
+        itinerary,
+        day,
+        stop,
+        swapOptions,
+        title: `${stop.name} · Day ${day.dayNumber}`
+    });
+};
+
+module.exports.swapDayStop = async (req, res) => {
+    const itinerary = await findOwnedItineraryOr404(req);
+    const dayNumber = Number(req.params.dayNumber);
+    const stopOrder = Number(req.params.order);
+    const replacementOrder = Number(req.body.swap.replacementOrder);
+    if (![dayNumber, stopOrder, replacementOrder].every(Number.isInteger)) {
+        throw new ExpressError(400, "Choose valid places to swap.");
+    }
+
+    const result = swapScheduledStopWithOptional(itinerary, {
+        dayNumber,
+        stopOrder,
+        replacementOrder
+    });
+    if (!result.ok) {
+        req.flash("error", result.message);
+        return res.redirect(`/itineraries/${itinerary._id}/days/${dayNumber}/stops/${stopOrder}`);
+    }
+
+    await itinerary.save();
+    req.flash("success", result.message);
+    res.redirect(`/itineraries/${itinerary._id}#day-${dayNumber}`);
 };
 
 module.exports.deleteItinerary = async (req, res) => {

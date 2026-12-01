@@ -82,7 +82,7 @@ app.use(helmet({
             childSrc: ["'self'", "blob:", "https://api.razorpay.com"],
             frameSrc: ["'self'", "https://api.razorpay.com"],
             objectSrc: [],
-            imgSrc: ["'self'", "blob:", "data:", "https://res.cloudinary.com", "https://images.unsplash.com", "https://api.mapbox.com", "https://*.tiles.mapbox.com"],
+            imgSrc: ["'self'", "blob:", "data:", "https://res.cloudinary.com", "https://images.unsplash.com", "https://upload.wikimedia.org", "https://api.mapbox.com", "https://*.tiles.mapbox.com"],
             fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com"],
         },
     },
@@ -107,6 +107,9 @@ app.use((req, res, next) => {
         return next();
     }
     if (req.originalUrl === "/webhooks/razorpay") {
+        return next();
+    }
+    if (req.method === "POST" && req.path === "/internal/itinerary-progress") {
         return next();
     }
     // For multipart forms, if query/header doesn't have token, defer check until multer parses body

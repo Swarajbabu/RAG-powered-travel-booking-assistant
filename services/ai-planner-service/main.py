@@ -1,11 +1,16 @@
+import logging
+import re
+from urllib.parse import urlparse
 from datetime import date, time
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+import httpx
 
 try:
     from .app.config import PLANNER_SERVICE_SECRET
+    from .app.media import PLACEHOLDER_IMAGE_URL, build_directions_url
     from .app.planner import (
         PlannerOutputError,
         PlannerProviderError,
@@ -13,27 +18,31 @@ try:
     )
 except ImportError:
     from app.config import PLANNER_SERVICE_SECRET
+    from app.media import PLACEHOLDER_IMAGE_URL, build_directions_url
     from app.planner import PlannerOutputError, PlannerProviderError, generate_itinerary
 
 
 app = FastAPI(title="Wanderlust AI Planner", version="1.0.0")
+logger = logging.getLogger(__name__)
 
 
 class PlanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     destination: str = Field(min_length=2, max_length=150)
-    days: int = Field(ge=1, le=14)
-    hoursPerDay: float = Field(ge=2, le=14, default=8)
+    days: int = Field(ge=1, le=7)
+    hoursPerDay: float = Field(ge=3, le=14, default=8)
     countMode: Literal["auto", "per_day", "total"] = "auto"
-    placesPerDay: int | None = Field(default=None, ge=1, le=8)
-    totalPlaces: int | None = Field(default=None, ge=1, le=84)
+    placesPerDay: int | None = Field(default=None, ge=2, le=8)
+    totalPlaces: int | None = Field(default=None, ge=1, le=56)
     interests: list[str] = Field(default_factory=list, max_length=8)
     dailyStartTime: str = Field(default="09:00", pattern=r"^\d{2}:\d{2}$")
     pace: Literal["auto", "relaxed", "balanced", "packed"] = "auto"
     travelMode: Literal["driving", "walking", "transit"] = "driving"
     startDate: date | None = None
     dailyBudget: float | None = Field(default=None, ge=0, le=10000000)
+    foodPreference: str = Field(default="", max_length=160)
+    startingArea: str = Field(default="", max_length=150)
 
     @field_validator("dailyStartTime")
     @classmethod
@@ -53,12 +62,72 @@ class PlanRequest(BaseModel):
             raise ValueError("totalPlaces is only allowed when countMode is total.")
         if self.countMode == "total" and self.totalPlaces > self.days * 8:
             raise ValueError("totalPlaces cannot exceed 8 places per day.")
+        start = time.fromisoformat(self.dailyStartTime)
+        start_minutes = start.hour * 60 + start.minute
+        if start_minutes + self.hoursPerDay * 60 > 24 * 60:
+            raise ValueError("Daily start time and exploration hours cannot pass midnight.")
         return self
+
+
+class CostRangeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lowInr: int = Field(ge=0, le=1000000)
+    highInr: int = Field(ge=0, le=1000000)
+    label: str = "AI-generated estimate per person; not a verified price."
+
+    @model_validator(mode="after")
+    def validate_range(self):
+        if self.highInr < self.lowInr:
+            raise ValueError("Cost estimate highInr must be greater than or equal to lowInr.")
+        return self
+
+
+class RecommendationItemResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["place", "food", "photo_spot", "shopping", "local_favorite", "meal"]
+    name: str
+    description: str = ""
+    locationName: str = ""
+    coordinates: tuple[float, float] | None = None
+    coordinateSource: Literal["mapbox_geocoding"] | None = None
+    imageUrl: str = PLACEHOLDER_IMAGE_URL
+    imageCredit: str = "Wanderlust placeholder"
+    imageCreditUrl: str = ""
+    directionsUrl: str = ""
+    mealPeriod: Literal["breakfast", "lunch", "dinner"] | None = None
+    estimatedCostRange: CostRangeResponse | None = None
+
+
+class AgentTraceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stage: str
+    status: Literal["completed", "partial", "unavailable"]
+    source: Literal["core", "gemini", "mapbox", "wikimedia_commons"]
+    durationMs: int = Field(ge=0)
+    message: str
+
+
+class ItineraryCheckResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["passed", "warnings"]
+    uniquePlaceCount: int = Field(ge=0)
+    duplicatePlaceCount: int = Field(ge=0)
+    scheduledStopCount: int = Field(ge=0)
+    optionalStopCount: int = Field(ge=0)
+    expectedDayCount: int = Field(ge=1, le=7)
+    returnedDayCount: int = Field(ge=0, le=7)
+    allDaysWithinWindow: bool
+    warnings: list[str] = Field(default_factory=list)
 
 
 class StopResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    type: Literal["place"] = "place"
     order: int
     name: str
     category: str
@@ -68,11 +137,24 @@ class StopResponse(BaseModel):
     images: list[str]
     bestTimeOfDay: Literal["morning", "afternoon", "evening", "any"]
     arrivalTime: str
+    endTime: str = ""
     durationMins: int
     optional: bool
     distanceFromPrevKm: float
     travelMinsFromPrev: int
     tips: str
+    locationName: str = ""
+    whyForYou: str = ""
+    whatToCarry: list[str] = Field(default_factory=list)
+    imageUrl: str = PLACEHOLDER_IMAGE_URL
+    imageCredit: str = "Wanderlust placeholder"
+    imageCreditUrl: str = ""
+    directionsUrl: str = ""
+    estimatedCostRange: CostRangeResponse
+    foods: list[RecommendationItemResponse] = Field(default_factory=list)
+    photoSpots: list[RecommendationItemResponse] = Field(default_factory=list)
+    shoppingItems: list[RecommendationItemResponse] = Field(default_factory=list)
+    localFavorites: list[RecommendationItemResponse] = Field(default_factory=list)
 
 
 class FoodRecommendationResponse(BaseModel):
@@ -113,6 +195,10 @@ class DayResponse(BaseModel):
     workloadPercent: int
     estimatedDistanceKm: float
     estimatedTravelMins: int
+    estimatedCostRange: CostRangeResponse
+    costEstimateBasis: str = "AI-generated estimate per person; not a verified price."
+    meals: list[RecommendationItemResponse] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
     stops: list[StopResponse]
     foodRecommendations: list[FoodRecommendationResponse]
     shoppingRecommendations: list[ShoppingRecommendationResponse]
@@ -136,13 +222,18 @@ class PlanResponse(BaseModel):
     totalPlaces: int | None
     startDate: str | None
     dailyBudget: float | None
+    foodPreference: str = ""
+    startingArea: str = ""
     sourceProvider: Literal["gemini"]
     generatedContentNotice: str
+    weatherStatus: Literal["unavailable", "not_checked", "checked"] = "unavailable"
+    itineraryCheck: ItineraryCheckResponse
+    agentTrace: list[AgentTraceResponse] = Field(default_factory=list)
     warnings: list[str]
     totalDistanceKm: float
     totalTravelMins: int
     averageVisitMins: int
-    dayPlans: list[DayResponse] = Field(min_length=1, max_length=14)
+    dayPlans: list[DayResponse] = Field(min_length=1, max_length=7)
 
     @model_validator(mode="after")
     def validate_day_numbers(self):
@@ -150,6 +241,31 @@ class PlanResponse(BaseModel):
             raise ValueError("dayPlans must contain one entry for every trip day.")
         if [day.dayNumber for day in self.dayPlans] != list(range(1, self.days + 1)):
             raise ValueError("dayPlans must be numbered sequentially.")
+        for day in self.dayPlans:
+            for stop in day.stops:
+                stop.locationName = stop.locationName or f"{stop.name}, {self.destination}"
+                stop.directionsUrl = stop.directionsUrl or build_directions_url(
+                    stop.name,
+                    self.destination,
+                    self.travelMode,
+                    stop.coordinates,
+                    stop.locationName,
+                )
+                for item in (
+                    stop.foods
+                    + stop.photoSpots
+                    + stop.shoppingItems
+                    + stop.localFavorites
+                    + day.meals
+                ):
+                    item.locationName = item.locationName or f"{item.name}, {self.destination}"
+                    item.directionsUrl = item.directionsUrl or build_directions_url(
+                        item.name,
+                        self.destination,
+                        self.travelMode,
+                        item.coordinates,
+                        item.locationName,
+                    )
         return self
 
 
@@ -167,10 +283,52 @@ def health():
 async def create_plan(
     request: PlanRequest,
     x_service_secret: str | None = Header(default=None),
+    x_progress_callback_url: str | None = Header(default=None),
+    x_progress_job_id: str | None = Header(default=None),
 ):
     verify_service_secret(x_service_secret)
+    if bool(x_progress_callback_url) != bool(x_progress_job_id):
+        raise HTTPException(
+            status_code=400,
+            detail="Both progress callback headers must be provided together.",
+        )
+    if x_progress_callback_url:
+        callback = urlparse(x_progress_callback_url)
+        if (
+            callback.scheme not in {"http", "https"}
+            or not callback.netloc
+            or callback.username
+            or callback.password
+            or callback.fragment
+            or len(x_progress_callback_url) > 2048
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Progress callback URL must be a valid HTTP(S) URL.",
+            )
+        if not x_progress_job_id or not re.fullmatch(r"[a-fA-F0-9]{24}", x_progress_job_id):
+            raise HTTPException(status_code=400, detail="Invalid progress job id.")
+
     try:
-        result = await generate_itinerary(request)
+        if not x_progress_callback_url:
+            result = await generate_itinerary(request)
+        else:
+            async with httpx.AsyncClient(timeout=2.0) as progress_client:
+                async def report_progress(progress: dict) -> None:
+                    try:
+                        response = await progress_client.post(
+                            x_progress_callback_url,
+                            headers={"X-Service-Secret": PLANNER_SERVICE_SECRET},
+                            json={"jobId": x_progress_job_id, **progress},
+                        )
+                        response.raise_for_status()
+                    except (httpx.HTTPError, ValueError) as error:
+                        logger.warning("Planner progress callback failed: %s", error)
+
+                result = await generate_itinerary(
+                    request,
+                    progress_callback=report_progress,
+                )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except PlannerProviderError as error:

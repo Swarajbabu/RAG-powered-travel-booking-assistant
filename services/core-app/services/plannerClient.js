@@ -1,4 +1,4 @@
-async function generate(request) {
+async function generate(request, { jobId } = {}) {
     const serviceUrl = process.env.PLANNER_SERVICE_URL;
     const serviceSecret = process.env.PLANNER_SERVICE_SECRET;
     if (!serviceUrl || !serviceSecret) {
@@ -13,16 +13,38 @@ async function generate(request) {
         throw new Error("PLANNER_REQUEST_TIMEOUT_MS must be a positive integer.");
     }
 
+    const headers = {
+        "Content-Type": "application/json",
+        "X-Service-Secret": serviceSecret
+    };
+    const progressCallbackUrl = process.env.PLANNER_PROGRESS_CALLBACK_URL;
+    if (jobId && progressCallbackUrl) {
+        let parsedCallbackUrl;
+        try {
+            parsedCallbackUrl = new URL(progressCallbackUrl);
+        } catch {
+            return {
+                status: 503,
+                error: "PLANNER_PROGRESS_CALLBACK_URL must be an absolute HTTP(S) URL."
+            };
+        }
+        if (!["http:", "https:"].includes(parsedCallbackUrl.protocol)) {
+            return {
+                status: 503,
+                error: "PLANNER_PROGRESS_CALLBACK_URL must use HTTP or HTTPS."
+            };
+        }
+        headers["X-Progress-Callback-URL"] = parsedCallbackUrl.toString();
+        headers["X-Progress-Job-Id"] = jobId;
+    }
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
         const response = await fetch(`${serviceUrl.replace(/\/$/, "")}/plan`, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-Service-Secret": serviceSecret
-            },
+            headers,
             body: JSON.stringify(request),
             signal: controller.signal
         });

@@ -40,10 +40,124 @@ A production-grade, full-stack vacation rental & solo travel companion matching 
 | **Wishlist & User Profile** | Instant AJAX save/heart stays, travel preferences (gender, sleep schedule, smoking rule) |
 | **Host Dashboard** | Occupancy metrics, revenue analytics, listing lifecycle management, booking approvals |
 
+### AI itinerary planner: visual walkthrough
+
+The following are EJS interface mockups, not screenshots of the live page. The
+Varanasi places, timings, routes, costs, and sample images illustrate the
+layout only. The first implementation slice now renders all days and
+per-place recommendations; progress tracking, verified details, and cost data
+remain future work. Generated details must be labeled as estimates unless
+verified by a provider.
+
+#### Step 1 — Enter trip preferences
+
+The traveler selects destination, dates, daily hours, pace, transport, budget,
+and interests. Optional preferences can refine the suggestions.
+
+<img src="./docs/itinerary-step-1-trip-form.svg" alt="Trip form mockup showing destination, duration, pace, transport, budget, and interests" width="100%">
+
+#### Step 2 — Follow the agent workflow
+
+The progress view shows what the planner is doing, which stages have
+completed, and whether a day needs another validation pass.
+
+<img src="./docs/itinerary-step-2-agent-progress.svg" alt="Agent workflow mockup showing each itinerary planning stage" width="100%">
+
+#### Step 3 — Review every day and scheduled place
+
+The results page lists **all days and all returned stops together** without
+hiding days behind tabs. Each stop displays its related recommendations.
+
+<img src="./docs/itinerary-step-3-all-days.svg" alt="Itinerary results mockup listing all days and scheduled places" width="100%">
+
+#### Step 4 — Expand a place for its related recommendations
+
+Each place includes its own food suggestions, photo ideas, and local
+shopping/favorite items. Every related item has an image, location, and its own
+directions action.
+
+<img src="./docs/itinerary-place-details-mockup.svg" alt="Expanded place details mockup with individually linked food, photo, and shopping suggestions" width="100%">
+
+### Planner architecture
+
+```text
+EJS trip form
+  -> Express validation, login, CSRF, and rate limit
+  -> Private FastAPI itinerary planner
+       -> preference analysis
+       -> place discovery
+       -> geographic day clustering
+       -> time and meal scheduling
+       -> place/food/photo/shopping enrichment
+       -> cost and date warnings
+       -> completeness and schedule validation
+  -> Save the validated itinerary in MongoDB
+  -> EJS renders every day, stop, and nested recommendation
+```
+
+The existing application already has Express/EJS itinerary pages, a Python
+planner service, MongoDB persistence, Gemini integration, and Mapbox
+geocoding/routing. The current slice adds per-place recommendations, Commons
+images with a local fallback, directions links, and all-days EJS rendering.
+Remaining phases do not replace EJS with React or rewrite booking or RAG.
+
+### Result completeness and data rules
+
+- Render every day, stop, meal, and nested recommendation returned by the
+  validated planner response. Preserve the service order and do not silently
+  filter or truncate the output.
+- Do not repeat a place across trip days. Show an explicit warning when an
+  item cannot be fully validated rather than hiding it.
+- Every place has 2–3 nearby food recommendations and 1–3 photo ideas/spots.
+  Each nested item has its own image, image credit, location, and directions.
+- Local shopping/favorite suggestions are also associated with each place.
+  Their images are representative; do not imply that products are in stock.
+- Build directions links in code. Use real coordinates when available and a
+  Google Maps search URL when coordinates are unavailable.
+- Mark prices, opening information, travel times, and AI recommendations as
+  estimates unless a reliable source verifies them.
+- Use an attributed image provider when available and a local placeholder as
+  the final fallback.
+
+### Implementation plan
+
+| Phase | Work | Completion checks |
+|---|---|---|
+| 1. Confirm contracts | Finalize request/response fields and keep the existing Node/Express/EJS + FastAPI + MongoDB stack | Example request and response validate against shared JSON contracts |
+| 2. Validate input | Add server-side Pydantic and Express validation for destination, days, hours, interests, and time windows | Invalid requests produce useful field errors; valid form data maps to the planner contract |
+| 3. Build integrations | Add directions URL generation, geocoding, image fallback/credits, distance, and optional weather adapters | Unit tests cover URL mapping, missing coordinates, image failures, and provider timeouts |
+| 4. Implement planner stages | Add preference, discovery, route, scheduler, enrichment, budget/weather, and validator stages with shared state and agent trace | Mocked planner tests verify stage order, no duplicate places, time limits, and day-only retries |
+| 5. Add API workflow | Connect EJS routes to the planner, expose progress, caching, and swap-one-place behavior | Auth, CSRF, rate-limit, timeout, cache, ownership, and swap tests pass |
+| 6. Build EJS pages | Update the form, progress panel, all-days results, reusable item cards, warnings, maps, and print layout | UI renders all returned days/stops and every nested item; responsive and accessibility checks pass |
+| 7. Validate and document | Run Varanasi demo, focused/full tests, and update API/setup docs | Acceptance checklist passes; limitations and provider attribution are clear |
+
+The mockups illustrate the broader planned experience; they do not imply that
+the remaining progress, lunch, cost, weather, or verified-provider features
+are already implemented.
+
+### Acceptance checklist
+
+- [x] Show all generated day sections on the same results page.
+- [x] Render every stop returned for each day, without a display limit.
+- [x] Ensure a place appears on at most one day.
+- [x] Fit scheduled stops into the requested day window, or flag overflow.
+- [ ] Include a lunch slot and daily cost/travel summaries.
+- [x] Include food, photo, and local-favorite subitems under every place.
+- [x] Give every item its own image/fallback, location, credit, and directions.
+- [ ] Make progress, warnings, and retry status understandable to the traveler.
+- [x] Keep every recommendation clearly labeled as an estimate when unverified.
+- [ ] Pass focused planner, route, image-fallback, EJS, and API tests.
+
+See the [AI itinerary planner guide](./AI_ITINERARY_PLANNER.md) for the
+full agent design, detailed schemas, service failure handling, local commands,
+and implementation/test details.
+
 ---
 
 ## 📑 Table of Contents
 
+- [AI Personalized Itinerary Planner Documentation](./AI_ITINERARY_PLANNER.md)
+- [AI itinerary planner visual walkthrough](#ai-itinerary-planner-visual-walkthrough)
 - [About The Project](#-about-the-project)
 - [RAG Chatbot & Authentication Walkthrough](#-rag-chatbot--authentication-walkthrough)
 - [Key Features](#-key-features)
