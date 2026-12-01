@@ -105,7 +105,7 @@ class AgentTraceResponse(BaseModel):
 
     stage: str
     status: Literal["completed", "partial", "unavailable"]
-    source: Literal["core", "gemini", "mapbox", "wikimedia_commons"]
+    source: Literal["core", "groq", "mapbox", "wikimedia_commons"]
     durationMs: int = Field(ge=0)
     message: str
 
@@ -224,7 +224,7 @@ class PlanResponse(BaseModel):
     dailyBudget: float | None
     foodPreference: str = ""
     startingArea: str = ""
-    sourceProvider: Literal["gemini"]
+    sourceProvider: Literal["groq"]
     generatedContentNotice: str
     weatherStatus: Literal["unavailable", "not_checked", "checked"] = "unavailable"
     itineraryCheck: ItineraryCheckResponse

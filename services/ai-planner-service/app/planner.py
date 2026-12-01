@@ -1,7 +1,8 @@
 import asyncio
 import json
-from math import ceil
 from datetime import time
+from itertools import groupby
+from math import ceil
 from time import perf_counter
 from typing import Awaitable, Callable, Literal
 from urllib.parse import quote
@@ -9,7 +10,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from .config import GEMINI_API_KEY, GEMINI_MODEL, MAP_TOKEN
+from .config import GROQ_API_KEY, GROQ_MODEL, MAP_TOKEN
 from .media import build_directions_url, placeholder_image, resolve_image
 
 MAX_GEOCODED_STOPS_PER_PLAN = 20
@@ -17,8 +18,11 @@ MAX_IMAGE_LOOKUPS_PER_PLAN = 24
 TRANSITION_BUFFER_MINS = 20
 RELAXED_PACE_MAX_WORKLOAD = 65
 BALANCED_PACE_MAX_WORKLOAD = 80
-GEMINI_CONNECT_RETRIES = 1
-MEDIA_CONCURRENCY = 8
+GROQ_REQUEST_RETRIES = 1
+GROQ_RETRYABLE_HTTP_STATUSES = {502, 503, 504}
+ATTRACTION_OUTPUT_TOKENS_PER_STOP = 800
+ATTRACTION_OUTPUT_TOKEN_ALLOWANCE = 2048
+MEDIA_CONCURRENCY = 3
 
 
 class PlannerProviderError(Exception):
@@ -108,7 +112,7 @@ class AgentBatch(BaseModel):
     items: list[dict]
 
 
-def _inline_schema_references(schema: dict) -> dict:
+def _strict_response_schema(schema: dict) -> dict:
     definitions = schema.get("$defs", {})
 
     def expand(value):
@@ -120,11 +124,15 @@ def _inline_schema_references(schema: dict) -> dict:
         if isinstance(reference, str) and reference.startswith("#/$defs/"):
             definition_name = reference.rsplit("/", 1)[-1]
             return expand(definitions[definition_name])
-        return {
+        result = {
             key: expand(item)
             for key, item in value.items()
-            if key != "$defs"
+            if key not in {"$defs", "default"}
         }
+        if result.get("type") == "object":
+            result["required"] = list(result["properties"])
+            result["additionalProperties"] = False
+        return result
 
     return expand(schema)
 
@@ -207,22 +215,21 @@ async def _call_agent(
     expected_count: int,
     item_type: type[BaseModel],
 ) -> list[dict]:
-    if not GEMINI_API_KEY:
-        raise PlannerProviderError("GEMINI_API_KEY is not configured.")
+    if not GROQ_API_KEY:
+        raise PlannerProviderError("GROQ_API_KEY is not configured.")
 
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
-    )
     response_schema = {
         "type": "object",
         "properties": {
             "items": {
                 "type": "array",
-                "items": _inline_schema_references(item_type.model_json_schema()),
+                "minItems": expected_count,
+                "maxItems": expected_count,
+                "items": _strict_response_schema(item_type.model_json_schema()),
             }
         },
         "required": ["items"],
+        "additionalProperties": False,
     }
     prompt = (
         f"You are the {role} specialist for a travel-planning service. "
@@ -244,40 +251,72 @@ async def _call_agent(
         "Prefer widely recognized suggestions and omit claims you are unsure about. "
         "Use the supplied start date and daily budget as planning preferences when present, "
         "but do not invent seasonal schedules or exact prices. "
-        "Do not repeat an item. Keep descriptions concise. Return a JSON object "
-        "with an items array matching this schema:\n"
-        f"{json.dumps(response_schema, ensure_ascii=True)}\n"
+        "Do not repeat an item. Keep descriptions concise. Use the provided response schema.\n"
         f"Specialist task: {instructions}\n"
-        f"Return exactly {expected_count} items when possible.\n"
+        f"Return exactly {expected_count} items.\n"
         f"Travel request data: {request_data}"
     )
+    max_output_tokens = (
+        ATTRACTION_OUTPUT_TOKEN_ALLOWANCE + expected_count * ATTRACTION_OUTPUT_TOKENS_PER_STOP
+        if item_type is EnrichedAttraction
+        else min(8192, max(512, expected_count * 300))
+    )
     body = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": min(8192, max(512, expected_count * 300)),
-            "responseMimeType": "application/json",
+        "model": GROQ_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.2,
+        "max_completion_tokens": max_output_tokens,
+        "reasoning_effort": "low",
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "recommendations", "strict": True, "schema": response_schema},
         },
     }
-    for attempt in range(GEMINI_CONNECT_RETRIES + 1):
+    for attempt in range(GROQ_REQUEST_RETRIES + 1):
         try:
-            response = await client.post(url, json=body)
+            response = await client.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+                json=body,
+            )
             response.raise_for_status()
             break
         except httpx.HTTPStatusError as error:
+            if error.response.status_code == 400:
+                try:
+                    error_code = error.response.json().get("error", {}).get("code")
+                except (AttributeError, ValueError):
+                    error_code = None
+                if error_code == "json_validate_failed":
+                    if attempt < GROQ_REQUEST_RETRIES:
+                        body["messages"][0]["content"] += (
+                            "\nThe previous response did not match the schema. "
+                            "Check every required field and item count, including every nested recommendation."
+                        )
+                        body["reasoning_effort"] = "medium"
+                        continue
+                    raise PlannerOutputError(
+                        f"Groq could not generate complete {role} recommendations. Please try again."
+                    ) from error
+            if (
+                error.response.status_code in GROQ_RETRYABLE_HTTP_STATUSES
+                and attempt < GROQ_REQUEST_RETRIES
+            ):
+                await asyncio.sleep(1)
+                continue
             raise PlannerProviderError(
                 f"The {role} recommendation agent returned HTTP {error.response.status_code}."
             ) from error
         except (httpx.ConnectError, httpx.ConnectTimeout) as error:
-            if attempt < GEMINI_CONNECT_RETRIES:
+            if attempt < GROQ_REQUEST_RETRIES:
                 await asyncio.sleep(0.5)
                 continue
             raise PlannerProviderError(
-                f"The {role} recommendation agent could not connect to Gemini after retrying."
+                f"The {role} recommendation agent could not connect to Groq after retrying."
             ) from error
         except httpx.TimeoutException as error:
             raise PlannerProviderError(
-                f"The {role} recommendation agent timed out while waiting for Gemini. Please try again."
+                f"The {role} recommendation agent timed out while waiting for Groq. Please try again."
             ) from error
         except httpx.RequestError as error:
             raise PlannerProviderError(
@@ -286,14 +325,13 @@ async def _call_agent(
 
     try:
         payload = response.json()
-        text = (
-            payload.get("candidates", [{}])[0]
-            .get("content", {})
-            .get("parts", [{}])[0]
-            .get("text")
-        )
+        choice = payload.get("choices", [{}])[0]
+        finish_reason = choice.get("finish_reason")
+        text = choice.get("message", {}).get("content")
     except (AttributeError, IndexError, TypeError, ValueError) as error:
         raise PlannerOutputError(f"The {role} recommendation agent returned an invalid response.") from error
+    if finish_reason == "length":
+        raise PlannerOutputError(f"Groq reached its output limit while generating {role} recommendations.")
     if not isinstance(text, str) or not text.strip():
         raise PlannerOutputError(f"The {role} recommendation agent returned no results.")
 
@@ -357,18 +395,37 @@ async def _route_day(
     coordinates: list[list[float] | None],
     travel_mode: str,
 ) -> tuple[list[dict], bool]:
-    empty_legs = [{"distanceKm": 0.0, "travelMins": 0} for _ in stops]
+    legs = [{"distanceKm": 0.0, "travelMins": 0} for _ in stops]
     if len(stops) < 2:
-        return empty_legs, True
-    if travel_mode not in {"driving", "walking"} or not MAP_TOKEN or any(
-        coordinate is None for coordinate in coordinates
-    ):
-        return empty_legs, False
+        return legs, True
+    if travel_mode not in {"driving", "walking"} or not MAP_TOKEN:
+        return legs, False
 
+    resolved_legs = 0
+    for has_coordinate, segment in groupby(enumerate(coordinates), key=lambda entry: entry[1] is not None):
+        if not has_coordinate:
+            continue
+        known_stops = list(segment)
+        if len(known_stops) < 2:
+            continue
+        segment_legs = await _route_coordinates(
+            client, [coordinate for _, coordinate in known_stops], travel_mode
+        )
+        if segment_legs:
+            next_stop = known_stops[0][0] + 1
+            legs[next_stop:next_stop + len(segment_legs)] = segment_legs
+            resolved_legs += len(segment_legs)
+    return legs, resolved_legs == len(stops) - 1
+
+
+async def _route_coordinates(
+    client: httpx.AsyncClient,
+    coordinates: list[list[float]],
+    travel_mode: str,
+) -> list[dict]:
     route_coordinates = ";".join(
         f"{coordinate[0]},{coordinate[1]}"
         for coordinate in coordinates
-        if coordinate is not None
     )
     url = f"https://api.mapbox.com/directions/v5/mapbox/{travel_mode}/{route_coordinates}"
     try:
@@ -386,15 +443,15 @@ async def _route_day(
         routes = response.json().get("routes", [])
         legs = routes[0].get("legs", []) if routes else []
     except (httpx.HTTPError, AttributeError, IndexError, TypeError, ValueError):
-        return empty_legs, False
+        return []
 
-    if not isinstance(legs, list) or len(legs) != len(stops) - 1:
-        return empty_legs, False
+    if not isinstance(legs, list) or len(legs) != len(coordinates) - 1:
+        return []
 
-    route_legs = [empty_legs[0]]
+    route_legs = []
     for leg in legs:
         if not isinstance(leg, dict):
-            return empty_legs, False
+            return []
         distance = leg.get("distance")
         duration = leg.get("duration")
         if (
@@ -403,12 +460,12 @@ async def _route_day(
             or distance < 0
             or duration < 0
         ):
-            return empty_legs, False
+            return []
         route_legs.append({
             "distanceKm": round(distance / 1000, 1),
             "travelMins": ceil(duration / 60),
         })
-    return route_legs, True
+    return route_legs
 
 
 def _classify_pace(workload_percent: int) -> str:
@@ -563,10 +620,14 @@ async def generate_itinerary(
             client,
             "attractions",
             "Suggest well-known attractions and activities matching the interests, including adventure options when relevant. "
-            "For every attraction include whyForYou, whatToCarry, two or three nearby food ideas, "
-            "one to three photo spots, and one to three local shopping/favorite items. Each nested "
-            "recommendation needs a concise description and a nearby locationName suitable for map "
-            "search. Include a broad estimatedCostRange in INR per person for attraction entry and "
+            "Use the canonical searchable place name for name; put the activity or experience in the description. "
+            "Choose places that fit the supplied daily hours. Mention fixed-time events only as optional tips "
+            "when they might fit the window, since the itinerary assigns exact times separately. "
+            "Every attraction must have at least two entries in foods, one in photoSpots, and one "
+            "in shoppingItems. Return each nested entry as an object with all three fields: "
+            "name, description, and locationName. Use a searchable nearby area for locationName "
+            "when an exact venue is uncertain. Include whyForYou, whatToCarry, and a broad "
+            "estimatedCostRange in INR per person for attraction entry and "
             "attraction-specific expenses, excluding meals, transport, and lodging. Do not invent exact prices, "
             "opening hours, or image URLs; use known areas or clearly described experiences instead.",
             request_data,
@@ -609,7 +670,7 @@ async def generate_itinerary(
         agent_trace.append({
             "stage": "attraction_recommendations",
             "status": "completed",
-            "source": "gemini",
+            "source": "groq",
             "durationMs": agent_elapsed_ms,
             "message": f"Generated and validated {len(attractions)} attraction suggestions.",
         })
@@ -652,7 +713,7 @@ async def generate_itinerary(
         agent_trace.append({
             "stage": "meal_recommendations",
             "status": "completed",
-            "source": "gemini",
+            "source": "groq",
             "durationMs": agent_elapsed_ms,
             "message": f"Generated and validated {len(meals)} meal suggestions across {request.days} days.",
         })
@@ -754,16 +815,16 @@ async def generate_itinerary(
         image_started = perf_counter()
         media_entries = []
         for stop in flat_stops:
-            media_entries.append((stop, stop.name, None))
-        for idea, _ in recommendation_refs:
-            media_entries.append((idea, idea.name, None))
+            media_entries.append((stop, stop.name))
         for meal in meals:
-            media_entries.append((meal, meal.name, None))
+            media_entries.append((meal, meal.name))
+        for idea, _ in recommendation_refs:
+            media_entries.append((idea, idea.name))
 
         image_semaphore = asyncio.Semaphore(MEDIA_CONCURRENCY)
         image_results = list(await asyncio.gather(*(
             resolve_image(client, name, request.destination, image_semaphore)
-            for _, name, _ in media_entries[:MAX_IMAGE_LOOKUPS_PER_PLAN]
+            for _, name in media_entries[:MAX_IMAGE_LOOKUPS_PER_PLAN]
         )))
         image_results.extend(
             (placeholder_image(), True)
@@ -772,7 +833,7 @@ async def generate_itinerary(
         image_fallback_count = sum(1 for _, used_placeholder in image_results if used_placeholder)
         images_by_entry = {
             id(entry): image
-            for (entry, _, _), image in zip(media_entries, image_results)
+            for (entry, _), image in zip(media_entries, image_results)
         }
         agent_trace.append({
             "stage": "image_enrichment",
@@ -780,7 +841,7 @@ async def generate_itinerary(
             "source": "wikimedia_commons",
             "durationMs": round((perf_counter() - image_started) * 1000),
             "message": (
-                f"Resolved images with {image_fallback_count} local placeholder fallback(s)."
+                f"Found {len(media_entries) - image_fallback_count} of {len(media_entries)} photos. The app adds labeled alternatives before saving."
                 if image_fallback_count
                 else "Resolved images for all places, meals, and recommendations."
             ),
@@ -790,7 +851,7 @@ async def generate_itinerary(
             "image_enrichment",
             "partial" if image_fallback_count else "completed",
             80,
-            f"Resolved images with {image_fallback_count} placeholder fallback(s).",
+            agent_trace[-1]["message"],
             round((perf_counter() - image_started) * 1000),
         )
 
@@ -1014,7 +1075,7 @@ async def generate_itinerary(
         "status": "completed",
         "source": "core",
         "durationMs": cost_estimation_duration_ms,
-        "message": "Summed Gemini-generated per-person ranges for attraction entry and meals; transport and lodging are excluded.",
+        "message": "Summed Groq-generated per-person ranges for attraction entry and meals; transport and lodging are excluded.",
     })
     await _report_progress(
         progress_callback,
@@ -1053,7 +1114,7 @@ async def generate_itinerary(
         for stops, (_, route_available) in zip(day_stops, route_results)
     ):
         warnings.append(
-            "Route times are unavailable for one or more days; scheduling uses a 20-minute between-stop allowance instead."
+            "Some route legs could not be estimated. Totals include available legs; missing legs use the 20-minute between-stop allowance."
         )
     if not MAP_TOKEN or any(
         stop["coordinates"] is None
@@ -1093,7 +1154,7 @@ async def generate_itinerary(
         "dailyBudget": request.dailyBudget,
         "foodPreference": request.foodPreference,
         "startingArea": request.startingArea,
-        "sourceProvider": "gemini",
+        "sourceProvider": "groq",
         "generatedContentNotice": "AI-generated suggestions; place details and opening hours have not been independently verified.",
         "weatherStatus": "unavailable",
         "itineraryCheck": itinerary_check,

@@ -4,7 +4,7 @@
 
 ### Discover a stay. Match with travel companions. Plan with AI. Travel with confidence.
 
-A production-grade, full-stack vacation rental & solo travel companion matching platform — built end-to-end with Node.js, Express, MongoDB Atlas, EJS Mate, Google Gemini AI, Mapbox GL geocoding, Cloudinary image storage, multi-account Razorpay split payments, and a 41-test Jest suite.
+A production-grade, full-stack vacation rental & solo travel companion matching platform — built end-to-end with Node.js, Express, MongoDB Atlas, EJS Mate, Groq, Google Gemini AI, Mapbox GL geocoding, Cloudinary image storage, multi-account Razorpay split payments, and a 41-test Jest suite.
 
 [![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Express.js](https://img.shields.io/badge/Express.js-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
@@ -33,7 +33,7 @@ A production-grade, full-stack vacation rental & solo travel companion matching 
 |---|---|
 | **Homepage & Infinite Scroll** | Lazy loading with `IntersectionObserver`, dynamic GST tax calculator toggle, Mapbox cluster map view |
 | **Solo Room Shares & Match** | State & City cascading stay discovery, compatibility scoring, live pool chat, multi-account split payments |
-| **AI Travel Planner** | Personalized multi-day custom itineraries powered by Google Gemini AI with interactive Mapbox route maps |
+| **AI Travel Planner** | Personalized multi-day custom itineraries powered by Groq with interactive Mapbox route maps |
 | **AI Travel Chatbot** | 24/7 floating assistant with contextual recommendations and itinerary suggestions |
 | **Listing Details & Reviews** | Real-time calendar availability, verified guest reviews gated by completed stays, host profile |
 | **Booking & Split Checkout** | Individual Razorpay checkouts per co-traveler, partial booking reservation locks, automated cancellation refunds |
@@ -96,7 +96,7 @@ EJS trip form
 ```
 
 The existing application already has Express/EJS itinerary pages, a Python
-planner service, MongoDB persistence, Gemini integration, and Mapbox
+planner service, MongoDB persistence, Groq integration, and Mapbox
 geocoding/routing. The current slice adds per-place recommendations, Commons
 images with a local fallback, directions links, and all-days EJS rendering.
 Remaining phases do not replace EJS with React or rewrite booking or RAG.
@@ -189,7 +189,7 @@ and implementation/test details.
 
 1. **The Solo Travel Cost Barrier:** Solo travelers often pay the full price of a double room or hesitate to travel alone. Wanderlust introduces a dedicated **Solo Room Sharing & Companion Match** engine where travelers post stay requests, filter by **State → City → Stay**, match via an intelligent compatibility algorithm, collaborate in real-time pool chats, and split booking payments directly across their individual Razorpay accounts.
 2. **Double-Booking & Split Payment Integrity:** Accommodations are reserved under a **Payment Lock** window (30-minute TTL). If Member A pays ₹1,500 and Member B hasn't paid yet, the pool remains in `partially_booked` status; only when all co-travelers complete their payment is the room confirmed. If a member becomes unresponsive, the initiator can cancel with automated refund tracking.
-3. **AI-Powered Travel Discovery:** Integrated with **Google Gemini AI**, Wanderlust automatically generates tailored multi-day travel itineraries complete with morning/afternoon/evening stops, hotel stays, budgets, and Mapbox visual route maps.
+3. **AI-Powered Travel Discovery:** Wanderlust uses **Groq** to generate multi-day itineraries with attractions, meal ideas, estimated costs, and Mapbox route previews.
 4. **Smooth Performance & Lazy Loading:** The homepage replaces clunky pagination buttons with smooth infinite scroll lazy loading via `IntersectionObserver`, coupled with dynamic 18% GST tax toggle synchronization.
 
 ---
@@ -298,7 +298,7 @@ To verify the relevant flows, run `npm test -- --runTestsByPath tests/auth.test.
 - **Cancellation & Unresponsive Member Flow:** If a companion fails to complete payment or abandons the pool, the initiator can cancel the request with structured reasons and claim their refund.
 
 ### 🤖 AI Travel Planner & Chatbot
-- **Multi-Agent AI Itinerary Suggestions:** Parallel Gemini specialists suggest attractions, local food, shopping ideas, and photography/adventure stops. Travelers can choose automatic place counts, places per day, or a trip total.
+- **Multi-Agent AI Itinerary Suggestions:** Parallel Groq calls suggest attractions with nearby food, photos, and shopping ideas, plus separate daily meals. Travelers can choose automatic place counts, places per day, or a trip total.
 - **Mapbox Stop Map:** Geocoded recommendations appear as markers when coordinates are available. The current planner does not verify venue hours/prices, calculate route durations, or provide place photos; it labels these limitations in saved plans.
 - **Grounded RAG Chatbot:** A floating chat UI sends questions through `core-app` to a private FastAPI service, retrieves relevant PDF chunks with MongoDB Atlas Vector Search, and generates Gemini answers with document/page citations.
 
@@ -342,7 +342,7 @@ To verify the relevant flows, run `npm test -- --runTestsByPath tests/auth.test.
 | **Runtime** | Node.js (v18–v22) | Supported JavaScript server runtime for `core-app` |
 | **Web Framework** | Express.js | Robust HTTP routing, middleware pipeline, REST APIs |
 | **Database & ODM** | MongoDB Atlas & Mongoose | Scalable document database with schema validation and population |
-| **AI Integration** | Google Gemini AI (`@google/genai`) | Intelligent multi-day itinerary generation & travel chatbot |
+| **AI Integration** | Groq and Google Gemini AI | Groq generates itineraries and Gemini answers RAG chatbot questions |
 | **Template Engine** | EJS + `ejs-mate` | Modular server-rendered views with layouts and partials |
 | **Authentication** | Passport.js (`local`, `google-oauth20`) | Username/password, Google OAuth, and session serialization |
 | **Session Management** | `express-session` + `connect-mongo` | Resilient, distributed session storage sharing Mongoose client |
@@ -382,7 +382,6 @@ flowchart TD
     subgraph ServiceLayer ["Business Logic & Services"]
         Matcher["Companion Matcher (services/companionMatcher.js)"]
         LocTree["Location Hierarchy (utils/locationHierarchy.js)"]
-        GeminiClient["Gemini AI Client (utility/geminiClient.js)"]
         BookingHelper["Pricing & Razorpay Helper (utility/bookingHelpers.js)"]
     end
     RoutingLayer --> ServiceLayer
@@ -448,20 +447,16 @@ sequenceDiagram
     participant User as Traveler
     participant Server as core-app
     participant Planner as AI Planner Service
-    participant Gemini as Google Gemini AI
+    participant Groq as Groq
     participant Map as Mapbox SDK
     participant DB as MongoDB Atlas
 
     User->>Server: POST /itineraries/generate (Destination, Days, Count Mode, Interests)
     Server->>Planner: Authenticated POST /plan
     par Specialist recommendations
-        Planner->>Gemini: Attractions and activities
+        Planner->>Groq: Attractions and nearby recommendations
     and
-        Planner->>Gemini: Food recommendations
-    and
-        Planner->>Gemini: Shopping ideas
-    and
-        Planner->>Gemini: Photography opportunities
+        Planner->>Groq: Daily meal ideas
     end
     Planner->>Map: Geocode suggested stop names when configured
     Planner-->>Server: Structured day plan with warnings
@@ -688,7 +683,9 @@ npm ci
 | `PORT` | Optional | Core app port (default: `8080`) |
 | `COOKIE_SECURE` | Optional | Force secure cookies with `true` or `false`; production defaults to secure |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional | SMTP for OTP and password-reset emails; without credentials, messages are written to the app log |
-| `GEMINI_API_KEY` | Required for AI services | Gemini API key, used by the RAG service and planner |
+| `GROQ_API_KEY` | Required for itinerary generation | Groq API key for the planner service |
+| `PLANNER_GROQ_MODEL` | Optional | Groq model with strict structured output support (default: `openai/gpt-oss-20b`) |
+| `GEMINI_API_KEY` | Required for chat | Gemini API key for the RAG service |
 | `RAG_SERVICE_URL` | Required for chat | Internal RAG service URL (default in `.env.example`: `http://localhost:8000`) |
 | `RAG_SERVICE_SECRET` | Required for chat | Shared secret; must match the value configured for the RAG service |
 | `RAG_CHAT_ENABLED` | Optional | Set to `false` to disable the web chat |
@@ -721,7 +718,7 @@ npm test
 - **`tests/roomShares.test.js`**: Pool creation, companion matching score calculations, State/City hierarchy, live group chat, 50/50 split payments, and cancellation flows.
 - **`tests/listings.test.js`**: CRUD operations, owner-only authorization, text search, and JSON pagination API (`/listings?format=json`).
 - **`tests/bookings.test.js`**: Double-booking date overlap rejection, server-side tax pricing (18% GST), and HMAC-SHA256 signature verification.
-- **`tests/itineraries.test.js`**: Gemini AI prompt handling, structured day-by-day plan storage, and route coordinate saving.
+- **`tests/itineraries.test.js`**: Structured day-by-day plan storage and route coordinate saving.
 - **`tests/chat.test.js`**: Chat input validation, service-secret forwarding, and controlled handling of RAG outages.
 - **`tests/reviews.test.js`**: Verified-stay review gating (preventing non-guests or future checkouts from posting reviews).
 - **`tests/auth.test.js`**: Local signup, password hashing, Google OAuth, 6-digit OTP verification, and rate limiting.

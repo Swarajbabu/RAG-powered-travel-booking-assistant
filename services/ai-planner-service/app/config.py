@@ -11,6 +11,6 @@ load_dotenv(SERVICE_DIR / ".env")
 load_dotenv(PROJECT_ROOT / ".env")
 
 PLANNER_SERVICE_SECRET = os.getenv("PLANNER_SERVICE_SECRET")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv("PLANNER_GEMINI_MODEL", os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("PLANNER_GROQ_MODEL", "openai/gpt-oss-20b")
 MAP_TOKEN = os.getenv("MAP_TOKEN")

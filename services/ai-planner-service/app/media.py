@@ -7,7 +7,11 @@ import httpx
 
 
 PLACEHOLDER_IMAGE_URL = "/images/itinerary-placeholder.svg"
-MEDIA_TIMEOUT_SECONDS = 2.0
+MEDIA_TIMEOUT_SECONDS = 3.0
+WIKIMEDIA_USER_AGENT = (
+    "WanderlustPlanner/1.0 "
+    "(https://github.com/Swarajbabu/Wanderlust-Travel-Stay-Booking-Application) python-httpx"
+)
 
 
 def build_directions_url(
@@ -62,15 +66,15 @@ async def find_wikimedia_image(
                 params={
                     "action": "query",
                     "generator": "search",
-                    "gsrsearch": query,
+                    "gsrsearch": f"{query} filetype:bitmap",
                     "gsrnamespace": 6,
                     "gsrlimit": 1,
                     "prop": "imageinfo",
                     "iiprop": "url|extmetadata",
-                    "iiurlwidth": 640,
+                    "iiurlwidth": 500,
                     "format": "json",
                 },
-                headers={"User-Agent": "WanderlustPlanner/1.0 (itinerary image lookup)"},
+                headers={"User-Agent": WIKIMEDIA_USER_AGENT},
                 timeout=MEDIA_TIMEOUT_SECONDS,
             )
             response.raise_for_status()

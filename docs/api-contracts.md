@@ -43,7 +43,7 @@ Returns `{ "status": "ok" }`.
 
 ## AI planner service
 
-The planner asks Gemini for attractions and their place-specific food, photo,
+The planner asks Groq for attractions and their place-specific food, photo,
 and shopping suggestions in one response. Wikimedia Commons image search adds
 attributable photos when available. It performs at most 24 image searches per
 itinerary; missing and over-limit images use a local placeholder and are
@@ -63,9 +63,9 @@ lodging and are not quotes or verified prices. The response includes
 `itineraryCheck` counts and daily-window status, and an `agentTrace` of actual
 completed or unavailable provider stages. Weather and verified opening-day
 checks report as unavailable unless a provider is configured.
-The service requires `GEMINI_API_KEY` and `PLANNER_SERVICE_SECRET`; `MAP_TOKEN`
-is optional. It returns 503 when Gemini is unavailable or not configured and
-502 when Gemini returns unusable output; it does not fabricate replacement
+The service requires `GROQ_API_KEY` and `PLANNER_SERVICE_SECRET`; `MAP_TOKEN`
+is optional. It returns 503 when Groq is unavailable or not configured and
+502 when Groq returns unusable output; it does not fabricate replacement
 recommendations.
 
 ### `POST /plan`

@@ -1,0 +1,17 @@
+{
+  "food": {
+    "imageUrl": "/images/itinerary/food.jpg",
+    "imageCredit": "Representative food photo · Rajeeb Dutta · CC BY-SA 4.0",
+    "imageCreditUrl": "https://commons.wikimedia.org/wiki/File:North_Indian_Vegetarian_Thali-MB51.jpg"
+  },
+  "shopping": {
+    "imageUrl": "/images/itinerary/shopping.jpg",
+    "imageCredit": "Representative market photo · Fredericknoronha · CC BY-SA 4.0",
+    "imageCreditUrl": "https://commons.wikimedia.org/wiki/File:Pottery_being_sold_at_a_village_market_in_Goa,_India.jpg"
+  },
+  "scenery": {
+    "imageUrl": "/images/itinerary/scenery.jpg",
+    "imageCredit": "Representative scenery photo · Bonnie Moreland · CC0",
+    "imageCreditUrl": "https://commons.wikimedia.org/wiki/File:Lake_Mountain_Landscape.jpg"
+  }
+}

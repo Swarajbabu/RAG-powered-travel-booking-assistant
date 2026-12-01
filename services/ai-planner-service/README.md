@@ -1,18 +1,17 @@
 # AI Planner Service
 
 This internal FastAPI service generates day-by-day trip suggestions with
-parallel Gemini specialists for attractions, food, shopping, and
-photography/adventure. `core-app` calls authenticated `POST /plan`, validates
+parallel Groq calls for attractions and meals. `core-app` calls authenticated `POST /plan`, validates
 the result through its Mongoose model, and owns itinerary persistence.
 
 ## Configuration
 
-The service reads `PLANNER_SERVICE_SECRET`, `GEMINI_API_KEY`, and optionally
-`PLANNER_GEMINI_MODEL` and `MAP_TOKEN` from this service's `.env` or the
+The service reads `PLANNER_SERVICE_SECRET`, `GROQ_API_KEY`, and optionally
+`PLANNER_GROQ_MODEL` and `MAP_TOKEN` from this service's `.env` or the
 repository root `.env`. Use the same `PLANNER_SERVICE_SECRET` in `core-app`.
 Without `MAP_TOKEN`, the plan still generates but map coordinates are omitted.
 
-Gemini supplies suggestions, not verified listings. The current service does
+Groq supplies suggestions, not verified listings. The current service does
 not verify venue details, opening hours, or prices, and does not provide place
 photos. In Auto pace mode, attraction visit durations are AI estimates. The
 planner schedules stops within the supplied daily hours, includes a

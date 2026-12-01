@@ -10,8 +10,8 @@ application are not required.
 
 ### Current implementation status
 
-The first end-to-end slice is implemented: one Gemini response proposes
-attractions and place-specific food, photo, and shopping ideas; the planner
+The first end-to-end slice is implemented: parallel Groq calls propose
+attractions with nearby food, photo, and shopping ideas and daily meals; the planner
 enriches them with Wikimedia Commons images when available, local placeholder
 fallbacks, location names, and Google Maps directions. Saved plans now render
 every day on the same EJS page with recommendation cards beneath each place.
@@ -63,7 +63,7 @@ flowchart LR
     Browser["Traveler browser"] --> Core["Express core-app / EJS"]
     Core --> Mongo[("MongoDB Atlas")]
     Core -->|"POST /plan<br/>X-Service-Secret"| Planner["Python FastAPI planner"]
-    Planner --> Gemini["Google Gemini API"]
+    Planner --> Groq["Groq API"]
     Planner --> Mapbox["Mapbox geocoding and directions"]
     Planner --> Images["Image providers"]
     Core -->|"POST /chat"| RAG["Existing RAG service"]
@@ -76,13 +76,13 @@ flowchart LR
 | `services/ai-planner-service` | Pydantic request validation, recommendation generation, scheduling, route calculations, and image enrichment |
 | `services/rag-service` | Existing private travel-document RAG service |
 | MongoDB Atlas | Store users and saved itineraries |
-| Gemini | Generate candidate descriptions and personalized recommendations |
+| Groq | Generate candidate descriptions and personalized recommendations |
 | Mapbox | Geocode destinations and stops, calculate travel distance/time |
 | Google Maps | Open item and complete-day directions in the browser |
 | Wikimedia / Unsplash / Pexels | Resolve licensed or attributable fallback images |
 
 The existing itinerary implementation uses this architecture. This first
-implementation uses one Gemini request for the complete place-and-recommendation
+implementation uses one Groq request for the complete place-and-recommendation
 batch to avoid a second generation round trip; the detailed traceable
 multi-agent workflow described below remains a planned extension.
 
@@ -291,10 +291,10 @@ Pace behavior:
 Discovery combines two sources:
 
 1. Existing Atlas RAG knowledge about travel documents
-2. Gemini structured recommendations
+2. Groq structured recommendations
 
 The candidate pool should contain approximately 2–3 times as many places as
-the number required. Gemini may rank and describe candidates, but it does not
+the number required. Groq may rank and describe candidates, but it does not
 invent coordinates, opening hours, image URLs, or exact prices.
 
 Each candidate has:
@@ -314,7 +314,7 @@ Each candidate has:
 Entry fees and opening patterns are estimates or omitted. They must be labeled
 as estimates when shown.
 
-If RAG returns no useful results, Discovery continues with Gemini candidates
+If RAG returns no useful results, Discovery continues with Groq candidates
 and adds a warning that document-grounded discovery was unavailable.
 
 ### 8.4 Route Agent
@@ -402,7 +402,7 @@ Enrichment runs per stop and may run stops in parallel. It adds:
 - Estimated cost
 - Why the place was picked
 
-Gemini may write descriptions and user-facing suggestions. Code—not Gemini—
+Groq may write descriptions and user-facing suggestions. Application code
 constructs Google Maps links and coordinates.
 
 ### 8.7 Budget and Weather Agent
@@ -1029,7 +1029,7 @@ The UI provides:
 Refresh / bypass cache
 ```
 
-If Gemini fails but cached output is fresh, the system may return cached output
+If Groq fails but cached output is fresh, the system may return cached output
 with a warning.
 
 ## 14. Security and Validation
@@ -1060,9 +1060,9 @@ Do not log:
 
 | Failure | Result |
 |---|---|
-| Gemini unavailable | HTTP 503, friendly core-app error |
-| Invalid Gemini JSON | Retry or HTTP 502 |
-| RAG has no context | Continue with Gemini and warning |
+| Groq unavailable | HTTP 503, friendly core-app error |
+| Invalid Groq JSON | Retry or HTTP 502 |
+| RAG has no context | Continue with Groq and warning |
 | Unknown destination | Friendly validation or 422 response |
 | Mapbox unavailable | Keep plan and omit coordinates |
 | Route unavailable | Use 20-minute planning allowance |
@@ -1095,7 +1095,8 @@ GEMINI_MODEL=gemini-2.5-flash
 PLANNER_SERVICE_URL=http://localhost:8002
 PLANNER_SERVICE_SECRET=<same secret for core-app and planner>
 PLANNER_REQUEST_TIMEOUT_MS=60000
-PLANNER_GEMINI_MODEL=gemini-2.5-flash
+GROQ_API_KEY=
+PLANNER_GROQ_MODEL=openai/gpt-oss-20b
 
 # RAG discovery
 RAG_SERVICE_URL=http://localhost:8001
@@ -1198,7 +1199,7 @@ Required test categories:
 - Weather/weekday fallback
 - Budget warning
 - Invalid Pydantic output
-- Mocked Gemini end-to-end Varanasi test
+- Mocked Groq end-to-end Varanasi test
 - Day-only retry
 - RAG empty-result fallback
 

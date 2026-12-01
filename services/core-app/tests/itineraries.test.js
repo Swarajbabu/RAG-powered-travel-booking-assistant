@@ -177,13 +177,19 @@ describe("Saved itineraries and planner routes", () => {
             agentTrace: [{
                 stage: "attraction_recommendations",
                 status: "completed",
-                source: "gemini",
+                source: "groq",
                 durationMs: 16,
                 message: "Generated and validated one attraction."
+            }, {
+                stage: "image_enrichment",
+                status: "partial",
+                source: "wikimedia_commons",
+                durationMs: 10,
+                message: "Some photos were unavailable."
             }],
-            sourceProvider: "gemini",
+            sourceProvider: "groq",
             generatedContentNotice: "AI-generated suggestions; verify details before visiting.",
-            warnings: ["Place photos are not included yet."],
+            warnings: ["4 image(s) use the local placeholder."],
             totalDistanceKm: 0,
             totalTravelMins: 0,
             averageVisitMins: 90,
@@ -314,6 +320,19 @@ describe("Saved itineraries and planner routes", () => {
 
             expect(genRes.status).toBe(302);
             expect(genRes.headers.location).toMatch(/^\/itineraries\/generation\//);
+
+            const generationJobId = genRes.headers.location.split("/").pop();
+            let generationJob = null;
+            for (let attempt = 0; attempt < 50; attempt += 1) {
+                generationJob = await ItineraryGenerationJob.findById(generationJobId);
+                if (generationJob && generationJob.status === "completed") break;
+                await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            expect(generationJob.status).toBe("completed");
+            const photoStage = generationJob.stages.find(({ key }) => key === "image_enrichment");
+            expect(photoStage.status).toBe("completed");
+            expect(photoStage.message).toContain("labeled alternatives");
+
             expect(global.fetch).toHaveBeenCalledTimes(1);
             const [, options] = global.fetch.mock.calls[0];
             expect(options.headers["X-Service-Secret"]).toBe("test-planner-secret");
@@ -328,17 +347,10 @@ describe("Saved itineraries and planner routes", () => {
                 startingArea: "Old Manali"
             });
 
-            const generationJobId = genRes.headers.location.split("/").pop();
-            let generationJob = null;
-            for (let attempt = 0; attempt < 50; attempt += 1) {
-                generationJob = await ItineraryGenerationJob.findById(generationJobId);
-                if (generationJob && generationJob.status === "completed") break;
-                await new Promise((resolve) => setTimeout(resolve, 10));
-            }
-            expect(generationJob.status).toBe("completed");
-
             const saved = await TripItinerary.findOne({ user: travellerUser._id });
             expect(saved).toBeTruthy();
+            expect(saved.sourceProvider).toBe("groq");
+            expect(saved.agentTrace[0].source).toBe("groq");
             expect(saved.dayPlans[0].foodRecommendations[0].dish).toBe("Siddu");
             expect(saved.dayPlans[0].shoppingRecommendations[0].item).toBe("Woolen craft");
             expect(saved.dayPlans[0].photoSpots[0].name).toBe("Old Manali");
@@ -347,6 +359,10 @@ describe("Saved itineraries and planner routes", () => {
             expect(saved.dayPlans[0].meals[0].mealPeriod).toBe("breakfast");
             expect(saved.dayPlans[0].estimatedCostRange.highInr).toBe(200);
             expect(saved.dayPlans[0].stops[0].localFavorites[0].name).toBe("Local craft");
+            expect(saved.dayPlans[0].stops[0].imageUrl).toBe("/images/itinerary/scenery.jpg");
+            expect(saved.dayPlans[0].stops[0].foods[0].imageUrl).toBe("/images/itinerary/food.jpg");
+            expect(saved.dayPlans[0].stops[0].localFavorites[0].imageUrl).toBe("/images/itinerary/shopping.jpg");
+            expect(saved.warnings).not.toContain("4 image(s) use the local placeholder.");
             expect(saved.foodPreference).toBe("Vegetarian");
             expect(saved.startingArea).toBe("Old Manali");
             expect(saved.weatherStatus).toBe("unavailable");

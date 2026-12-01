@@ -52,6 +52,9 @@ def test_directions_urls_use_mapbox_coordinate_order_and_search_fallback():
 
 def test_wikimedia_image_lookup_returns_license_credit_and_safe_placeholder():
     def handle_image_search(request):
+        assert "github.com/Swarajbabu/" in request.headers["user-agent"]
+        assert request.url.params["iiurlwidth"] == "500"
+        assert request.url.params["gsrsearch"].endswith("filetype:bitmap")
         return httpx.Response(
             200,
             json={
@@ -60,7 +63,7 @@ def test_wikimedia_image_lookup_returns_license_credit_and_safe_placeholder():
                         "123": {
                             "title": "File:City Palace.jpg",
                             "imageinfo": [{
-                                "thumburl": "https://upload.wikimedia.org/example.jpg",
+                                "thumburl": "https://thumb.wikimedia.org/example.jpg",
                                 "extmetadata": {
                                     "Artist": {"value": "<a>Example Artist</a>"},
                                     "LicenseShortName": {"value": "CC BY-SA"},
@@ -83,7 +86,7 @@ def test_wikimedia_image_lookup_returns_license_credit_and_safe_placeholder():
     image = anyio.run(lookup)
 
     assert image == {
-        "imageUrl": "https://upload.wikimedia.org/example.jpg",
+        "imageUrl": "https://thumb.wikimedia.org/example.jpg",
         "imageCredit": "Wikimedia Commons · Example Artist · CC BY-SA",
         "imageCreditUrl": "https://commons.wikimedia.org/wiki/File:City_Palace.jpg",
     }
@@ -104,8 +107,8 @@ def test_wikimedia_image_lookup_returns_license_credit_and_safe_placeholder():
     assert used_placeholder is True
 
 
-def test_enriched_attraction_schema_inlines_nested_gemini_types():
-    schema = planner._inline_schema_references(
+def test_enriched_attraction_schema_inlines_nested_groq_types():
+    schema = planner._strict_response_schema(
         EnrichedAttraction.model_json_schema()
     )
     serialized = json.dumps(schema)
@@ -347,6 +350,28 @@ def test_route_estimates_are_included_in_arrivals_and_workload(monkeypatch):
     assert summary["pace"] == "balanced"
 
 
+def test_route_keeps_estimates_for_adjacent_known_stops(monkeypatch):
+    monkeypatch.setattr(planner, "MAP_TOKEN", "test-token")
+    stops = [Attraction(name=f"Stop {i}", category="Museum") for i in range(4)]
+
+    def handle_route(request):
+        assert request.url.path.endswith("/75.1,26.1;75.2,26.2")
+        return httpx.Response(200, json={
+            "routes": [{"legs": [{"distance": 2000, "duration": 600}]}],
+        })
+
+    async def route_day():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle_route)) as client:
+            return await planner._route_day(
+                client, stops, [[75.0, 26.0], None, [75.1, 26.1], [75.2, 26.2]], "driving"
+            )
+
+    legs, complete = anyio.run(route_day)
+    assert complete is False
+    assert [leg["travelMins"] for leg in legs] == [0, 0, 0, 10]
+    assert legs[3]["distanceKm"] == 2.0
+
+
 @pytest.mark.parametrize(
     "response_payload",
     [
@@ -354,22 +379,30 @@ def test_route_estimates_are_included_in_arrivals_and_workload(monkeypatch):
         [{"item": "Local crafts", "where": "Old market"}],
     ],
 )
-def test_agent_prompt_includes_required_json_fields(monkeypatch, response_payload):
-    monkeypatch.setattr(planner, "GEMINI_API_KEY", "test-key")
+def test_agent_requests_groq_structured_output(monkeypatch, response_payload):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
     response_text = json.dumps(response_payload)
 
     def handle_request(request):
         body = json.loads(request.content)
-        prompt = body["contents"][0]["parts"][0]["text"]
-        assert '"items"' in prompt
-        assert '"item"' in prompt
-        assert '"where"' in prompt
-        assert '"description"' in prompt
+        assert request.url.host == "api.groq.com"
+        assert request.headers["authorization"] == "Bearer test-key"
+        assert body["model"] == planner.GROQ_MODEL
+        response_format = body["response_format"]
+        assert response_format["type"] == "json_schema"
+        assert response_format["json_schema"]["strict"] is True
+        schema = response_format["json_schema"]["schema"]
+        assert schema["required"] == ["items"]
+        assert schema["additionalProperties"] is False
+        items_schema = schema["properties"]["items"]
+        assert items_schema["minItems"] == items_schema["maxItems"] == 1
+        assert set(items_schema["items"]["required"]) == {
+            "item", "where", "description",
+        }
+        assert items_schema["items"]["additionalProperties"] is False
         return httpx.Response(
             200,
-            json={"candidates": [{
-                "content": {"parts": [{"text": response_text}]}
-            }]},
+            json={"choices": [{"message": {"content": response_text, "reasoning": "Internal reasoning"}}]},
         )
 
     async def call_shopping_agent():
@@ -390,11 +423,41 @@ def test_agent_prompt_includes_required_json_fields(monkeypatch, response_payloa
     assert result[0]["item"] == "Local crafts"
 
 
+@pytest.mark.parametrize(
+    ("stop_count", "minimum_budget", "content"),
+    [(4, 4096, '{"items": ['), (56, 20000, None)],
+)
+def test_attractions_budget_and_truncated_response(monkeypatch, stop_count, minimum_budget, content):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
+
+    def handle_request(request):
+        body = json.loads(request.content)
+        assert body["max_completion_tokens"] >= minimum_budget
+        return httpx.Response(
+            200,
+            json={"choices": [{"finish_reason": "length", "message": {"content": content}}]},
+        )
+
+    async def call_attractions_agent():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle_request)) as client:
+            return await planner._call_agent(
+                client,
+                "attractions",
+                "Recommend attractions with nearby food, photo, and shopping ideas.",
+                "{}",
+                stop_count,
+                planner.EnrichedAttraction,
+            )
+
+    with pytest.raises(PlannerOutputError, match="output limit while generating attractions"):
+        anyio.run(call_attractions_agent)
+
+
 def test_agent_provider_http_status_is_reported(monkeypatch):
-    monkeypatch.setattr(planner, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
 
     def rate_limited_response(request):
-        assert "generateContent" in request.url.path
+        assert request.url.path == "/openai/v1/chat/completions"
         return httpx.Response(429)
 
     async def call_rate_limited_agent():
@@ -416,29 +479,32 @@ def test_agent_provider_http_status_is_reported(monkeypatch):
     assert str(error.value) == "The food recommendation agent returned HTTP 429."
 
 
-def test_agent_retries_a_transient_connection_failure(monkeypatch):
-    monkeypatch.setattr(planner, "GEMINI_API_KEY", "test-key")
+@pytest.mark.parametrize("failure", ["connection", 503, "invalid_output"])
+def test_agent_retries_transient_provider_failures(monkeypatch, failure):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
     attempts = 0
 
-    def recover_after_connection_error(request):
+    def recover_after_transient_error(request):
         nonlocal attempts
         attempts += 1
         if attempts == 1:
-            raise httpx.ConnectError("connection reset", request=request)
+            if failure == "connection":
+                raise httpx.ConnectError("connection reset", request=request)
+            if failure == "invalid_output":
+                return httpx.Response(400, json={"error": {"code": "json_validate_failed"}})
+            return httpx.Response(failure)
+        if failure == "invalid_output":
+            body = json.loads(request.content)
+            assert "Check every required field and item count" in body["messages"][0]["content"]
+            assert body["reasoning_effort"] == "medium"
         return httpx.Response(
             200,
-            json={"candidates": [{
-                "content": {
-                    "parts": [{
-                        "text": json.dumps({"items": [{"name": "Local food"}]})
-                    }]
-                }
-            }]},
+            json={"choices": [{"message": {"content": json.dumps({"items": [{"name": "Local food"}]})}}]},
         )
 
     async def call_food_agent():
         async with httpx.AsyncClient(
-            transport=httpx.MockTransport(recover_after_connection_error)
+            transport=httpx.MockTransport(recover_after_transient_error)
         ) as client:
             return await planner._call_agent(
                 client,
@@ -456,7 +522,7 @@ def test_agent_retries_a_transient_connection_failure(monkeypatch):
 
 
 def test_agent_timeout_is_reported_without_repeating_the_request(monkeypatch):
-    monkeypatch.setattr(planner, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
     attempts = 0
 
     def time_out(request):
@@ -482,7 +548,7 @@ def test_agent_timeout_is_reported_without_repeating_the_request(monkeypatch):
 
     assert attempts == 1
     assert str(error.value) == (
-        "The food recommendation agent timed out while waiting for Gemini. Please try again."
+        "The food recommendation agent timed out while waiting for Groq. Please try again."
     )
 
 
@@ -725,11 +791,11 @@ def test_plan_endpoint_returns_typed_day_content(monkeypatch):
             "agentTrace": [{
                 "stage": "attraction_recommendations",
                 "status": "completed",
-                "source": "gemini",
+                "source": "groq",
                 "durationMs": 12,
                 "message": "Generated and validated one attraction.",
             }],
-            "sourceProvider": "gemini",
+            "sourceProvider": "groq",
             "generatedContentNotice": "AI suggestions.",
             "warnings": [],
             "totalDistanceKm": 0,
@@ -828,11 +894,11 @@ def test_plan_endpoint_returns_typed_day_content(monkeypatch):
     assert stop["foods"][0]["imageUrl"] == "/images/itinerary-placeholder.svg"
 
 
-def test_plan_reports_missing_gemini_configuration(monkeypatch):
+def test_plan_reports_missing_groq_configuration(monkeypatch):
     monkeypatch.setattr(main, "PLANNER_SERVICE_SECRET", "test-secret")
-    monkeypatch.setattr(planner, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(planner, "GROQ_API_KEY", None)
 
     response = anyio.run(post_plan, {"X-Service-Secret": "test-secret"})
 
     assert response.status_code == 503
-    assert response.json()["detail"] == "GEMINI_API_KEY is not configured."
+    assert response.json()["detail"] == "GROQ_API_KEY is not configured."

@@ -6,6 +6,7 @@ const TripItinerary = require("../models/itinerary");
 const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
 const ExpressError = require("../utils/ExpressError");
 const plannerClient = require("../services/plannerClient");
+const { fillItineraryPhotos } = require("../services/itineraryPhotos");
 const { swapScheduledStopWithOptional } = require("../services/itineraryDaySwap");
 const {
     JOB_RETENTION_MS,
@@ -139,7 +140,7 @@ async function applyPlannerTraceFallback(job, plan) {
             stage: stage.key,
             status,
             progressPercent: stage.progressPercent,
-            message: stage.title,
+            message: stageTraces.length === 1 ? stageTraces[0].message || stage.title : stage.title,
             durationMs
         });
     }
@@ -179,6 +180,7 @@ async function processGenerationJob(jobId) {
         if (!job || ["completed", "failed"].includes(job.status)) {
             return;
         }
+        fillItineraryPhotos(plannerResult.plan);
         await applyPlannerTraceFallback(job, plannerResult.plan);
         job = await ItineraryGenerationJob.findById(jobId);
         if (!job) {
@@ -616,7 +618,7 @@ module.exports.showItinerary = async (req, res) => {
     }
 
     res.render("itineraries/show.ejs", {
-        itinerary,
+        itinerary: fillItineraryPhotos(itinerary),
         title: `${itinerary.destination} (${itinerary.days}-Day Itinerary)`
     });
 };
@@ -664,6 +666,7 @@ module.exports.showPlaceDetails = async (req, res) => {
         )
         : [];
 
+    fillItineraryPhotos(itinerary);
     res.render("itineraries/place.ejs", {
         itinerary,
         day,
