@@ -37,10 +37,10 @@
         <div class="checkout-hero">
           <img src="<%= (booking.listing.image && booking.listing.image.url) ? booking.listing.image.url : 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80' %>" alt="<%= booking.listing.title %>" class="checkout-hero-img">
           <div class="checkout-hero-overlay">
-            <span class="checkout-status-badge"><i class="fa-solid fa-clock me-1"></i>Payment Pending</span>
-            <h3 class="checkout-hero-title"><%= booking.listing.title %></h3>
+            <span class="checkout-status-badge"><i class="fa-solid fa-clock me-1" aria-hidden="true"></i>Payment Pending</span>
+            <h1 class="h3 checkout-hero-title"><%= booking.listing.title %></h1>
             <div class="checkout-hero-location">
-              <i class="fa-solid fa-location-dot me-1"></i><%= booking.listing.location %>, <%= booking.listing.country %>
+              <i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i><%= booking.listing.location %>, <%= booking.listing.country %>
             </div>
           </div>
         </div>

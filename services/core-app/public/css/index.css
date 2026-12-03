@@ -562,15 +562,23 @@
 }
 
 .card-wishlist-btn {
-    width: 44px !important;
-    height: 44px !important;
+    width: 32px !important;
+    height: 32px !important;
     padding: 0 !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
+    font-size: 0.85rem !important;
     border-radius: 50% !important;
     backdrop-filter: blur(8px);
     transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.card-wishlist-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
 }
 
 .card-wishlist-btn:hover {

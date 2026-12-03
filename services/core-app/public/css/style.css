@@ -817,23 +817,28 @@ body {
 }
 
 .wl-editorial-navbar .search-form {
-    flex: 0 1 280px;
+    flex: 0 1 288px;
 }
 
 .wl-editorial-navbar .wl-editorial-search {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
     width: 100%;
-    max-width: 280px;
-    min-height: 46px;
-    padding: 4px 5px 4px 14px;
-    border: 1px solid #e4ddd5;
+    max-width: 288px;
+    height: 44px;
+    min-height: 44px;
+    padding: 3px 4px 3px 15px;
+    border: 1px solid #dfd7ce;
     border-radius: 999px;
-    background: #ffffff;
-    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.04);
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    background: #faf8f5;
+    box-shadow: 0 1px 4px rgba(28, 25, 23, 0.04);
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .wl-editorial-navbar .wl-editorial-search:hover {
-    border-color: #cfc6bc;
+    border-color: #c8beb3;
+    background: #ffffff;
 }
 
 .wl-editorial-navbar .wl-editorial-search:focus-within {
@@ -844,18 +849,24 @@ body {
 
 .wl-search-location {
     color: #c93640;
-    font-size: 0.85rem;
-    margin-right: 0.35rem;
+    font-size: 0.88rem;
+    flex-shrink: 0;
+    margin-right: 0;
 }
 
 .wl-editorial-navbar .search-input {
-    min-width: 100px;
-    font-size: 0.9375rem !important;
+    flex: 1 1 auto;
+    min-width: 110px;
+    padding: 0.25rem 0.25rem 0.25rem 0 !important;
+    font-size: 0.9rem !important;
+    font-weight: 500 !important;
     color: #1c1917 !important;
+    line-height: 1.3;
 }
 
 .wl-editorial-navbar .search-input::placeholder {
     color: #57534e;
+    font-weight: 400;
 }
 
 .wl-editorial-navbar .search-input:focus,
@@ -865,64 +876,83 @@ body {
 }
 
 .wl-editorial-navbar .btn-search {
-    width: 38px !important;
-    height: 38px !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
     border-radius: 50% !important;
     background: #c93640 !important;
     color: #ffffff !important;
-    box-shadow: 0 3px 8px rgba(201, 54, 64, 0.24) !important;
+    font-size: 0.84rem !important;
+    box-shadow: 0 2px 6px rgba(201, 54, 64, 0.22) !important;
+    transition: background-color 150ms ease, transform 150ms ease !important;
 }
 
 .wl-editorial-navbar .btn-search:hover {
     background: #ab2831 !important;
+    transform: scale(1.03);
 }
 
 .wl-editorial-navbar .btn-guest-nav {
+    height: 44px;
     min-height: 44px;
-    padding: 0.5rem 1rem !important;
-    border: 1px solid #e4ddd5 !important;
+    padding: 0.5rem 1.05rem !important;
+    border: 1px solid #dfd7ce !important;
     border-radius: 999px !important;
     background: #ffffff !important;
     color: #1c1917 !important;
     font-size: 0.875rem !important;
     font-weight: 600 !important;
-    box-shadow: 0 2px 6px rgba(28, 25, 23, 0.03);
+    box-shadow: 0 1px 4px rgba(28, 25, 23, 0.04);
 }
 
 .wl-editorial-navbar .btn-guest-nav:hover {
-    border-color: #cfc6bc !important;
+    border-color: #c8beb3 !important;
     background: #faf8f5 !important;
     color: #1c1917 !important;
 }
 
 .wl-editorial-navbar .wl-account-trigger,
 .wl-editorial-navbar .btn-profile-menu {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 0.55rem;
+    height: 44px;
     min-height: 44px;
-    padding: 4px 12px 4px 6px !important;
-    border: 1px solid #e4ddd5 !important;
+    padding: 4px 14px 4px 5px !important;
+    border: 1px solid #dfd7ce !important;
     border-radius: 999px !important;
     background: #ffffff !important;
-    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.04);
+    box-shadow: 0 1px 4px rgba(28, 25, 23, 0.04);
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease !important;
 }
 
 .wl-editorial-navbar .wl-account-trigger:hover,
 .wl-editorial-navbar .btn-profile-menu:hover {
-    border-color: #cfc6bc !important;
+    border-color: #c8beb3 !important;
     background: #faf8f5 !important;
+    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.07);
 }
 
 .wl-editorial-navbar .wl-account-avatar {
-    width: 30px;
-    height: 30px;
-    border-radius: 0.6rem;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
     background: linear-gradient(145deg, #292524, #1c1917);
     color: #ffffff;
-    font-size: 0.8125rem;
+    font-size: 0.82rem;
     font-weight: 700;
+}
+
+.wl-editorial-navbar .wl-account-name {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #1c1917;
 }
 
 .wl-editorial-navbar .wl-account-chevron {
     color: #57534e;
+    font-size: 0.72rem;
+    margin-left: 0.05rem;
     transition: transform 150ms ease;
 }
 

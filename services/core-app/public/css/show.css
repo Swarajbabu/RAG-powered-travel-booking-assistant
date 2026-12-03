@@ -1,4 +1,18 @@
-/* Show Page Updates */
+/* Show Page Updates — Warm Editorial System */
+:root {
+    --wl-show-ink: #1c1917;
+    --wl-show-secondary: #44403c;
+    --wl-show-muted: #57534e;
+    --wl-show-surface: #ffffff;
+    --wl-show-surface-alt: #faf8f5;
+    --wl-show-border: rgba(28, 25, 23, 0.12);
+    --wl-show-divider: #ebe6e0;
+    --wl-show-accent: #c93640;
+    --wl-show-accent-deep: #ab2831;
+    --wl-show-accent-soft: #fff1f2;
+    --wl-show-accent-border: #e6b8bc;
+}
+
 .show-img {
     height: 45vh;
     object-fit: cover;
@@ -15,55 +29,125 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.5rem;
-    font-size: 0.9rem;
-    color: #4b5563;
-    margin-bottom: 0.75rem;
+    font-size: 0.88rem;
+    color: var(--wl-show-muted);
+    margin-bottom: 0.85rem;
 }
 
 .luxe-breadcrumb-link {
-    color: #4b5563;
+    color: var(--wl-show-muted);
     text-decoration: none;
     font-weight: 500;
-    transition: color 0.2s ease;
+    transition: color 0.15s ease;
 }
 
 .luxe-breadcrumb-link:hover {
-    color: #fe424d;
+    color: var(--wl-show-accent);
     text-decoration: underline;
 }
 
 .luxe-breadcrumb-separator {
-    color: #d1d5db;
+    color: #a8a29e;
     display: inline-flex;
     align-items: center;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
 }
 
 .luxe-breadcrumb-current {
-    color: #111827;
+    color: var(--wl-show-ink);
     font-weight: 700;
 }
 
 .show-title {
-    font-size: 1.75rem;
-    color: #222222;
+    font-size: clamp(1.6rem, 2.8vw, 2.15rem);
+    letter-spacing: -0.025em;
+    color: var(--wl-show-ink);
 }
+
+.show-save-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.show-specs-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding: 0.95rem 1.1rem;
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--wl-show-divider);
+    border-radius: 1rem;
+    background: var(--wl-show-surface-alt);
+}
+
+.show-spec-item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    color: var(--wl-show-ink);
+    font-size: 0.92rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.show-spec-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 0.65rem;
+    display: inline-grid;
+    place-items: center;
+    background: #ffffff;
+    border: 1px solid var(--wl-show-divider);
+    color: var(--wl-show-accent);
+    flex-shrink: 0;
+}
+
+.show-surface {
+    background: var(--wl-show-surface);
+    border: 1px solid var(--wl-show-border);
+    border-radius: 1.25rem;
+    box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04);
+}
+
+.show-amenity-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 38px;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--wl-show-divider);
+    background: var(--wl-show-surface-alt);
+    color: var(--wl-show-ink);
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
 .description-text {
-    font-weight: 300;
-    line-height: 1.6;
+    font-weight: 400;
+    font-size: 1.04rem;
+    line-height: 1.65;
+    color: var(--wl-show-secondary) !important;
 }
 .review-card {
+    border: 1px solid var(--wl-show-border) !important;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 .review-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.08) !important;
+    box-shadow: 0 8px 20px rgba(28, 25, 23, 0.07) !important;
 }
 .comment-text {
     font-size: 0.95rem;
-    line-height: 1.5;
+    line-height: 1.55;
+    color: var(--wl-show-secondary) !important;
 }
 @media (max-width: 576px) {
+    .show-specs-strip {
+        grid-template-columns: 1fr;
+    }
     .mobile-no-border {
         border-left: none !important;
     }
@@ -74,25 +158,25 @@
 }
 
 /* ==========================================================================
-   Reserve Sidebar Card (Airbnb-style)
+   Reserve Sidebar Card
    ========================================================================== */
 .rating-pill {
-    background: #f9fafb;
-    border: 1px solid #e5e7eb;
-    border-radius: 30px;
-    padding: 0.4rem 0.9rem;
-    font-size: 0.92rem;
+    background: var(--wl-show-surface-alt);
+    border: 1px solid var(--wl-show-divider);
+    border-radius: 999px;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.9rem;
     white-space: nowrap;
 }
 
 .reserve-card {
     position: sticky;
     top: 6rem;
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 1.5rem;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08);
-    padding: 1.75rem;
+    background: var(--wl-show-surface);
+    border: 1px solid var(--wl-show-border);
+    border-radius: 1.35rem;
+    box-shadow: 0 14px 34px rgba(28, 25, 23, 0.08);
+    padding: 1.65rem;
 }
 
 .reserve-card-top {
@@ -104,14 +188,15 @@
 }
 
 .reserve-price-amount {
-    font-size: 1.6rem;
-    font-weight: 800;
-    color: #111827;
+    font-size: 1.65rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--wl-show-ink);
 }
 
 .reserve-price-unit {
-    font-size: 0.95rem;
-    color: #6b7280;
+    font-size: 0.92rem;
+    color: var(--wl-show-muted);
 }
 
 .reserve-rating {
@@ -124,35 +209,39 @@
     align-items: center;
     justify-content: center;
     width: 100%;
-    background: linear-gradient(135deg, #fe424d, #e11d48);
+    min-height: 48px;
+    background: var(--wl-show-accent);
     color: #ffffff;
-    border: none;
-    border-radius: 1rem;
-    padding: 0.95rem 1.5rem;
-    font-size: 1.05rem;
-    font-weight: 800;
+    border: 1px solid var(--wl-show-accent);
+    border-radius: 999px;
+    padding: 0.75rem 1.5rem;
+    font-size: 1rem;
+    font-weight: 600;
     text-decoration: none;
-    box-shadow: 0 8px 22px rgba(254, 66, 77, 0.35);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    box-shadow: 0 6px 16px rgba(201, 54, 64, 0.24);
+    transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.reserve-btn:hover {
+.reserve-btn:hover,
+.reserve-btn:focus-visible {
+    background: var(--wl-show-accent-deep);
+    border-color: var(--wl-show-accent-deep);
     color: #ffffff;
-    transform: translateY(-2px);
-    box-shadow: 0 12px 28px rgba(254, 66, 77, 0.45);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px rgba(201, 54, 64, 0.28);
 }
 
 .reserve-note {
     text-align: center;
     font-size: 0.82rem;
-    color: #6b7280;
+    color: var(--wl-show-muted);
     margin: 0.85rem 0 0;
 }
 
 .reserve-divider {
     height: 1px;
-    background: #eef0f2;
-    margin: 1.5rem 0;
+    background: var(--wl-show-divider);
+    margin: 1.35rem 0;
 }
 
 .reserve-meta-row {
@@ -161,28 +250,28 @@
     justify-content: space-between;
     gap: 0.75rem;
     font-size: 0.92rem;
-    color: #4b5563;
-    padding: 0.5rem 0;
+    color: var(--wl-show-secondary);
+    padding: 0.45rem 0;
 }
 
 .reserve-guarantee {
     display: flex;
     align-items: flex-start;
     gap: 0.6rem;
-    background: #f0fdf4;
+    background: #ecfdf5;
     border: 1px solid #bbf7d0;
-    border-radius: 1rem;
+    border-radius: 0.95rem;
     padding: 0.85rem 1rem;
-    margin-top: 1.25rem;
+    margin-top: 1.15rem;
     font-size: 0.82rem;
     color: #14532d;
-    line-height: 1.4;
+    line-height: 1.45;
 }
 
 .reserve-guarantee i {
-    color: #10b981;
-    font-size: 1.1rem;
-    margin-top: 1px;
+    color: #15803d;
+    font-size: 1.05rem;
+    margin-top: 2px;
 }
 
 @media (max-width: 991px) {
@@ -275,20 +364,24 @@
     position: absolute;
     right: 1.25rem;
     bottom: 1.25rem;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
     background: #ffffff;
-    border: 1.5px solid #222;
-    border-radius: 30px;
-    padding: 0.55rem 1.1rem;
-    font-size: 0.9rem;
+    border: 1px solid var(--wl-show-ink);
+    border-radius: 999px;
+    padding: 0.5rem 1.1rem;
+    font-size: 0.88rem;
     font-weight: 700;
-    color: #222;
+    color: var(--wl-show-ink);
     cursor: pointer;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
-    transition: transform 0.2s ease;
+    box-shadow: 0 4px 12px rgba(28, 25, 23, 0.16);
+    transition: transform 0.16s ease, background-color 0.16s ease;
 }
 
 .gallery-show-all-btn:hover {
-    transform: translateY(-2px);
+    transform: translateY(-1px);
+    background: var(--wl-show-surface-alt);
 }
 
 @media (max-width: 767px) {
@@ -340,8 +433,8 @@
     color: #fff;
     font-size: 1.5rem;
     cursor: pointer;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     transition: background-color 0.2s ease;
 }

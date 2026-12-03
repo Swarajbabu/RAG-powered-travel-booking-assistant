@@ -119,8 +119,8 @@
           <!-- Month 1 -->
           <div class="luxe-cal-month-box">
             <div class="luxe-cal-month-header">
-              <button type="button" class="luxe-cal-nav-btn" onclick="navigateCal(-1)" title="Previous Month">
-                <i class="fa-solid fa-chevron-left"></i>
+              <button type="button" class="luxe-cal-nav-btn" onclick="navigateCal(-1)" title="Previous Month" aria-label="Previous Month">
+                <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
               </button>
               <span class="luxe-cal-month-title" id="monthTitle1">Month 1</span>
               <div style="width: 34px;"></div>
@@ -133,8 +133,8 @@
             <div class="luxe-cal-month-header">
               <div style="width: 34px;"></div>
               <span class="luxe-cal-month-title" id="monthTitle2">Month 2</span>
-              <button type="button" class="luxe-cal-nav-btn" onclick="navigateCal(1)" title="Next Month">
-                <i class="fa-solid fa-chevron-right"></i>
+              <button type="button" class="luxe-cal-nav-btn" onclick="navigateCal(1)" title="Next Month" aria-label="Next Month">
+                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
               </button>
             </div>
             <div class="luxe-cal-grid" id="gridMonth2"></div>
@@ -181,9 +181,9 @@
             <div class="text-muted small">Ages 13 and above</div>
           </div>
           <div class="luxe-stepper-control">
-            <button type="button" class="luxe-step-btn" id="btnAdultMinus" onclick="stepGuest('adults', -1)">-</button>
+            <button type="button" class="luxe-step-btn" id="btnAdultMinus" onclick="stepGuest('adults', -1)" aria-label="Decrease adults">-</button>
             <span class="luxe-step-count" id="countAdults">2</span>
-            <button type="button" class="luxe-step-btn" id="btnAdultPlus" onclick="stepGuest('adults', 1)">+</button>
+            <button type="button" class="luxe-step-btn" id="btnAdultPlus" onclick="stepGuest('adults', 1)" aria-label="Increase adults">+</button>
           </div>
         </div>
 
@@ -194,9 +194,9 @@
             <div class="text-muted small">Ages 2 to 12</div>
           </div>
           <div class="luxe-stepper-control">
-            <button type="button" class="luxe-step-btn" id="btnChildMinus" onclick="stepGuest('children', -1)">-</button>
+            <button type="button" class="luxe-step-btn" id="btnChildMinus" onclick="stepGuest('children', -1)" aria-label="Decrease children">-</button>
             <span class="luxe-step-count" id="countChildren">0</span>
-            <button type="button" class="luxe-step-btn" id="btnChildPlus" onclick="stepGuest('children', 1)">+</button>
+            <button type="button" class="luxe-step-btn" id="btnChildPlus" onclick="stepGuest('children', 1)" aria-label="Increase children">+</button>
           </div>
         </div>
       </div>
@@ -334,7 +334,7 @@
 
           <!-- Guarantee Card -->
           <div class="luxe-guarantee-card">
-            <i class="fa-solid fa-shield-check luxe-guarantee-icon"></i>
+            <i class="fa-solid fa-shield-halved luxe-guarantee-icon" aria-hidden="true"></i>
             <div class="luxe-guarantee-text">
               <strong>Free Cancellation Guarantee</strong><br>
               Change of plans? Cancel before your check-in date for an immediate 100% automated refund to your account.

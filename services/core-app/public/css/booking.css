@@ -4,25 +4,25 @@
    ========================================================================== */
 
 :root {
-    --wl-primary: #fe424d;
-    --wl-primary-hover: #e03540;
+    --wl-primary: #c93640;
+    --wl-primary-hover: #ab2831;
     --wl-primary-light: #fff1f2;
-    --wl-primary-border: #fecdd3;
-    --wl-dark: #111827;
-    --wl-gray-50: #f9fafb;
-    --wl-gray-100: #f3f4f6;
-    --wl-gray-200: #e5e7eb;
-    --wl-gray-300: #d1d5db;
-    --wl-gray-600: #4b5563;
-    --wl-gray-800: #1f2937;
-    --wl-success: #10b981;
+    --wl-primary-border: #e6b8bc;
+    --wl-dark: #1c1917;
+    --wl-gray-50: #faf8f5;
+    --wl-gray-100: #f3efe9;
+    --wl-gray-200: #ebe6e0;
+    --wl-gray-300: #d6d3d1;
+    --wl-gray-600: #57534e;
+    --wl-gray-800: #44403c;
+    --wl-success: #15803d;
     --wl-success-light: #ecfdf5;
     --wl-radius-sm: 10px;
     --wl-radius-md: 16px;
-    --wl-radius-lg: 24px;
-    --wl-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
-    --wl-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.06);
-    --wl-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.08);
+    --wl-radius-lg: 22px;
+    --wl-shadow-sm: 0 2px 10px rgba(28, 25, 23, 0.04);
+    --wl-shadow-md: 0 8px 24px rgba(28, 25, 23, 0.06);
+    --wl-shadow-lg: 0 14px 36px rgba(28, 25, 23, 0.08);
 }
 
 /* Breadcrumb & Navigation */
@@ -57,11 +57,11 @@
 
 /* Page Header Hero Card */
 .luxe-header-card {
-    background: #ffffff;
-    border: 1px solid var(--wl-gray-200);
+    background: linear-gradient(114deg, #f8eee5 0%, #f7f2ec 54%, #edf3ee 100%);
+    border: 1px solid rgba(120, 91, 72, 0.14);
     border-radius: var(--wl-radius-lg);
-    padding: 1.75rem 2rem;
-    margin-bottom: 2rem;
+    padding: 1.65rem 1.85rem;
+    margin-bottom: 1.75rem;
     box-shadow: var(--wl-shadow-sm);
     display: flex;
     flex-wrap: wrap;
@@ -361,7 +361,7 @@
 .luxe-cal-weekday {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #9ca3af;
+    color: var(--wl-gray-600);
     text-transform: uppercase;
     padding-bottom: 0.4rem;
     overflow: hidden;
@@ -509,19 +509,19 @@
 }
 
 .luxe-step-btn {
-    width: 36px;
-    height: 36px;
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
-    border: 1.5px solid var(--wl-gray-300);
+    border: 1px solid var(--wl-gray-300);
     background: #ffffff;
-    color: var(--wl-gray-800);
+    color: var(--wl-dark);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-size: 1rem;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.18s ease;
 }
 
 .luxe-step-btn:hover:not(:disabled) {
@@ -685,16 +685,17 @@
 /* Submit Action Button */
 .luxe-btn-submit {
     width: 100%;
-    background: linear-gradient(135deg, var(--wl-primary), #e11d48);
+    min-height: 48px;
+    background: var(--wl-primary);
     color: #ffffff;
-    border: none;
-    border-radius: var(--wl-radius-md);
-    padding: 1rem 1.5rem;
-    font-size: 1.1rem;
-    font-weight: 800;
+    border: 1px solid var(--wl-primary);
+    border-radius: 999px;
+    padding: 0.75rem 1.5rem;
+    font-size: 1rem;
+    font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 6px 20px rgba(254, 66, 77, 0.35);
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 6px 16px rgba(201, 54, 64, 0.24);
+    transition: all 0.18s ease;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -702,17 +703,36 @@
 }
 
 .luxe-btn-submit:hover:not(:disabled) {
-    background: linear-gradient(135deg, #e11d48, #be123c);
-    transform: translateY(-2px);
-    box-shadow: 0 10px 28px rgba(254, 66, 77, 0.45);
+    background: var(--wl-primary-hover);
+    border-color: var(--wl-primary-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px rgba(201, 54, 64, 0.28);
     color: #ffffff;
 }
 
 .luxe-btn-submit:disabled {
     background: var(--wl-gray-300);
+    border-color: var(--wl-gray-300);
     box-shadow: none;
     cursor: not-allowed;
     color: #ffffff;
+}
+
+.luxe-price-line,
+.luxe-summary-val,
+.luxe-step-count {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .luxe-card,
+    .luxe-preset-btn,
+    .luxe-cal-day,
+    .luxe-hero-img,
+    .luxe-btn-submit {
+        transition: none !important;
+        transform: none !important;
+    }
 }
 
 /* Guarantee Box */
