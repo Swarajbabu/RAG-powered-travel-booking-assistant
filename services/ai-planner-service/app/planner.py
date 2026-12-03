@@ -207,6 +207,18 @@ def _request_data(request, **extra) -> str:
     return json.dumps(data, ensure_ascii=True)
 
 
+def _extract_batch_items(payload_text: str) -> list[dict]:
+    result = json.loads(payload_text)
+    if isinstance(result, list):
+        result = {"items": result}
+    elif isinstance(result, dict) and "items" not in result:
+        first_list = next((val for val in result.values() if isinstance(val, list)), None)
+        if first_list is not None:
+            result = {"items": first_list}
+    batch = AgentBatch.model_validate(result)
+    return batch.items
+
+
 async def _call_agent(
     client: httpx.AsyncClient,
     role: str,
@@ -284,16 +296,28 @@ async def _call_agent(
         except httpx.HTTPStatusError as error:
             if error.response.status_code == 400:
                 try:
-                    error_code = error.response.json().get("error", {}).get("code")
+                    error_obj = error.response.json().get("error", {})
+                    error_code = error_obj.get("code") if isinstance(error_obj, dict) else None
+                    failed_generation = error_obj.get("failed_generation") if isinstance(error_obj, dict) else None
                 except (AttributeError, ValueError):
                     error_code = None
+                    failed_generation = None
                 if error_code == "json_validate_failed":
+                    if isinstance(failed_generation, str) and failed_generation.strip():
+                        try:
+                            recovered_items = _extract_batch_items(failed_generation)
+                            _parse_agent_items(role, recovered_items, expected_count, item_type)
+                            return recovered_items[:expected_count]
+                        except (json.JSONDecodeError, ValidationError, PlannerOutputError):
+                            pass
                     if attempt < GROQ_REQUEST_RETRIES:
                         body["messages"][0]["content"] += (
                             "\nThe previous response did not match the schema. "
-                            "Check every required field and item count, including every nested recommendation."
+                            "Check every required field and item count, including every nested recommendation. "
+                            f"Required JSON schema: {json.dumps(response_schema, ensure_ascii=True)}"
                         )
                         body["reasoning_effort"] = "medium"
+                        body["response_format"] = {"type": "json_object"}
                         continue
                     raise PlannerOutputError(
                         f"Groq could not generate complete {role} recommendations. Please try again."
@@ -336,14 +360,9 @@ async def _call_agent(
         raise PlannerOutputError(f"The {role} recommendation agent returned no results.")
 
     try:
-        result = json.loads(text)
-        if isinstance(result, list):
-            result = {"items": result}
-        batch = AgentBatch.model_validate(result)
+        return _extract_batch_items(text)
     except (json.JSONDecodeError, ValidationError) as error:
         raise PlannerOutputError(f"The {role} recommendation agent returned invalid JSON.") from error
-
-    return batch.items
 
 
 async def _geocode(

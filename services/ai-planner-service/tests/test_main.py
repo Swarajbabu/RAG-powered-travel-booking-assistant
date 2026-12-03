@@ -993,3 +993,83 @@ def test_plan_reports_missing_groq_configuration(monkeypatch):
 
     assert response.status_code == 503
     assert response.json()["detail"] == "GROQ_API_KEY is not configured."
+
+
+def test_agent_recovers_valid_failed_generation_without_retrying(monkeypatch):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
+    attempts = 0
+
+    def failed_due_to_extra_item(request):
+        nonlocal attempts
+        attempts += 1
+        extra_payload = json.dumps({
+            "items": [
+                {"name": "Local cafe", "dish": "Filter coffee", "description": "Fresh roast"},
+                {"name": "Street stall", "dish": "Vada pav", "description": "Warm snack"},
+            ]
+        })
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "code": "json_validate_failed",
+                    "failed_generation": extra_payload,
+                }
+            },
+        )
+
+    async def call_food_agent():
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(failed_due_to_extra_item)
+        ) as client:
+            return await planner._call_agent(
+                client,
+                "food",
+                "Recommend local food.",
+                "{}",
+                1,
+                planner.FoodRecommendation,
+            )
+
+    items = anyio.run(call_food_agent)
+
+    assert attempts == 1
+    assert len(items) == 1
+    assert items[0]["name"] == "Local cafe"
+
+
+def test_agent_switches_to_json_object_on_retry_and_unwraps_named_list(monkeypatch):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
+    attempts = 0
+
+    def switch_to_json_object(request):
+        nonlocal attempts
+        attempts += 1
+        body = json.loads(request.content)
+        if attempts == 1:
+            assert body["response_format"]["type"] == "json_schema"
+            return httpx.Response(400, json={"error": {"code": "json_validate_failed"}})
+        assert body["response_format"] == {"type": "json_object"}
+        assert body["reasoning_effort"] == "medium"
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({"recommendations": [{"name": "Ramen alley"}]})}}]},
+        )
+
+    async def call_food_agent():
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(switch_to_json_object)
+        ) as client:
+            return await planner._call_agent(
+                client,
+                "food",
+                "Recommend local food.",
+                "{}",
+                1,
+                planner.FoodRecommendation,
+            )
+
+    items = anyio.run(call_food_agent)
+
+    assert attempts == 2
+    assert items[0]["name"] == "Ramen alley"
