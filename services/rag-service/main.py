@@ -1,6 +1,6 @@
 import tempfile
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -47,11 +47,21 @@ class ChatRequest(BaseModel):
     history: list[dict[str, str]] = Field(default_factory=list, max_length=4)
     pageContext: str = Field(default="", max_length=500)
     language: Literal["en"] = "en"
+    liveContext: dict[str, Any] | None = None
 
 
 class ChatSource(BaseModel):
     title: str
-    page: int
+    page: int | None = None
+
+
+def has_live_data(live_context: dict[str, Any] | None) -> bool:
+    if not isinstance(live_context, dict):
+        return False
+    return any(
+        bool(live_context.get(key))
+        for key in ("currentListing", "stays", "roomShares", "carPools", "personal", "adminOverview")
+    )
 
 
 class ChatResponse(BaseModel):
@@ -129,15 +139,21 @@ def chat(
         raise HTTPException(status_code=422, detail="Question is required")
 
     try:
-        question_embedding = generate_embedding(question)
-        chunks = retrieve_chunks(
-            get_collection(),
-            question_embedding,
-            limit=RETRIEVAL_COUNT,
-            index_name=ATLAS_VECTOR_INDEX,
-        )
+        live_available = has_live_data(request.liveContext)
+        try:
+            question_embedding = generate_embedding(question)
+            chunks = retrieve_chunks(
+                get_collection(),
+                question_embedding,
+                limit=RETRIEVAL_COUNT,
+                index_name=ATLAS_VECTOR_INDEX,
+            )
+        except Exception:
+            if not live_available:
+                raise
+            chunks = []
 
-        if not chunks:
+        if not chunks and not live_available:
             return ChatResponse(
                 answer="I could not find reliable information about that in the Wanderlust documents.",
                 sources=[],
@@ -151,9 +167,14 @@ def chat(
             chunks=chunks,
             api_key=GEMINI_API_KEY,
             model=GEMINI_MODEL,
+            live_context=request.liveContext if live_available else None,
+            history=request.history,
         )
 
         sources = []
+        if live_available:
+            sources.append(ChatSource(title="Live Platform Data", page=None))
+
         seen = set()
         for chunk in chunks:
             source_key = (chunk.get("sourceFile"), chunk.get("pageNumber"))

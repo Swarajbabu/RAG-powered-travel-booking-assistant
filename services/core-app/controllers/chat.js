@@ -1,5 +1,6 @@
 const logger = require("../config/logger");
 const ragClient = require("../services/ragClient");
+const { buildLiveChatContext } = require("../services/liveChatContext");
 
 function parseHistory(history) {
     if (!Array.isArray(history)) {
@@ -38,12 +39,25 @@ async function sendMessage(req, res) {
         return res.status(503).json({ error: "The travel assistant is temporarily unavailable." });
     }
 
+    const pageContext = String(req.body.pageContext || req.originalUrl || "").slice(0, 500);
+    let liveContext = null;
+    try {
+        liveContext = await buildLiveChatContext({
+            question: message,
+            pageContext,
+            user: req.user || null
+        });
+    } catch (contextError) {
+        logger.warn(`Live chat context lookup skipped: ${contextError.message}`);
+    }
+
     try {
         const payload = await ragClient.chat({
             question: message,
             sessionId: String(req.sessionID || "anonymous"),
             history,
-            pageContext: String(req.body.pageContext || req.originalUrl || "").slice(0, 500)
+            pageContext,
+            ...(liveContext ? { liveContext } : {})
         });
 
         return res.status(200).json(payload);

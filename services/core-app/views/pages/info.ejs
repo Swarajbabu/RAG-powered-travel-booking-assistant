@@ -1,24 +1,137 @@
 <% layout('layouts/boilerplate') -%>
-<div class="container my-5" style="max-width: 820px;">
-  <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white border border-light-subtle">
-    <div class="mb-4 pb-3 border-bottom">
-      <div class="d-flex align-items-center gap-2 text-danger mb-2">
-        <i class="fa-solid <%= page.icon %> fs-3"></i>
-        <h2 class="fw-bold m-0 text-dark"><%= page.title %></h2>
-      </div>
-      <p class="text-muted mb-0"><%= page.subtitle %></p>
+<link rel="stylesheet" href="/css/pages.css">
+
+<div class="container doc-page">
+  <!-- Editorial Hero -->
+  <header class="doc-hero">
+    <p class="doc-eyebrow">
+      <span class="doc-eyebrow-dot" aria-hidden="true"></span>
+      Official Documentation &middot; <%= page.docRef %> &middot; Effective <%= page.effectiveDate %>
+    </p>
+    <div class="doc-title-row">
+      <span class="doc-icon-badge" aria-hidden="true">
+        <i class="fa-solid <%= page.icon %>"></i>
+      </span>
+      <h1><%= page.title %></h1>
     </div>
+    <p class="doc-subtitle"><%= page.subtitle %></p>
 
-    <% (page.sections || []).forEach(function(sec) { %>
-      <div class="mb-4">
-        <h5 class="fw-bold text-dark mb-2"><%= sec.heading %></h5>
-        <p class="text-secondary mb-0" style="line-height: 1.7;"><%= sec.body %></p>
+    <% if (Array.isArray(page.highlights) && page.highlights.length > 0) { %>
+      <div class="doc-highlights">
+        <% for (const item of page.highlights) { %>
+          <div class="doc-highlight-card">
+            <span class="doc-highlight-label"><%= item.label %></span>
+            <span class="doc-highlight-value"><%= item.value %></span>
+          </div>
+        <% } %>
       </div>
-    <% }); %>
+    <% } %>
+  </header>
 
-    <div class="pt-3 border-top d-flex gap-2 flex-wrap">
-      <a href="/listings" class="btn btn-danger rounded-pill px-4 fw-semibold">Explore Stays</a>
-      <a href="/bookings" class="btn btn-outline-dark rounded-pill px-4 fw-semibold">My Bookings</a>
+  <!-- Document Switcher -->
+  <nav class="doc-switcher" aria-label="Documentation pages">
+    <% (docTabs || []).forEach(function(tab) { %>
+      <a href="/<%= tab.slug %>" class="doc-switch-tab <%= page.slug === tab.slug ? 'is-active' : '' %>"<%= page.slug === tab.slug ? ' aria-current="page"' : '' %>>
+        <i class="fa-solid <%= tab.icon %>" aria-hidden="true"></i>
+        <span><%= tab.label %></span>
+      </a>
+    <% }); %>
+  </nav>
+
+  <!-- 2-Column Documentation Body -->
+  <div class="row g-4">
+    <!-- Sticky Sidebar TOC -->
+    <aside class="col-lg-3" aria-label="On this page">
+      <div class="doc-sidebar-sticky">
+        <div class="doc-toc-card">
+          <h2 class="doc-toc-title">On this page</h2>
+          <ul class="doc-toc-list">
+            <% (page.sections || []).forEach(function(sec) { %>
+              <li>
+                <a href="#<%= sec.id %>" class="doc-toc-link"><%= sec.heading %></a>
+              </li>
+            <% }); %>
+          </ul>
+        </div>
+
+        <div class="doc-support-box">
+          <div class="fw-bold text-dark small mb-1">Need direct assistance?</div>
+          <p class="small text-muted mb-2">Include your registered email and Booking or Pool ID when contacting support.</p>
+          <div class="small fw-semibold text-dark mb-3">
+            <i class="fa-regular fa-envelope me-1 text-danger" aria-hidden="true"></i>support@wanderlust.com
+          </div>
+          <div class="d-grid gap-2">
+            <a href="/bookings" class="btn btn-dark doc-action-btn">My Bookings</a>
+            <a href="/listings" class="btn btn-outline-danger doc-action-btn">Explore Stays</a>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Document Sections -->
+    <div class="col-lg-9">
+      <% (page.sections || []).forEach(function(sec) { %>
+        <section id="<%= sec.id %>" class="doc-section-card">
+          <h2 class="doc-section-heading"><%= sec.heading %></h2>
+
+          <% (sec.paragraphs || []).forEach(function(p) { %>
+            <p class="doc-body-text"><%= p %></p>
+          <% }); %>
+
+          <% if (sec.formula) { %>
+            <div class="doc-formula-box"><%= sec.formula %></div>
+          <% } %>
+
+          <% if (Array.isArray(sec.bullets) && sec.bullets.length > 0) { %>
+            <ul class="doc-bullets">
+              <% sec.bullets.forEach(function(b) { %>
+                <li><%= b %></li>
+              <% }); %>
+            </ul>
+          <% } %>
+
+          <% if (sec.table && Array.isArray(sec.table.columns) && Array.isArray(sec.table.rows)) { %>
+            <div class="doc-table-wrap">
+              <table class="table doc-table">
+                <thead>
+                  <tr>
+                    <% sec.table.columns.forEach(function(col) { %>
+                      <th scope="col"><%= col %></th>
+                    <% }); %>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% sec.table.rows.forEach(function(row) { %>
+                    <tr>
+                      <% row.forEach(function(cell, idx) { %>
+                        <td class="<%= idx === 0 ? 'fw-semibold text-dark' : '' %>"><%= cell %></td>
+                      <% }); %>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+          <% } %>
+
+          <% if (Array.isArray(sec.faqs) && sec.faqs.length > 0) { %>
+            <div class="accordion doc-accordion mt-3" id="docFaqAccordion">
+              <% sec.faqs.forEach(function(item, fIdx) { %>
+                <% const headingId = 'faqHead-' + fIdx; const collapseId = 'faqBody-' + fIdx; %>
+                <div class="accordion-item">
+                  <h3 class="accordion-header" id="<%= headingId %>">
+                    <button class="accordion-button <%= fIdx === 0 ? '' : 'collapsed' %>" type="button" data-bs-toggle="collapse" data-bs-target="#<%= collapseId %>" aria-expanded="<%= fIdx === 0 ? 'true' : 'false' %>" aria-controls="<%= collapseId %>">
+                      <%= item.q %>
+                    </button>
+                  </h3>
+                  <div id="<%= collapseId %>" class="accordion-collapse collapse <%= fIdx === 0 ? 'show' : '' %>" aria-labelledby="<%= headingId %>" data-bs-parent="#docFaqAccordion">
+                    <div class="accordion-body"><%= item.a %></div>
+                  </div>
+                </div>
+              <% }); %>
+            </div>
+          <% } %>
+        </section>
+      <% }); %>
     </div>
   </div>
 </div>
