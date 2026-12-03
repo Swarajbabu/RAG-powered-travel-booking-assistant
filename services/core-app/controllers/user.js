@@ -15,7 +15,13 @@ module.exports.Signup = async (req, res, next) => {
     try {
         const { username, email, password } = req.body;
         const normalizedEmail = (email || "").toLowerCase().trim();
-        const newUser = new User({ username, email: normalizedEmail, emailVerified: false });
+        const newUser = new User({
+            username,
+            email: normalizedEmail,
+            emailVerified: false,
+            role: "user",
+            status: "active"
+        });
         const registeredUser = await User.register(newUser, password);
 
         // Generate verification OTP
@@ -58,9 +64,21 @@ module.exports.renderLoginForm = (req, res) => {
     res.render("./users/login.ejs", { title: "Log In" });
 };
 
-module.exports.login = async (req, res) => {
+module.exports.login = async (req, res, next) => {
+    if (req.user && (req.user.status === "suspended" || req.user.status === "banned")) {
+        const statusLabel = req.user.status;
+        const reasonText = req.user.suspensionReason ? `: ${req.user.suspensionReason}` : "";
+        return req.logout((err) => {
+            if (err) return next(err);
+            req.flash("error", `Your account has been ${statusLabel}${reasonText}. Contact support if you believe this is a mistake.`);
+            return res.redirect("/login");
+        });
+    }
+    if (req.user && req.user._id) {
+        await User.findByIdAndUpdate(req.user._id, { lastLoginAt: new Date() });
+    }
     req.flash("success", "Welcome back to Wanderlust! You are logged in!");
-    const redirectUrl = res.locals.redirectUrl || "/listings";
+    const redirectUrl = res.locals.redirectUrl || (req.user && req.user.role === "admin" ? "/admin" : "/listings");
     res.redirect(redirectUrl);
 };
 

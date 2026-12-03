@@ -42,6 +42,17 @@ const initDB = async () => {
         const registeredGuest = await User.register(guestUser, process.env.DEMO_GUEST_PASSWORD || "GuestPass@2026");
         logger.info(`Created Guest user: ${registeredGuest.username} (ID: ${registeredGuest._id})`);
 
+        // 3b. Create the Platform Admin user (wanderlust_admin)
+        const adminUser = new User({
+            username: process.env.ADMIN_USERNAME || "wanderlust_admin",
+            email: (process.env.ADMIN_EMAIL || "admin@wanderlust.com").toLowerCase(),
+            emailVerified: true,
+            role: "admin",
+            status: "active"
+        });
+        const registeredAdmin = await User.register(adminUser, process.env.ADMIN_PASSWORD || "AdminPass@2026");
+        logger.info(`Created Admin user: ${registeredAdmin.username} (ID: ${registeredAdmin._id})`);
+
         // 4. Map the host user's ID to all listings and ensure schema compliance
         const listingsToInsert = initData.data.map((obj) => ({
             ...obj,

@@ -1,0 +1,46 @@
+<link rel="stylesheet" href="/css/admin.css">
+<div class="container adm-page">
+  <header class="adm-hero">
+    <div>
+      <p class="adm-eyebrow"><span class="adm-eyebrow-dot" aria-hidden="true"></span>Platform Administration</p>
+      <h1 class="adm-hero-title"><%= typeof pageHeading !== 'undefined' ? pageHeading : 'Admin Console' %></h1>
+      <p class="adm-hero-desc"><%= typeof pageSubtitle !== 'undefined' ? pageSubtitle : 'Monitor platform health, moderate stays and reviews, resolve bookings, and manage accounts.' %></p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="/listings" class="adm-btn">
+        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        <span>View live site</span>
+      </a>
+    </div>
+  </header>
+
+  <nav class="adm-subnav" aria-label="Admin sections">
+    <a href="/admin" class="adm-tab <%= activeSection === 'overview' ? 'is-active' : '' %>">
+      <i class="fa-solid fa-gauge-high" aria-hidden="true"></i>
+      <span>Overview</span>
+    </a>
+    <a href="/admin/users" class="adm-tab <%= activeSection === 'users' ? 'is-active' : '' %>">
+      <i class="fa-solid fa-users" aria-hidden="true"></i>
+      <span>Users</span>
+    </a>
+    <a href="/admin/listings" class="adm-tab <%= activeSection === 'listings' ? 'is-active' : '' %>">
+      <i class="fa-solid fa-house-chimney" aria-hidden="true"></i>
+      <span>Stays</span>
+    </a>
+    <a href="/admin/bookings" class="adm-tab <%= activeSection === 'bookings' ? 'is-active' : '' %>">
+      <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+      <span>Bookings &amp; Refunds</span>
+    </a>
+    <a href="/admin/reviews" class="adm-tab <%= activeSection === 'reviews' ? 'is-active' : '' %>">
+      <i class="fa-regular fa-star" aria-hidden="true"></i>
+      <span>Reviews</span>
+    </a>
+    <a href="/admin/community" class="adm-tab <%= activeSection === 'community' ? 'is-active' : '' %>">
+      <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+      <span>Community &amp; AI</span>
+    </a>
+    <a href="/admin/audit-logs" class="adm-tab <%= activeSection === 'audit' ? 'is-active' : '' %>">
+      <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>
+      <span>Audit Log</span>
+    </a>
+  </nav>

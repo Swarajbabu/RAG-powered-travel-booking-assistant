@@ -1,0 +1,18 @@
+<% if (totalPages > 1) { %>
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 border-top">
+    <span class="small text-muted">Page <%= currentPage %> of <%= totalPages %> (<%= totalCount %> total)</span>
+    <div class="d-flex gap-2">
+      <% const buildHref = (targetPage) => {
+        const params = new URLSearchParams(queryParams || {});
+        params.set('page', String(targetPage));
+        return basePath + '?' + params.toString();
+      }; %>
+      <% if (currentPage > 1) { %>
+        <a href="<%= buildHref(currentPage - 1) %>" class="adm-btn">Previous</a>
+      <% } %>
+      <% if (currentPage < totalPages) { %>
+        <a href="<%= buildHref(currentPage + 1) %>" class="adm-btn">Next</a>
+      <% } %>
+    </div>
+  </div>
+<% } %>

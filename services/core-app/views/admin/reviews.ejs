@@ -1,0 +1,77 @@
+<% layout('layouts/boilerplate') -%>
+<%- include('./_nav.ejs', {
+  activeSection: 'reviews',
+  pageHeading: 'Review Moderation',
+  pageSubtitle: 'Audit guest reviews across all stays and remove spam or policy-violating feedback.'
+}) %>
+
+  <section class="adm-panel">
+    <form class="adm-filter-bar" method="GET" action="/admin/reviews">
+      <input type="search" name="q" class="form-control adm-input flex-grow-1" style="min-width: 220px;" placeholder="Search review text" value="<%= filters.q %>" aria-label="Search reviews">
+      <select name="rating" class="form-select adm-select" style="width: auto;" aria-label="Filter by star rating">
+        <option value="">All ratings</option>
+        <option value="1" <%= filters.rating === '1' ? 'selected' : '' %>>1 star</option>
+        <option value="2" <%= filters.rating === '2' ? 'selected' : '' %>>2 stars</option>
+        <option value="3" <%= filters.rating === '3' ? 'selected' : '' %>>3 stars</option>
+        <option value="4" <%= filters.rating === '4' ? 'selected' : '' %>>4 stars</option>
+        <option value="5" <%= filters.rating === '5' ? 'selected' : '' %>>5 stars</option>
+      </select>
+      <button type="submit" class="adm-btn adm-btn-dark">Apply</button>
+      <% if (filters.q || filters.rating) { %>
+        <a href="/admin/reviews" class="adm-btn">Clear</a>
+      <% } %>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table adm-table">
+        <thead>
+          <tr>
+            <th>Rating &amp; Comment</th>
+            <th>Stay</th>
+            <th>Author</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!enrichedReviews || enrichedReviews.length === 0) { %>
+            <tr><td colspan="4" class="text-center text-muted py-4">No reviews match your filter.</td></tr>
+          <% } else { %>
+            <% for (const item of enrichedReviews) { %>
+              <tr>
+                <td style="max-width: 460px;">
+                  <span class="adm-pill <%= item.review.rating <= 2 ? 'is-danger' : item.review.rating === 3 ? 'is-warning' : 'is-success' %> mb-1"><%= item.review.rating %> / 5</span>
+                  <div><%= item.review.comment %></div>
+                </td>
+                <td>
+                  <% if (item.listing) { %>
+                    <a href="/listings/<%= item.listing._id %>" class="fw-semibold text-decoration-none text-dark"><%= item.listing.title %></a>
+                    <div class="small text-muted"><%= item.listing.location %></div>
+                  <% } else { %>
+                    <span class="text-muted small">Unlinked stay</span>
+                  <% } %>
+                </td>
+                <td class="small">
+                  <div class="fw-semibold">@<%= item.review.author ? item.review.author.username : 'deleted' %></div>
+                  <% if (item.review.author && item.review.author.email) { %><div class="text-muted"><%= item.review.author.email %></div><% } %>
+                </td>
+                <td>
+                  <form method="POST" action="/admin/reviews/<%= item.review._id %>?_method=DELETE" class="adm-action-group" onsubmit="return confirm('Delete this review?');">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <input type="text" name="reason" class="adm-input-sm" placeholder="Removal reason" maxlength="300" aria-label="Removal reason">
+                    <button type="submit" class="adm-btn adm-btn-danger">Remove</button>
+                  </form>
+                </td>
+              </tr>
+            <% } %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <%- include('./_pagination.ejs', {
+      basePath: '/admin/reviews',
+      queryParams: { q: filters.q, rating: filters.rating },
+      currentPage, totalPages, totalCount
+    }) %>
+  </section>
+</div>

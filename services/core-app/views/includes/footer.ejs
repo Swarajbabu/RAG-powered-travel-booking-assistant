@@ -1,76 +1,91 @@
-<footer class="site-footer">
-    <div class="container">
-        <div class="row gy-4">
+<footer class="site-footer" aria-label="Site footer">
+    <div class="container wl-footer-shell">
+        <div class="row gy-3 gx-lg-4 align-items-start wl-footer-main">
             <!-- Brand Column -->
-            <div class="col-lg-4 col-md-6 col-12">
-                <div class="footer-brand d-flex align-items-center mb-3">
-                    <i class="fa-solid fa-compass footer-brand-icon me-2"></i>
-                    <span class="footer-brand-text">wanderlust</span>
+            <div class="col-lg-4 col-md-12">
+                <div class="d-flex flex-wrap align-items-center justify-content-between justify-content-lg-start gap-3 mb-2">
+                    <a href="/listings" class="footer-brand d-inline-flex align-items-center text-decoration-none">
+                        <span class="wl-footer-logo-badge me-2" aria-hidden="true">
+                            <i class="fa-solid fa-compass footer-brand-icon"></i>
+                        </span>
+                        <span class="footer-brand-text">wanderlust</span>
+                    </a>
+                    <span class="wl-footer-pill"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>Verified &amp; Razorpay protected</span>
                 </div>
-                <p class="footer-desc">Discover unique stays and experiences around the world. Your next adventure starts here.</p>
-                <div class="footer-socials mt-3">
-                    <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
-                    <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="Instagram"><i class="fa-brands fa-instagram"></i></a>
-                    <a href="https://x.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="Twitter"><i class="fa-brands fa-x-twitter"></i></a>
-                    <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a>
+                <p class="footer-desc">
+                    Curated stays, trusted room shares, car pools, and AI-crafted itineraries built for modern travelers.
+                </p>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                    <a href="/itineraries/new" class="wl-footer-cta wl-footer-cta--primary">
+                        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                        <span>Plan with AI</span>
+                    </a>
+                    <div class="footer-socials ms-lg-1" aria-label="Social media">
+                        <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="Wanderlust on Facebook"><i class="fa-brands fa-facebook-f" aria-hidden="true"></i></a>
+                        <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="Wanderlust on Instagram"><i class="fa-brands fa-instagram" aria-hidden="true"></i></a>
+                        <a href="https://x.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="Wanderlust on X"><i class="fa-brands fa-x-twitter" aria-hidden="true"></i></a>
+                        <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" class="footer-social-link" aria-label="Wanderlust on LinkedIn"><i class="fa-brands fa-linkedin-in" aria-hidden="true"></i></a>
+                    </div>
                 </div>
             </div>
 
-            <!-- Quick Links -->
-            <div class="col-lg-2 col-md-3 col-6">
-                <h6 class="footer-heading">Explore</h6>
+            <!-- Explore -->
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Explore</h2>
                 <ul class="footer-links">
-                    <li><a href="/listings">All Listings</a></li>
-                    <li><a href="/listings?category=New">New Stays</a></li>
-                    <li><a href="/listings?category=Mountains">Mountains</a></li>
-                    <li><a href="/listings?category=Iconic%20Cities">Iconic Cities</a></li>
+                    <li><a href="/listings">All stays</a></li>
+                    <li><a href="/room-shares">Room shares</a></li>
+                    <li><a href="/car-pools">Car pools</a></li>
+                    <li><a href="/itineraries/new">Trip planner</a></li>
+                </ul>
+            </div>
+
+            <!-- Traveler -->
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Traveler</h2>
+                <ul class="footer-links">
+                    <li><a href="/bookings">My bookings</a></li>
+                    <li><a href="/wishlist">Saved stays</a></li>
+                    <li><a href="/itineraries">My trips</a></li>
+                    <li><a href="/profile">Travel profile</a></li>
                 </ul>
             </div>
 
             <!-- Hosting -->
-            <div class="col-lg-2 col-md-3 col-6">
-                <h6 class="footer-heading">Hosting</h6>
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Hosting</h2>
                 <ul class="footer-links">
                     <li><a href="/listings/new">Wanderlust your home</a></li>
-                    <li><a href="/host/dashboard">Host Dashboard</a></li>
-                    <li><a href="/help">Host Resources</a></li>
-                    <li><a href="/terms">Responsible Hosting</a></li>
+                    <li><a href="/host/dashboard">Host dashboard</a></li>
+                    <li><a href="/help">Host resources</a></li>
+                    <li><a href="/terms">Responsible hosting</a></li>
                 </ul>
             </div>
 
-            <!-- Support -->
-            <div class="col-lg-2 col-md-6 col-6">
-                <h6 class="footer-heading">Support</h6>
+            <!-- Support & Legal -->
+            <div class="col-6 col-md-3 col-lg-2">
+                <h2 class="footer-heading">Support &amp; Legal</h2>
                 <ul class="footer-links">
                     <li><a href="/help">Help Centre</a></li>
-                    <li><a href="/help">Safety Info</a></li>
-                    <li><a href="/cancellation-policy">Cancellation Options</a></li>
-                    <li><a href="/bookings">Manage Bookings</a></li>
-                </ul>
-            </div>
-
-            <!-- Legal -->
-            <div class="col-lg-2 col-md-6 col-6">
-                <h6 class="footer-heading">Legal</h6>
-                <ul class="footer-links">
+                    <li><a href="/cancellation-policy">Cancellations</a></li>
                     <li><a href="/privacy">Privacy Policy</a></li>
                     <li><a href="/terms">Terms of Service</a></li>
-                    <li><a href="/cancellation-policy">Refund Policy</a></li>
-                    <li><a href="/listings">Explore Map</a></li>
                 </ul>
             </div>
         </div>
 
         <!-- Bottom Bar -->
         <div class="footer-bottom">
-            <p class="mb-0">&copy; 2026 Wanderlust &middot; All rights reserved</p>
-            <p class="mb-0 footer-bottom-links">
+            <div class="wl-footer-legal">
+                <span>&copy; 2026 Wanderlust</span>
+                <span class="wl-footer-dot" aria-hidden="true">&middot;</span>
                 <a href="/privacy">Privacy</a>
-                <span class="mx-2">&middot;</span>
+                <span class="wl-footer-dot" aria-hidden="true">&middot;</span>
                 <a href="/terms">Terms</a>
-                <span class="mx-2">&middot;</span>
+                <span class="wl-footer-dot" aria-hidden="true">&middot;</span>
                 <a href="/cancellation-policy">Refunds</a>
-            </p>
+            </div>
+            <span class="wl-footer-region-pill"><i class="fa-solid fa-globe" aria-hidden="true"></i>India &middot; INR (&#8377;)</span>
         </div>
     </div>
 </footer>

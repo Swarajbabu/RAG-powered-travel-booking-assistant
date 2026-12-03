@@ -77,7 +77,9 @@ module.exports.index = async (req, res) => {
     if (isNaN(page) || page < 1) page = 1;
     const limit = 12;
 
-    const queryObj = {};
+    const queryObj = {
+        moderationStatus: { $nin: ["pending", "paused", "rejected"] }
+    };
     if (category) {
         queryObj.category = category;
     }
@@ -275,6 +277,16 @@ module.exports.showListing = async (req, res) => {
         .populate({ path: "owner", select: "username email avatar bio" });
     if (!listings) {
         req.flash("error", "Listing you requested for doesn't exist!");
+        return res.redirect("/listings");
+    }
+
+    const isRestrictedModeration = ["pending", "paused", "rejected"].includes(listings.moderationStatus);
+    const isListingOwnerOrAdmin = Boolean(
+        req.user &&
+        (req.user.role === "admin" || (listings.owner && listings.owner._id && listings.owner._id.equals(req.user._id)))
+    );
+    if (isRestrictedModeration && !isListingOwnerOrAdmin) {
+        req.flash("error", "This listing is currently unavailable.");
         return res.redirect("/listings");
     }
 

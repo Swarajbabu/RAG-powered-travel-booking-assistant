@@ -1,0 +1,96 @@
+<% layout('layouts/boilerplate') -%>
+<%- include('./_nav.ejs', {
+  activeSection: 'bookings',
+  pageHeading: 'Bookings & Refund Operations',
+  pageSubtitle: 'Inspect reservations across guests and hosts, intervene on disputes, and resolve refunds.'
+}) %>
+
+  <section class="adm-panel">
+    <form class="adm-filter-bar" method="GET" action="/admin/bookings">
+      <input type="search" name="q" class="form-control adm-input flex-grow-1" style="min-width: 220px;" placeholder="Search booking ID, payment ID, guest, or stay" value="<%= filters.q %>" aria-label="Search bookings">
+      <select name="status" class="form-select adm-select" style="width: auto;" aria-label="Filter booking status">
+        <option value="">All booking states</option>
+        <option value="pending" <%= filters.status === 'pending' ? 'selected' : '' %>>Pending</option>
+        <option value="confirmed" <%= filters.status === 'confirmed' ? 'selected' : '' %>>Confirmed</option>
+        <option value="cancelled" <%= filters.status === 'cancelled' ? 'selected' : '' %>>Cancelled</option>
+      </select>
+      <select name="refundStatus" class="form-select adm-select" style="width: auto;" aria-label="Filter refund status">
+        <option value="">All refund states</option>
+        <option value="pending" <%= filters.refundStatus === 'pending' ? 'selected' : '' %>>Refund Pending</option>
+        <option value="processed" <%= filters.refundStatus === 'processed' ? 'selected' : '' %>>Refund Processed</option>
+        <option value="failed" <%= filters.refundStatus === 'failed' ? 'selected' : '' %>>Refund Failed</option>
+        <option value="not_applicable" <%= filters.refundStatus === 'not_applicable' ? 'selected' : '' %>>Not Applicable</option>
+      </select>
+      <button type="submit" class="adm-btn adm-btn-dark">Apply</button>
+      <% if (filters.q || filters.status || filters.refundStatus) { %>
+        <a href="/admin/bookings" class="adm-btn">Clear</a>
+      <% } %>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table adm-table">
+        <thead>
+          <tr>
+            <th>Stay &amp; Guest</th>
+            <th>Dates &amp; Total</th>
+            <th>Booking Status</th>
+            <th>Refund Resolution</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!bookings || bookings.length === 0) { %>
+            <tr><td colspan="4" class="text-center text-muted py-4">No bookings match your filter.</td></tr>
+          <% } else { %>
+            <% for (const b of bookings) { %>
+              <tr>
+                <td>
+                  <div class="fw-semibold"><%= b.listing ? b.listing.title : 'Deleted Stay' %></div>
+                  <div class="small text-muted">Guest: @<%= b.guest ? b.guest.username : 'unknown' %> (<%= b.guest ? b.guest.email : '' %>)</div>
+                  <div class="small text-muted">ID: <code><%= b._id %></code></div>
+                </td>
+                <td>
+                  <div class="fw-semibold">&#8377;<%= Number(b.totalPrice || 0).toLocaleString("en-IN") %></div>
+                  <div class="small text-muted">
+                    <%= b.checkIn ? new Date(b.checkIn).toLocaleDateString('en-IN') : '' %> &rarr;
+                    <%= b.checkOut ? new Date(b.checkOut).toLocaleDateString('en-IN') : '' %>
+                  </div>
+                </td>
+                <td>
+                  <form method="POST" action="/admin/bookings/<%= b._id %>/status?_method=PATCH" class="adm-action-group">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <select name="status" class="adm-select-sm" aria-label="Status for booking <%= b._id %>">
+                      <option value="pending" <%= b.status === 'pending' ? 'selected' : '' %>>pending</option>
+                      <option value="confirmed" <%= b.status === 'confirmed' ? 'selected' : '' %>>confirmed</option>
+                      <option value="cancelled" <%= b.status === 'cancelled' ? 'selected' : '' %>>cancelled</option>
+                    </select>
+                    <input type="text" name="cancellationReason" class="adm-input-sm" value="<%= b.cancellationReason || '' %>" placeholder="Reason if cancelling" maxlength="400" aria-label="Reason">
+                    <button type="submit" class="adm-btn">Update</button>
+                  </form>
+                </td>
+                <td>
+                  <form method="POST" action="/admin/bookings/<%= b._id %>/refund?_method=PATCH" class="adm-action-group">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <select name="refundStatus" class="adm-select-sm" aria-label="Refund status for booking <%= b._id %>">
+                      <option value="not_applicable" <%= b.refundStatus === 'not_applicable' ? 'selected' : '' %>>not_applicable</option>
+                      <option value="pending" <%= b.refundStatus === 'pending' ? 'selected' : '' %>>pending</option>
+                      <option value="processed" <%= b.refundStatus === 'processed' ? 'selected' : '' %>>processed</option>
+                      <option value="failed" <%= b.refundStatus === 'failed' ? 'selected' : '' %>>failed</option>
+                    </select>
+                    <input type="text" name="refundId" class="adm-input-sm" value="<%= b.refundId || '' %>" placeholder="Refund reference ID" maxlength="120" aria-label="Refund ID">
+                    <button type="submit" class="adm-btn adm-btn-dark">Save refund</button>
+                  </form>
+                </td>
+              </tr>
+            <% } %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <%- include('./_pagination.ejs', {
+      basePath: '/admin/bookings',
+      queryParams: { q: filters.q, status: filters.status, refundStatus: filters.refundStatus },
+      currentPage, totalPages, totalCount
+    }) %>
+  </section>
+</div>

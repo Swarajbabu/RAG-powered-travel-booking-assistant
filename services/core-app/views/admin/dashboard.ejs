@@ -1,0 +1,138 @@
+<% layout('layouts/boilerplate') -%>
+<%- include('./_nav.ejs', {
+  activeSection: 'overview',
+  pageHeading: 'Admin Control Center',
+  pageSubtitle: 'Real-time oversight across users, stays, bookings, community pools, AI services, and audit history.'
+}) %>
+
+  <!-- KPI Grid -->
+  <section class="row g-3 mb-4" aria-label="Platform key metrics">
+    <div class="col-6 col-lg-3">
+      <article class="adm-kpi-card">
+        <div class="adm-kpi-label">Total Revenue (Confirmed)</div>
+        <div class="adm-kpi-value text-success">&#8377;<%= Number(stats.grossRevenue || 0).toLocaleString("en-IN") %></div>
+        <div class="adm-kpi-sub"><%= stats.confirmedBookingsCount %> confirmed · <%= stats.pendingRefundsCount %> refund pending</div>
+      </article>
+    </div>
+    <div class="col-6 col-lg-3">
+      <article class="adm-kpi-card">
+        <div class="adm-kpi-label">Registered Users</div>
+        <div class="adm-kpi-value"><%= stats.totalUsers %></div>
+        <div class="adm-kpi-sub"><%= stats.hostCount %> hosts · <%= stats.adminCount %> admin · <%= stats.suspendedUsers %> restricted</div>
+      </article>
+    </div>
+    <div class="col-6 col-lg-3">
+      <article class="adm-kpi-card">
+        <div class="adm-kpi-label">Listed Stays</div>
+        <div class="adm-kpi-value"><%= stats.totalListings %></div>
+        <div class="adm-kpi-sub"><%= stats.featuredListings %> featured · <%= stats.pausedListings %> paused/rejected</div>
+      </article>
+    </div>
+    <div class="col-6 col-lg-3">
+      <article class="adm-kpi-card">
+        <div class="adm-kpi-label">Community &amp; AI</div>
+        <div class="adm-kpi-value"><%= stats.openRoomShares + stats.openCarPools %></div>
+        <div class="adm-kpi-sub"><%= stats.openRoomShares %> room shares · <%= stats.openCarPools %> car pools · <%= stats.failedItineraryJobs %> failed AI jobs</div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Microservice Health -->
+  <section class="adm-panel mb-4" aria-label="Service health">
+    <div class="adm-panel-header">
+      <h2 class="adm-panel-title">Microservice &amp; Runtime Status</h2>
+      <span class="small text-muted">Total reviews: <%= stats.totalReviews %> · Saved itineraries: <%= stats.totalItineraries %></span>
+    </div>
+    <div class="adm-health-grid">
+      <% const serviceEntries = [
+        { label: 'Core App (Express)', info: servicesHealth.core },
+        { label: 'RAG Assistant (FastAPI)', info: servicesHealth.rag },
+        { label: 'AI Trip Planner (FastAPI)', info: servicesHealth.planner }
+      ]; %>
+      <% for (const svc of serviceEntries) { %>
+        <div class="adm-health-item">
+          <span class="fw-semibold small"><%= svc.label %></span>
+          <% const ok = svc.info && svc.info.status === 'healthy'; %>
+          <span class="adm-pill <%= ok ? 'is-success' : 'is-warning' %>"><%= svc.info ? svc.info.status : 'unknown' %></span>
+        </div>
+      <% } %>
+    </div>
+  </section>
+
+  <!-- Recent Activity Split -->
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <section class="adm-panel h-100">
+        <div class="adm-panel-header">
+          <h2 class="adm-panel-title">Recent Bookings</h2>
+          <a href="/admin/bookings" class="adm-btn">Manage all</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table adm-table">
+            <thead>
+              <tr>
+                <th>Stay / Guest</th>
+                <th>Amount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if (!recentBookings || recentBookings.length === 0) { %>
+                <tr><td colspan="3" class="text-muted text-center py-4">No bookings yet.</td></tr>
+              <% } else { %>
+                <% for (const b of recentBookings) { %>
+                  <tr>
+                    <td>
+                      <div class="fw-semibold"><%= b.listing ? b.listing.title : 'Deleted Stay' %></div>
+                      <div class="small text-muted">@<%= b.guest ? b.guest.username : 'unknown' %></div>
+                    </td>
+                    <td class="fw-semibold">&#8377;<%= Number(b.totalPrice || 0).toLocaleString("en-IN") %></td>
+                    <td>
+                      <span class="adm-pill <%= b.status === 'confirmed' ? 'is-success' : b.status === 'cancelled' ? 'is-danger' : 'is-warning' %>"><%= b.status %></span>
+                    </td>
+                  </tr>
+                <% } %>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-lg-6">
+      <section class="adm-panel h-100">
+        <div class="adm-panel-header">
+          <h2 class="adm-panel-title">Recent Admin Audit Events</h2>
+          <a href="/admin/audit-logs" class="adm-btn">Full log</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table adm-table">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Target</th>
+                <th>Actor</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if (!recentAuditLogs || recentAuditLogs.length === 0) { %>
+                <tr><td colspan="3" class="text-muted text-center py-4">No admin audit actions recorded yet.</td></tr>
+              <% } else { %>
+                <% for (const log of recentAuditLogs) { %>
+                  <tr>
+                    <td>
+                      <div class="fw-semibold"><%= log.action %></div>
+                      <% if (log.reason) { %><div class="small text-muted"><%= log.reason %></div><% } %>
+                    </td>
+                    <td><span class="adm-pill is-neutral"><%= log.targetModel %></span></td>
+                    <td class="small text-muted">@<%= log.admin ? log.admin.username : 'system' %></td>
+                  </tr>
+                <% } %>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>

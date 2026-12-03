@@ -1,0 +1,109 @@
+<% layout('layouts/boilerplate') -%>
+<%- include('./_nav.ejs', {
+  activeSection: 'users',
+  pageHeading: 'User & Role Management',
+  pageSubtitle: 'Assign host or admin privileges, verify emails manually, and suspend or reinstate accounts.'
+}) %>
+
+  <section class="adm-panel">
+    <form class="adm-filter-bar" method="GET" action="/admin/users">
+      <input type="search" name="q" class="form-control adm-input flex-grow-1" style="min-width: 220px;" placeholder="Search username or email" value="<%= filters.q %>" aria-label="Search users">
+      <select name="role" class="form-select adm-select" style="width: auto;" aria-label="Filter by role">
+        <option value="">All roles</option>
+        <option value="user" <%= filters.role === 'user' ? 'selected' : '' %>>User</option>
+        <option value="host" <%= filters.role === 'host' ? 'selected' : '' %>>Host</option>
+        <option value="admin" <%= filters.role === 'admin' ? 'selected' : '' %>>Admin</option>
+      </select>
+      <select name="status" class="form-select adm-select" style="width: auto;" aria-label="Filter by account status">
+        <option value="">All statuses</option>
+        <option value="active" <%= filters.status === 'active' ? 'selected' : '' %>>Active</option>
+        <option value="suspended" <%= filters.status === 'suspended' ? 'selected' : '' %>>Suspended</option>
+        <option value="banned" <%= filters.status === 'banned' ? 'selected' : '' %>>Banned</option>
+      </select>
+      <button type="submit" class="adm-btn adm-btn-dark">Apply</button>
+      <% if (filters.q || filters.role || filters.status) { %>
+        <a href="/admin/users" class="adm-btn">Clear</a>
+      <% } %>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table adm-table">
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Verification</th>
+            <th>Role</th>
+            <th>Account Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!users || users.length === 0) { %>
+            <tr><td colspan="5" class="text-center text-muted py-4">No users match your filter.</td></tr>
+          <% } else { %>
+            <% for (const u of users) { %>
+              <% const isSelf = currUser && u._id.equals(currUser._id); %>
+              <tr>
+                <td>
+                  <div class="fw-semibold">@<%= u.username %> <% if (isSelf) { %><span class="adm-pill is-info ms-1">You</span><% } %></div>
+                  <div class="small text-muted"><%= u.email %></div>
+                  <% if (u.suspensionReason) { %><div class="small text-danger mt-1">Reason: <%= u.suspensionReason %></div><% } %>
+                </td>
+                <td>
+                  <span class="adm-pill <%= u.emailVerified ? 'is-success' : 'is-warning' %>">
+                    <%= u.emailVerified ? 'Verified' : 'Pending OTP' %>
+                  </span>
+                  <% if (!u.emailVerified) { %>
+                    <form method="POST" action="/admin/users/<%= u._id %>/verify?_method=PATCH" class="mt-2">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button type="submit" class="adm-btn">Verify now</button>
+                    </form>
+                  <% } %>
+                </td>
+                <td>
+                  <form method="POST" action="/admin/users/<%= u._id %>/role?_method=PATCH" class="adm-action-group">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <select name="role" class="adm-select-sm" aria-label="Role for <%= u.username %>" <%= isSelf ? 'disabled' : '' %>>
+                      <option value="user" <%= u.role === 'user' ? 'selected' : '' %>>user</option>
+                      <option value="host" <%= u.role === 'host' ? 'selected' : '' %>>host</option>
+                      <option value="admin" <%= u.role === 'admin' ? 'selected' : '' %>>admin</option>
+                    </select>
+                    <% if (!isSelf) { %>
+                      <button type="submit" class="adm-btn">Save role</button>
+                    <% } %>
+                  </form>
+                </td>
+                <td>
+                  <% const st = u.status || 'active'; %>
+                  <span class="adm-pill <%= st === 'active' ? 'is-success' : st === 'suspended' ? 'is-warning' : 'is-danger' %>"><%= st %></span>
+                </td>
+                <td>
+                  <% if (isSelf) { %>
+                    <span class="small text-muted">Protected current session</span>
+                  <% } else { %>
+                    <form method="POST" action="/admin/users/<%= u._id %>/status?_method=PATCH" class="adm-action-group">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <select name="status" class="adm-select-sm" aria-label="Status for <%= u.username %>">
+                        <option value="active" <%= st === 'active' ? 'selected' : '' %>>active</option>
+                        <option value="suspended" <%= st === 'suspended' ? 'selected' : '' %>>suspended</option>
+                        <option value="banned" <%= st === 'banned' ? 'selected' : '' %>>banned</option>
+                      </select>
+                      <input type="text" name="reason" class="adm-input-sm" placeholder="Reason (optional)" maxlength="300" aria-label="Reason for changing status of <%= u.username %>">
+                      <button type="submit" class="adm-btn <%= st === 'active' ? 'adm-btn-danger' : 'adm-btn-dark' %>">Update</button>
+                    </form>
+                  <% } %>
+                </td>
+              </tr>
+            <% } %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <%- include('./_pagination.ejs', {
+      basePath: '/admin/users',
+      queryParams: { q: filters.q, role: filters.role, status: filters.status },
+      currentPage, totalPages, totalCount
+    }) %>
+  </section>
+</div>

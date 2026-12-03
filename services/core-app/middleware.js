@@ -17,7 +17,13 @@ const {
     carPoolMessageSchema,
     carPoolContactSchema,
     itineraryRequestSchema,
-    itineraryStopSwapSchema
+    itineraryStopSwapSchema,
+    adminUserRoleSchema,
+    adminUserStatusSchema,
+    adminListingModerationSchema,
+    adminBookingStatusSchema,
+    adminBookingRefundSchema,
+    adminReasonSchema
 } = require("./schema.js");
 const ExpressError = require("./utils/ExpressError.js");
 
@@ -116,6 +122,54 @@ module.exports.validateCarPoolMessage = createJoiValidator(carPoolMessageSchema,
 module.exports.validateCarPoolContact = createJoiValidator(carPoolContactSchema, { redirectFallback: "/car-pools" });
 module.exports.validateItineraryRequest = createJoiValidator(itineraryRequestSchema, { redirectFallback: "/itineraries/new" });
 module.exports.validateItineraryStopSwap = createJoiValidator(itineraryStopSwapSchema);
+module.exports.validateAdminUserRole = createJoiValidator(adminUserRoleSchema, { redirectFallback: "/admin/users" });
+module.exports.validateAdminUserStatus = createJoiValidator(adminUserStatusSchema, { redirectFallback: "/admin/users" });
+module.exports.validateAdminListingModeration = createJoiValidator(adminListingModerationSchema, { redirectFallback: "/admin/listings" });
+module.exports.validateAdminBookingStatus = createJoiValidator(adminBookingStatusSchema, { redirectFallback: "/admin/bookings" });
+module.exports.validateAdminBookingRefund = createJoiValidator(adminBookingRefundSchema, { redirectFallback: "/admin/bookings" });
+module.exports.validateAdminReason = createJoiValidator(adminReasonSchema, { redirectFallback: "/admin" });
+
+// Strict administrator guard: only real users with role === "admin" are permitted (never demo guest accounts).
+module.exports.isAdmin = (req, res, next) => {
+    if (!req.isAuthenticated || !req.isAuthenticated()) {
+        if (req.xhr || (req.headers.accept && req.headers.accept.includes("application/json") && !req.accepts("html"))) {
+            return res.status(401).json({ error: "Authentication required" });
+        }
+        req.session.redirectUrl = req.originalUrl;
+        req.flash("error", "You must log in with an administrator account to continue.");
+        return res.redirect("/login");
+    }
+    if (!req.user || req.user.role !== "admin") {
+        if (req.xhr || (req.headers.accept && req.headers.accept.includes("application/json") && !req.accepts("html"))) {
+            return res.status(403).json({ error: "Administrator access required" });
+        }
+        return next(new ExpressError(403, "Administrator access is required to view this page."));
+    }
+    return next();
+};
+
+// Block suspended or banned user accounts from continuing active sessions.
+module.exports.isActiveAccount = (req, res, next) => {
+    if (!req.user || !req.isAuthenticated || !req.isAuthenticated()) {
+        return next();
+    }
+    if (req.path === "/logout") {
+        return next();
+    }
+    if (req.user.status === "suspended" || req.user.status === "banned") {
+        const statusLabel = req.user.status;
+        const reasonText = req.user.suspensionReason ? `: ${req.user.suspensionReason}` : "";
+        return req.logout((err) => {
+            if (err) return next(err);
+            if (req.xhr || (req.headers.accept && req.headers.accept.includes("application/json") && !req.accepts("html"))) {
+                return res.status(403).json({ error: `Account is ${statusLabel}${reasonText}` });
+            }
+            req.flash("error", `Your account has been ${statusLabel}${reasonText}. Contact support if you believe this is a mistake.`);
+            return res.redirect("/login");
+        });
+    }
+    return next();
+};
 
 // Middleware to authorize review deletion by verifying if the logged-in user is the author of the review.
 module.exports.isReviewAuthor = async (req, res, next) => {

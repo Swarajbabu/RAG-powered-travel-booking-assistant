@@ -1,0 +1,96 @@
+<% layout('layouts/boilerplate') -%>
+<%- include('./_nav.ejs', {
+  activeSection: 'listings',
+  pageHeading: 'Stays & Listing Moderation',
+  pageSubtitle: 'Approve, pause, feature, or remove property listings while protecting active guest reservations.'
+}) %>
+
+  <section class="adm-panel">
+    <form class="adm-filter-bar" method="GET" action="/admin/listings">
+      <input type="search" name="q" class="form-control adm-input flex-grow-1" style="min-width: 220px;" placeholder="Search stay title, city, or country" value="<%= filters.q %>" aria-label="Search stays">
+      <select name="moderation" class="form-select adm-select" style="width: auto;" aria-label="Filter by moderation state">
+        <option value="">All moderation states</option>
+        <option value="approved" <%= filters.moderation === 'approved' ? 'selected' : '' %>>Approved</option>
+        <option value="pending" <%= filters.moderation === 'pending' ? 'selected' : '' %>>Pending</option>
+        <option value="paused" <%= filters.moderation === 'paused' ? 'selected' : '' %>>Paused</option>
+        <option value="rejected" <%= filters.moderation === 'rejected' ? 'selected' : '' %>>Rejected</option>
+      </select>
+      <select name="featured" class="form-select adm-select" style="width: auto;" aria-label="Filter featured stays">
+        <option value="">Featured &amp; standard</option>
+        <option value="true" <%= filters.featured === 'true' ? 'selected' : '' %>>Featured only</option>
+      </select>
+      <button type="submit" class="adm-btn adm-btn-dark">Apply</button>
+      <% if (filters.q || filters.moderation || filters.featured) { %>
+        <a href="/admin/listings" class="adm-btn">Clear</a>
+      <% } %>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table adm-table">
+        <thead>
+          <tr>
+            <th>Stay</th>
+            <th>Host</th>
+            <th>Moderation</th>
+            <th>Highlight</th>
+            <th>Delete</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!listings || listings.length === 0) { %>
+            <tr><td colspan="5" class="text-center text-muted py-4">No stays match your filter.</td></tr>
+          <% } else { %>
+            <% for (const l of listings) { %>
+              <% const mod = l.moderationStatus || 'approved'; %>
+              <tr>
+                <td>
+                  <a href="/listings/<%= l._id %>" class="fw-semibold text-decoration-none text-dark"><%= l.title %></a>
+                  <div class="small text-muted"><%= l.location %>, <%= l.country %> · &#8377;<%= Number(l.price || 0).toLocaleString("en-IN") %>/night</div>
+                  <% if (l.moderationNote) { %><div class="small text-muted">Note: <%= l.moderationNote %></div><% } %>
+                </td>
+                <td class="small">
+                  <div class="fw-semibold">@<%= l.owner ? l.owner.username : 'unknown' %></div>
+                  <% if (l.owner && l.owner.email) { %><div class="text-muted"><%= l.owner.email %></div><% } %>
+                </td>
+                <td>
+                  <form method="POST" action="/admin/listings/<%= l._id %>/moderation?_method=PATCH" class="adm-action-group">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <select name="moderationStatus" class="adm-select-sm" aria-label="Moderation status for <%= l.title %>">
+                      <option value="approved" <%= mod === 'approved' ? 'selected' : '' %>>approved</option>
+                      <option value="pending" <%= mod === 'pending' ? 'selected' : '' %>>pending</option>
+                      <option value="paused" <%= mod === 'paused' ? 'selected' : '' %>>paused</option>
+                      <option value="rejected" <%= mod === 'rejected' ? 'selected' : '' %>>rejected</option>
+                    </select>
+                    <input type="text" name="moderationNote" class="adm-input-sm" value="<%= l.moderationNote || '' %>" placeholder="Note (optional)" maxlength="300" aria-label="Moderation note for <%= l.title %>">
+                    <button type="submit" class="adm-btn">Save</button>
+                  </form>
+                </td>
+                <td>
+                  <form method="POST" action="/admin/listings/<%= l._id %>/feature?_method=PATCH">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="adm-btn <%= l.isFeatured ? 'adm-btn-dark' : '' %>">
+                      <i class="fa-solid fa-star" aria-hidden="true"></i>
+                      <span><%= l.isFeatured ? 'Featured' : 'Feature' %></span>
+                    </button>
+                  </form>
+                </td>
+                <td>
+                  <form method="POST" action="/admin/listings/<%= l._id %>?_method=DELETE" onsubmit="return confirm('Permanently delete this stay?');">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="adm-btn adm-btn-danger">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            <% } %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <%- include('./_pagination.ejs', {
+      basePath: '/admin/listings',
+      queryParams: { q: filters.q, moderation: filters.moderation, featured: filters.featured },
+      currentPage, totalPages, totalCount
+    }) %>
+  </section>
+</div>

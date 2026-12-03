@@ -92,6 +92,20 @@ const ListingSchema = new Schema({
     allowRoomSharing: {
         type: Boolean,
         default: false
+    },
+    moderationStatus: {
+        type: String,
+        enum: ["approved", "pending", "paused", "rejected"],
+        default: "approved"
+    },
+    moderationNote: {
+        type: String,
+        maxlength: 300,
+        default: ""
+    },
+    isFeatured: {
+        type: Boolean,
+        default: false
     }
 });
 
@@ -100,6 +114,7 @@ ListingSchema.index({ category: 1 });
 ListingSchema.index({ price: 1 });
 ListingSchema.index({ owner: 1 });
 ListingSchema.index({ geometry: "2dsphere" });
+ListingSchema.index({ moderationStatus: 1, isFeatured: -1 });
 
 ListingSchema.post("findOneAndDelete", async (listing) => {
     if (listing) {

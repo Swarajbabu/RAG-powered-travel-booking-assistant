@@ -178,3 +178,33 @@ module.exports.itineraryStopSwapSchema = Joi.object({
         replacementOrder: Joi.number().integer().min(1).max(56).required()
     }).required()
 });
+
+module.exports.adminUserRoleSchema = Joi.object({
+    role: Joi.string().valid("user", "host", "admin").required(),
+    reason: Joi.string().trim().allow("").max(400).optional()
+});
+
+module.exports.adminUserStatusSchema = Joi.object({
+    status: Joi.string().valid("active", "suspended", "banned").required(),
+    reason: Joi.string().trim().allow("").max(300).optional()
+});
+
+module.exports.adminListingModerationSchema = Joi.object({
+    moderationStatus: Joi.string().valid("approved", "pending", "paused", "rejected").required(),
+    moderationNote: Joi.string().trim().allow("").max(300).optional()
+});
+
+module.exports.adminBookingStatusSchema = Joi.object({
+    status: Joi.string().valid("pending", "confirmed", "cancelled").required(),
+    cancellationReason: Joi.string().trim().allow("").max(500).optional()
+});
+
+module.exports.adminBookingRefundSchema = Joi.object({
+    refundStatus: Joi.string().valid("not_applicable", "pending", "processed", "failed").required(),
+    refundId: Joi.string().trim().allow("").max(120).optional(),
+    reason: Joi.string().trim().allow("").max(400).optional()
+});
+
+module.exports.adminReasonSchema = Joi.object({
+    reason: Joi.string().trim().allow("").max(400).optional()
+});

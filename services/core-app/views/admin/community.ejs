@@ -1,0 +1,146 @@
+<% layout('layouts/boilerplate') -%>
+<%- include('./_nav.ejs', {
+  activeSection: 'community',
+  pageHeading: 'Community Pools & AI Planner Jobs',
+  pageSubtitle: 'Moderate active room-share groups and car-pool rides, and inspect background itinerary generation jobs.'
+}) %>
+
+  <div class="row g-4">
+    <!-- Room Shares -->
+    <div class="col-12">
+      <section class="adm-panel">
+        <div class="adm-panel-header">
+          <h2 class="adm-panel-title">Room-Share Pools (<%= roomShares.length %> latest)</h2>
+          <a href="/room-shares" class="adm-btn">Browse room shares</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table adm-table">
+            <thead>
+              <tr>
+                <th>Destination / Stay</th>
+                <th>Initiator</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if (!roomShares || roomShares.length === 0) { %>
+                <tr><td colspan="4" class="text-center text-muted py-4">No room-share pools found.</td></tr>
+              <% } else { %>
+                <% for (const pool of roomShares) { %>
+                  <tr>
+                    <td>
+                      <div class="fw-semibold"><%= pool.listing ? pool.listing.title : (pool.destination || pool.city || 'Open stay search') %></div>
+                      <div class="small text-muted"><%= pool.participants ? pool.participants.length : 0 %> / <%= pool.maxParticipants %> travelers</div>
+                    </td>
+                    <td class="small">@<%= pool.initiator ? pool.initiator.username : 'unknown' %></td>
+                    <td><span class="adm-pill <%= pool.status === 'open' ? 'is-success' : pool.status === 'cancelled' ? 'is-danger' : 'is-neutral' %>"><%= pool.status %></span></td>
+                    <td>
+                      <% if (pool.status !== 'cancelled') { %>
+                        <form method="POST" action="/admin/room-shares/<%= pool._id %>/close?_method=PATCH" class="adm-action-group">
+                          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                          <button type="submit" class="adm-btn adm-btn-danger">Close pool</button>
+                        </form>
+                      <% } else { %>
+                        <span class="small text-muted">Closed</span>
+                      <% } %>
+                    </td>
+                  </tr>
+                <% } %>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Car Pools -->
+    <div class="col-12">
+      <section class="adm-panel">
+        <div class="adm-panel-header">
+          <h2 class="adm-panel-title">Car-Pool Rides (<%= carPools.length %> latest)</h2>
+          <a href="/car-pools" class="adm-btn">Browse car pools</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table adm-table">
+            <thead>
+              <tr>
+                <th>Route</th>
+                <th>Driver</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if (!carPools || carPools.length === 0) { %>
+                <tr><td colspan="4" class="text-center text-muted py-4">No car-pool rides found.</td></tr>
+              <% } else { %>
+                <% for (const ride of carPools) { %>
+                  <tr>
+                    <td>
+                      <div class="fw-semibold"><%= ride.origin %> &rarr; <%= ride.destination %></div>
+                      <div class="small text-muted"><%= ride.availableSeats %> seats · &#8377;<%= Number(ride.pricePerSeat || 0).toLocaleString("en-IN") %>/seat</div>
+                    </td>
+                    <td class="small">@<%= ride.driver ? ride.driver.username : 'unknown' %></td>
+                    <td><span class="adm-pill <%= ride.status === 'open' ? 'is-success' : ride.status === 'cancelled' ? 'is-danger' : 'is-neutral' %>"><%= ride.status %></span></td>
+                    <td>
+                      <% if (ride.status !== 'cancelled') { %>
+                        <form method="POST" action="/admin/car-pools/<%= ride._id %>/close?_method=PATCH" class="adm-action-group">
+                          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                          <button type="submit" class="adm-btn adm-btn-danger">Cancel ride</button>
+                        </form>
+                      <% } else { %>
+                        <span class="small text-muted">Cancelled</span>
+                      <% } %>
+                    </td>
+                  </tr>
+                <% } %>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- AI Itinerary Jobs -->
+    <div class="col-12">
+      <section class="adm-panel">
+        <div class="adm-panel-header">
+          <h2 class="adm-panel-title">AI Itinerary Generation Jobs (<%= itineraryJobs.length %> latest)</h2>
+        </div>
+        <div class="table-responsive">
+          <table class="table adm-table">
+            <thead>
+              <tr>
+                <th>Destination &amp; User</th>
+                <th>Stage &amp; Progress</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if (!itineraryJobs || itineraryJobs.length === 0) { %>
+                <tr><td colspan="3" class="text-center text-muted py-4">No itinerary generation jobs recorded.</td></tr>
+              <% } else { %>
+                <% for (const job of itineraryJobs) { %>
+                  <tr>
+                    <td>
+                      <div class="fw-semibold"><%= job.plannerRequest && job.plannerRequest.destination ? job.plannerRequest.destination : 'Trip Request' %></div>
+                      <div class="small text-muted">@<%= job.user ? job.user.username : 'unknown' %></div>
+                    </td>
+                    <td class="small">
+                      <div><%= job.currentStage %> (<%= job.progressPercent || 0 %>%)</div>
+                      <% if (job.errorMessage) { %><div class="text-danger"><%= job.errorMessage %></div><% } %>
+                    </td>
+                    <td>
+                      <span class="adm-pill <%= job.status === 'completed' ? 'is-success' : job.status === 'failed' ? 'is-danger' : 'is-info' %>"><%= job.status %></span>
+                    </td>
+                  </tr>
+                <% } %>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>

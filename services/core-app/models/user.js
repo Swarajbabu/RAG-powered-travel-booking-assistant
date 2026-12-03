@@ -65,6 +65,20 @@ const userSchema = new Schema({
     emailVerified: {
         type: Boolean,
         default: false
+    },
+    status: {
+        type: String,
+        enum: ["active", "suspended", "banned"],
+        default: "active"
+    },
+    suspensionReason: {
+        type: String,
+        maxlength: 300,
+        default: ""
+    },
+    lastLoginAt: {
+        type: Date,
+        default: null
     }
 });
 

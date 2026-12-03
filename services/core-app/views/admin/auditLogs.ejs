@@ -1,0 +1,68 @@
+<% layout('layouts/boilerplate') -%>
+<%- include('./_nav.ejs', {
+  activeSection: 'audit',
+  pageHeading: 'Administrator Audit Log',
+  pageSubtitle: 'Traceable history of role changes, account suspensions, listing moderation, refunds, and deletions.'
+}) %>
+
+  <section class="adm-panel">
+    <form class="adm-filter-bar" method="GET" action="/admin/audit-logs">
+      <select name="targetModel" class="form-select adm-select" style="width: auto;" aria-label="Filter by target resource">
+        <option value="">All targets</option>
+        <option value="User" <%= filters.targetModel === 'User' ? 'selected' : '' %>>User</option>
+        <option value="Listing" <%= filters.targetModel === 'Listing' ? 'selected' : '' %>>Listing</option>
+        <option value="Booking" <%= filters.targetModel === 'Booking' ? 'selected' : '' %>>Booking</option>
+        <option value="Review" <%= filters.targetModel === 'Review' ? 'selected' : '' %>>Review</option>
+        <option value="RoomSharePool" <%= filters.targetModel === 'RoomSharePool' ? 'selected' : '' %>>RoomSharePool</option>
+        <option value="CarPool" <%= filters.targetModel === 'CarPool' ? 'selected' : '' %>>CarPool</option>
+      </select>
+      <button type="submit" class="adm-btn adm-btn-dark">Filter</button>
+      <% if (filters.targetModel) { %>
+        <a href="/admin/audit-logs" class="adm-btn">Clear</a>
+      <% } %>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table adm-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Admin</th>
+            <th>Action</th>
+            <th>Target</th>
+            <th>Details &amp; Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!logs || logs.length === 0) { %>
+            <tr><td colspan="5" class="text-center text-muted py-4">No audit entries recorded yet.</td></tr>
+          <% } else { %>
+            <% for (const log of logs) { %>
+              <tr>
+                <td class="small text-muted text-nowrap"><%= new Date(log.createdAt).toLocaleString('en-IN') %></td>
+                <td class="fw-semibold small">@<%= log.admin ? log.admin.username : 'system' %></td>
+                <td><span class="adm-pill is-info"><%= log.action %></span></td>
+                <td class="small">
+                  <span class="adm-pill is-neutral"><%= log.targetModel %></span>
+                  <% if (log.targetId) { %><div class="text-muted mt-1"><code><%= log.targetId %></code></div><% } %>
+                </td>
+                <td class="small">
+                  <% if (log.reason) { %><div><strong>Reason:</strong> <%= log.reason %></div><% } %>
+                  <% if (log.metadata && Object.keys(log.metadata).length > 0) { %>
+                    <div class="text-muted"><code><%= JSON.stringify(log.metadata) %></code></div>
+                  <% } %>
+                </td>
+              </tr>
+            <% } %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <%- include('./_pagination.ejs', {
+      basePath: '/admin/audit-logs',
+      queryParams: { targetModel: filters.targetModel },
+      currentPage, totalPages, totalCount
+    }) %>
+  </section>
+</div>

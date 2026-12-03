@@ -34,7 +34,7 @@ const configurePassport = require("./config/passport");
 
 // Custom Error Class
 const ExpressError = require("./utils/ExpressError.js");
-const { hasAdminOrDemoPrivilege } = require("./middleware.js");
+const { hasAdminOrDemoPrivilege, isActiveAccount } = require("./middleware.js");
 
 // Router requires
 const router_listing = require("./routes/listing.js");
@@ -42,6 +42,7 @@ const router_reviews = require("./routes/review.js");
 const router_user = require("./routes/user.js");
 const router_bookings = require("./routes/booking.js");
 const router_host = require("./routes/host.js");
+const router_admin = require("./routes/admin.js");
 const router_pages = require("./routes/pages.js");
 const router_roomShares = require("./routes/roomShare.js");
 const router_carPools = require("./routes/carPool.js");
@@ -123,6 +124,7 @@ app.use((req, res, next) => {
 app.use(passport.initialize());
 app.use(passport.session());
 configurePassport(passport);
+app.use(isActiveAccount);
 
 // Expose flash messages, CSRF tokens, and current user to locals
 app.use((req, res, next) => {
@@ -131,6 +133,7 @@ app.use((req, res, next) => {
     res.locals.error = req.flash("error");
     res.locals.currUser = req.user || null;
     res.locals.isPrivilegedUser = hasAdminOrDemoPrivilege(req.user);
+    res.locals.isAdmin = Boolean(req.user && req.user.role === "admin");
     res.locals.currentPath = req.path || "";
     next();
 });
@@ -153,6 +156,7 @@ app.use("/listings", router_listing);
 app.use("/listings/:id/reviews", router_reviews);
 app.use("/", router_bookings);
 app.use("/host", router_host);
+app.use("/admin", router_admin);
 app.use("/", router_roomShares);
 app.use("/", router_carPools);
 app.use("/", router_itineraries);
