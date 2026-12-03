@@ -21,14 +21,30 @@ document.addEventListener("DOMContentLoaded", () => {
         return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     }
 
-    function appendInlineFormatting(container, text) {
-        const pattern = /(\*\*[^*]+\*\*)/g;
-        String(text).split(pattern).forEach((part) => {
+    function appendInlineFormatting(container, text, options = {}) {
+        let source = String(text || "");
+        if (options.highlightLeadingLabel && !source.startsWith("**")) {
+            const labelMatch = source.match(/^([A-Za-z0-9][^:]{1,42}:)(\s+.+)$/);
+            if (labelMatch) {
+                const labelEl = document.createElement("strong");
+                labelEl.textContent = labelMatch[1];
+                container.append(labelEl);
+                source = labelMatch[2];
+            }
+        }
+
+        const pattern = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+        source.split(pattern).forEach((part) => {
             if (!part) return;
             if (part.startsWith("**") && part.endsWith("**")) {
                 const strong = document.createElement("strong");
                 strong.textContent = part.slice(2, -2);
                 container.append(strong);
+            } else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+                const code = document.createElement("code");
+                code.className = "travel-guide-inline-code";
+                code.textContent = part.slice(1, -1);
+                container.append(code);
             } else {
                 container.append(document.createTextNode(part));
             }
@@ -37,32 +53,63 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function appendFormattedText(container, text) {
         const lines = String(text || "").replace(/\r/g, "").split("\n");
-        let bulletList = null;
+        let currentList = null;
+        let currentListType = null;
+
+        function ensureList(type) {
+            if (currentList && currentListType === type) return currentList;
+            currentList = document.createElement(type);
+            currentList.className = type === "ol"
+                ? "travel-guide-answer-list travel-guide-answer-list--ordered"
+                : "travel-guide-answer-list";
+            currentListType = type;
+            container.append(currentList);
+            return currentList;
+        }
 
         lines.forEach((line) => {
             const trimmed = line.trim();
             if (!trimmed) {
-                bulletList = null;
+                currentList = null;
+                currentListType = null;
                 return;
             }
 
-            const bullet = trimmed.match(/^[-*]\s+(.+)$/);
-            if (bullet) {
-                if (!bulletList) {
-                    bulletList = document.createElement("ul");
-                    bulletList.className = "travel-guide-answer-list";
-                    container.append(bulletList);
-                }
+            const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
+            const standaloneBoldHeading = !headingMatch && trimmed.match(/^\*\*([^*]{2,60})\*\*:?$/);
+            if (headingMatch || standaloneBoldHeading) {
+                currentList = null;
+                currentListType = null;
+                const heading = document.createElement("h4");
+                heading.className = "travel-guide-answer-heading";
+                heading.textContent = headingMatch ? headingMatch[1] : standaloneBoldHeading[1];
+                container.append(heading);
+                return;
+            }
+
+            const unorderedMatch = trimmed.match(/^(?:[-*]|•)\s+(.+)$/);
+            if (unorderedMatch) {
+                const list = ensureList("ul");
                 const item = document.createElement("li");
-                appendInlineFormatting(item, bullet[1]);
-                bulletList.append(item);
+                appendInlineFormatting(item, unorderedMatch[1], { highlightLeadingLabel: true });
+                list.append(item);
                 return;
             }
 
-            bulletList = null;
+            const orderedMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+            if (orderedMatch) {
+                const list = ensureList("ol");
+                const item = document.createElement("li");
+                appendInlineFormatting(item, orderedMatch[1], { highlightLeadingLabel: true });
+                list.append(item);
+                return;
+            }
+
+            currentList = null;
+            currentListType = null;
             const paragraph = document.createElement("p");
             paragraph.className = "travel-guide-answer-paragraph";
-            appendInlineFormatting(paragraph, trimmed.replace(/^#{1,6}\s+/, ""));
+            appendInlineFormatting(paragraph, trimmed);
             container.append(paragraph);
         });
     }
@@ -174,8 +221,19 @@ document.addEventListener("DOMContentLoaded", () => {
         sources.forEach((source) => {
             const item = document.createElement("span");
             item.className = "travel-guide-source";
-            item.textContent = cleanSourceName(source.title);
             item.title = `${source.title || "Source"}, page ${source.page || "?"}`;
+
+            const titleSpan = document.createElement("span");
+            titleSpan.className = "travel-guide-source-title";
+            titleSpan.textContent = cleanSourceName(source.title);
+            item.append(titleSpan);
+
+            if (source.page !== undefined && source.page !== null && source.page !== "") {
+                const pageSpan = document.createElement("span");
+                pageSpan.className = "travel-guide-source-page";
+                pageSpan.textContent = `p. ${source.page}`;
+                item.append(pageSpan);
+            }
             sourceList.append(item);
         });
 

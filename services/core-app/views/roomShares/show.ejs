@@ -1,7 +1,26 @@
 <% layout('layouts/boilerplate') -%>
-<% const poolNights = Math.max(1, Math.min(14, Math.ceil((new Date(pool.checkOut) - new Date(pool.checkIn)) / 86400000))); %>
-<% const poolLocationLabel = pool.listing ? `${pool.listing.location}, ${pool.listing.country}` : (pool.destination || 'Flexible Destination'); %>
-<% const canCancelPool = (isInitiator && pool.status !== 'cancelled') || (isPaidMember && ['locked', 'partially_booked'].includes(pool.status)); %>
+<link rel="stylesheet" href="/css/room-shares.css">
+<%
+  const poolNights = Math.max(1, Math.min(14, Math.ceil((new Date(pool.checkOut) - new Date(pool.checkIn)) / 86400000)));
+  const poolLocationLabel = pool.listing ? `${pool.listing.location}, ${pool.listing.country}` : (pool.destination || 'Flexible Destination');
+  const canCancelPool = (isInitiator && pool.status !== 'cancelled') || (isPaidMember && ['locked', 'partially_booked'].includes(pool.status));
+  const paidPct = pool.totalPrice > 0 ? Math.min(100, Math.round((Number(paymentSummary.paidAmount || 0) / Number(pool.totalPrice)) * 100)) : 0;
+  let statusBadgeClass = 'bg-dark text-white';
+  let statusLabel = pool.status.toUpperCase();
+  if (pool.status === 'confirmed') {
+    statusBadgeClass = 'bg-success text-white';
+    statusLabel = 'CONFIRMED & ROOM ALLOTTED';
+  } else if (pool.status === 'partially_booked') {
+    statusBadgeClass = 'bg-warning text-dark';
+    statusLabel = 'PARTIALLY BOOKED — ROOM NOT ALLOTTED';
+  } else if (pool.status === 'locked') {
+    statusBadgeClass = 'bg-info text-dark';
+    statusLabel = 'LOCKED — AWAITING SPLIT PAYMENTS';
+  } else if (pool.status === 'cancelled') {
+    statusBadgeClass = 'bg-danger text-white';
+    statusLabel = 'CANCELLED';
+  }
+%>
 <div id="wl-chat-context"
   data-listing-id="<%= pool.listing ? pool.listing._id : '' %>"
   data-days="<%= poolNights %>"
@@ -15,101 +34,97 @@
   data-can-chat="<%= canChat ? '1' : '0' %>"
   data-curr-user="<%= currUser ? currUser.username : '' %>"
   hidden></div>
-<div class="container mt-4 mb-5">
-  <div class="mb-3">
-    <a href="/room-shares" class="text-decoration-none text-secondary small"><i class="fa-solid fa-arrow-left me-1"></i>Back to Room Shares</a>
-  </div>
 
-  <div class="row g-4">
-    <!-- Left Column: Stay & Cost Breakdown + Participants -->
+<div class="container rs-page">
+  <nav class="mb-3" aria-label="Breadcrumb">
+    <a href="/room-shares" class="rs-back-link">
+      <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+      <span>Back to Room Shares</span>
+    </a>
+  </nav>
+
+  <div class="row g-4 align-items-start">
+    <!-- Left Column: Stay Breakdown, Stay Picker & Companions -->
     <div class="col-lg-7">
-      <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border border-light-subtle mb-4">
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+      <!-- Pool Summary Card -->
+      <section class="rs-surface p-4 mb-4" aria-label="Room share overview">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
           <div>
-            <%
-              let statusBadgeClass = 'bg-primary';
-              let statusLabel = pool.status.toUpperCase();
-              if (pool.status === 'confirmed') {
-                statusBadgeClass = 'bg-success';
-                statusLabel = 'CONFIRMED & ROOM ALLOTTED';
-              } else if (pool.status === 'partially_booked') {
-                statusBadgeClass = 'bg-warning text-dark';
-                statusLabel = 'PARTIALLY BOOKED — ROOM NOT ALLOTTED';
-              } else if (pool.status === 'locked') {
-                statusBadgeClass = 'bg-info text-dark';
-                statusLabel = 'LOCKED — AWAITING SPLIT PAYMENTS';
-              } else if (pool.status === 'cancelled') {
-                statusBadgeClass = 'bg-danger';
-                statusLabel = 'CANCELLED';
-              }
-            %>
-            <span class="badge rounded-pill px-3 py-1 mb-2 <%= statusBadgeClass %>">
-              Status: <%= statusLabel %>
-            </span>
-            <% if (pool.preferences && pool.preferences.category) { %>
-              <span class="badge bg-light text-dark border rounded-pill px-3 py-1 mb-2 ms-1"><%= pool.preferences.category %></span>
-            <% } %>
-            <h3 class="fw-bold mb-1"><%= pool.listing ? pool.listing.title : `Solo Trip Request: ${pool.destination || 'Shared Stay'}` %></h3>
-            <p class="text-muted small mb-0">
-              <i class="fa-solid fa-location-dot text-danger me-1"></i>
-              <%= poolLocationLabel %>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <span class="badge rounded-pill px-3 py-2 <%= statusBadgeClass %>">
+                Status: <%= statusLabel %>
+              </span>
+              <% if (pool.preferences && pool.preferences.category) { %>
+                <span class="rs-cat-pill"><%= pool.preferences.category %></span>
+              <% } %>
+            </div>
+            <h1 class="h3 fw-bold text-dark mb-1"><%= pool.listing ? pool.listing.title : `Solo Trip Request: ${pool.destination || 'Shared Stay'}` %></h1>
+            <p class="rs-card-location mb-0">
+              <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+              <span><%= poolLocationLabel %> &middot; <%= poolNights %> night<%= poolNights === 1 ? '' : 's' %></span>
             </p>
           </div>
           <% if (compatibility) { %>
-            <div class="text-end">
+            <div class="flex-shrink-0">
               <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fs-6">
-                <%= compatibility.score %>% Compatibility
+                <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i><%= compatibility.score %>% Compatibility
               </span>
             </div>
           <% } %>
         </div>
 
-        <div class="row g-3 bg-light rounded-3 p-3 border border-light-subtle mb-3">
-          <div class="col-sm-4">
-            <div class="text-muted small">Check-In</div>
-            <div class="fw-bold"><%= new Date(pool.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></div>
+        <div class="rs-metric-band mb-3">
+          <div>
+            <div class="rs-metric-label">Check-In</div>
+            <div class="rs-metric-val"><%= new Date(pool.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></div>
           </div>
-          <div class="col-sm-4">
-            <div class="text-muted small">Check-Out</div>
-            <div class="fw-bold"><%= new Date(pool.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></div>
+          <div>
+            <div class="rs-metric-label">Check-Out</div>
+            <div class="rs-metric-val"><%= new Date(pool.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></div>
           </div>
-          <div class="col-sm-4">
+          <div>
             <% if (pool.listing && pool.totalPrice > 0) { %>
-              <div class="text-muted small">Split Share / Person</div>
-              <div class="fw-bold text-success fs-5">&#8377;<%= Number(pool.pricePerPerson).toLocaleString('en-IN') %></div>
-              <div class="text-muted small">Total stay: &#8377;<%= Number(pool.totalPrice).toLocaleString('en-IN') %> (incl. GST)</div>
+              <div class="rs-metric-label">Split Share / Person</div>
+              <div class="rs-metric-val text-success fs-5">&#8377;<%= Number(pool.pricePerPerson).toLocaleString('en-IN') %></div>
+              <div class="text-muted small">Total: &#8377;<%= Number(pool.totalPrice).toLocaleString('en-IN') %> incl. GST</div>
             <% } else { %>
-              <div class="text-muted small">Target Budget / Person</div>
-              <div class="fw-bold text-primary fs-6"><%= pool.pricePerPerson > 0 ? `~₹${Number(pool.pricePerPerson).toLocaleString('en-IN')}` : 'Flexible / Decide in chat' %></div>
+              <div class="rs-metric-label">Target Budget / Person</div>
+              <div class="rs-metric-val text-primary"><%= pool.pricePerPerson > 0 ? `~₹${Number(pool.pricePerPerson).toLocaleString('en-IN')}` : 'Decide in chat' %></div>
               <div class="text-muted small">Select a stay below once matched</div>
             <% } %>
           </div>
         </div>
 
-        <div class="d-flex flex-wrap gap-2 small mb-2">
-          <span class="badge bg-light text-dark border rounded-pill px-3 py-2">Companion Rule: <%= pool.preferences.companionGender === 'same_gender' ? 'Same Gender' : 'Any Gender' %></span>
-          <span class="badge bg-light text-dark border rounded-pill px-3 py-2">Smoking: <%= pool.preferences.smokingPreference.replace('_', ' ') %></span>
-          <span class="badge bg-light text-dark border rounded-pill px-3 py-2">Schedule: <%= pool.preferences.sleepSchedule.replace('_', ' ') %></span>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <span class="rs-pref-pill"><i class="fa-solid fa-user-check text-danger" aria-hidden="true"></i><%= pool.preferences.companionGender === 'same_gender' ? 'Same Gender Only' : 'Any Gender' %></span>
+          <span class="rs-pref-pill"><i class="fa-solid fa-ban-smoking text-secondary" aria-hidden="true"></i>Smoking: <%= pool.preferences.smokingPreference.replace('_', ' ') %></span>
+          <span class="rs-pref-pill"><i class="fa-regular fa-moon text-secondary" aria-hidden="true"></i>Schedule: <%= pool.preferences.sleepSchedule.replace('_', ' ') %></span>
         </div>
+
         <% if (pool.preferences.note) { %>
-          <p class="text-secondary small mt-2 mb-0"><i class="fa-solid fa-quote-left me-1 text-muted"></i><%= pool.preferences.note %></p>
+          <div class="rs-note-quote">
+            <i class="fa-solid fa-quote-left me-2 text-danger" aria-hidden="true"></i><%= pool.preferences.note %>
+          </div>
         <% } %>
 
         <% if (pool.status === 'partially_booked') { %>
           <div class="alert alert-warning rounded-3 mt-3 mb-0 border-warning-subtle">
-            <div class="fw-bold mb-1">
-              <i class="fa-solid fa-hourglass-half me-1"></i>Partially Booked &mdash; Room Not Allotted Yet
+            <div class="d-flex justify-content-between align-items-center fw-bold mb-2">
+              <span><i class="fa-solid fa-hourglass-half me-1" aria-hidden="true"></i>Partially Booked &mdash; Room Not Allotted Yet</span>
+              <span><%= paidPct %>% collected</span>
+            </div>
+            <div class="progress mb-2" style="height: 8px;" role="progressbar" aria-label="Split payment progress" aria-valuenow="<%= paidPct %>" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress-bar bg-warning" style="width: <%= paidPct %>%;"></div>
             </div>
             <p class="small mb-0">
               <strong><%= paymentSummary.paidCount %> of <%= paymentSummary.acceptedCount %></strong> companions paid
               (<strong>&#8377;<%= Number(paymentSummary.paidAmount).toLocaleString('en-IN') %></strong> of &#8377;<%= Number(pool.totalPrice).toLocaleString('en-IN') %>).
-              The room will be officially allotted and confirmed only after all members complete payment.
-              If a companion is not responding, any paid member can cancel with a reason for a full refund.
+              The room is officially allotted once all members pay. Any paid member can cancel with a reason for a full refund.
             </p>
           </div>
         <% } else if (pool.status === 'cancelled') { %>
           <div class="alert alert-danger rounded-3 mt-3 mb-0">
-            <div class="fw-bold mb-1"><i class="fa-solid fa-circle-xmark me-1"></i>Request Cancelled &amp; Paid Shares Refunded</div>
+            <div class="fw-bold mb-1"><i class="fa-solid fa-circle-xmark me-1" aria-hidden="true"></i>Request Cancelled &amp; Paid Shares Refunded</div>
             <% if (pool.cancellationReason) { %>
               <div class="small"><strong>Reason:</strong> <%= pool.cancellationReason %></div>
             <% } %>
@@ -119,23 +134,25 @@
           </div>
         <% } else if (pool.booking) { %>
           <div class="alert alert-success rounded-3 mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span><i class="fa-solid fa-circle-check me-2"></i>All companions paid! Shared room is allotted and confirmed.</span>
-            <a href="/bookings/<%= pool.booking %>/receipt" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">View Receipt</a>
+            <span><i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>All companions paid! Shared room is allotted and confirmed.</span>
+            <a href="/bookings/<%= pool.booking %>/receipt" class="btn btn-success rounded-pill px-3 fw-semibold" style="min-height: 40px; display: inline-flex; align-items: center;">View Receipt</a>
           </div>
         <% } %>
-      </div>
+      </section>
 
+      <!-- Organizer Stay Picker -->
       <% if (isInitiator && pool.status === 'open' && typeof destinationStays !== 'undefined' && destinationStays.length > 0) { %>
-        <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border border-danger-subtle mb-4">
-          <h5 class="fw-bold mb-1">
-            <i class="fa-solid fa-hotel text-danger me-2"></i><%= pool.listing ? 'Change Selected Stay' : `Pick a Stay in ${pool.destination || 'Your Destination'}` %>
-          </h5>
-          <p class="text-muted small mb-3">Once you and your matched companion agree in chat, choose the <strong>State &rarr; City &rarr; Stay</strong> to calculate exact split payments per account.</p>
+        <section class="rs-surface rs-compose-card p-4 mb-4" aria-label="Pick a stay for your room share">
+          <span class="rs-section-kicker">Step 2 &middot; Organizer Action</span>
+          <h2 class="h5 fw-bold mb-1 text-dark">
+            <i class="fa-solid fa-hotel text-danger me-2" aria-hidden="true"></i><%= pool.listing ? 'Change Selected Stay' : `Pick a Stay in ${pool.destination || 'Your Destination'}` %>
+          </h2>
+          <p class="text-muted small mb-3">Once you and your matched companion agree in chat, choose <strong>State &rarr; City &rarr; Stay</strong> to calculate exact split payments per account.</p>
           <form action="/room-shares/<%= pool._id %>/select-stay" method="POST" class="row g-2 align-items-end" id="selectStayCascadingForm">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="col-md-3">
-              <label for="stayFilterState" class="form-label small fw-semibold mb-1">1. State</label>
-              <select id="stayFilterState" class="form-select rounded-3">
+              <label for="stayFilterState" class="form-label rs-form-label">1. State</label>
+              <select id="stayFilterState" class="form-select rs-control">
                 <option value="">Choose state...</option>
                 <% (locationTree && locationTree.states || []).forEach(function(stName) { %>
                   <option value="<%= stName %>" <%= initialStaySelection && initialStaySelection.state === stName ? 'selected' : '' %>><%= stName %></option>
@@ -143,176 +160,216 @@
               </select>
             </div>
             <div class="col-md-3">
-              <label for="stayFilterCity" class="form-label small fw-semibold mb-1">2. City</label>
-              <select id="stayFilterCity" class="form-select rounded-3" <%= initialStaySelection && initialStaySelection.state ? '' : 'disabled' %>>
+              <label for="stayFilterCity" class="form-label rs-form-label">2. City</label>
+              <select id="stayFilterCity" class="form-select rs-control" <%= initialStaySelection && initialStaySelection.state ? '' : 'disabled' %>>
                 <option value="">Select a state first...</option>
               </select>
             </div>
             <div class="col-md-4">
-              <label for="selectDestinationStay" class="form-label small fw-semibold mb-1">3. Available Stays</label>
-              <select id="selectDestinationStay" name="listingId" class="form-select rounded-3" required disabled>
+              <label for="selectDestinationStay" class="form-label rs-form-label">3. Available Stays</label>
+              <select id="selectDestinationStay" name="listingId" class="form-select rs-control" required disabled>
                 <option value="">Select state &amp; city first...</option>
               </select>
             </div>
             <div class="col-md-2 d-grid">
-              <button type="submit" class="btn btn-danger rounded-pill fw-semibold">
-                <i class="fa-solid fa-check me-1"></i>Attach Stay
+              <button type="submit" class="rs-btn-primary w-100 px-2">
+                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                <span>Attach</span>
               </button>
             </div>
           </form>
-        </div>
+        </section>
       <% } %>
 
-      <!-- Accepted Participants Roster -->
-      <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border border-light-subtle mb-4">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-          <h5 class="fw-bold mb-0">Group Companions (<%= accepted.length %>/<%= pool.maxParticipants %>)</h5>
+      <!-- Accepted Companions Roster -->
+      <section class="rs-surface p-4 mb-4" aria-label="Group companions roster">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom">
+          <h2 class="h5 fw-bold mb-0 text-dark">Group Companions (<%= accepted.length %>/<%= pool.maxParticipants %>)</h2>
           <% if (pool.totalPrice > 0) { %>
             <span class="small fw-semibold text-secondary">Paid: &#8377;<%= Number(paymentSummary.paidAmount).toLocaleString('en-IN') %> / &#8377;<%= Number(pool.totalPrice).toLocaleString('en-IN') %></span>
           <% } %>
         </div>
-        <% accepted.forEach(function(p) { %>
-          <div class="d-flex justify-content-between align-items-center border-bottom py-2">
-            <div>
-              <div class="fw-semibold">
-                @<%= p.user ? p.user.username : 'traveller' %>
-                <% if (p.role === 'initiator') { %><span class="badge bg-dark-subtle text-dark ms-1">Organizer</span><% } %>
-                <% if (p.user && p.user.emailVerified) { %><i class="fa-solid fa-circle-check text-success ms-1" title="Verified Email"></i><% } %>
+
+        <div>
+          <% accepted.forEach(function(p) { %>
+            <% const handle = p.user ? p.user.username : 'traveller'; %>
+            <div class="rs-roster-row">
+              <div class="d-flex align-items-center gap-3 min-w-0">
+                <span class="rs-avatar-badge <%= p.role === 'initiator' ? 'is-organizer' : '' %>" aria-hidden="true">
+                  <%= handle.charAt(0).toUpperCase() %>
+                </span>
+                <div class="min-w-0">
+                  <div class="fw-semibold text-dark text-truncate">
+                    @<%= handle %>
+                    <% if (p.role === 'initiator') { %>
+                      <span class="badge bg-dark-subtle text-dark ms-1">Organizer</span>
+                    <% } %>
+                    <% if (p.user && p.user.emailVerified) { %>
+                      <i class="fa-solid fa-circle-check text-success ms-1" title="Verified Email" aria-label="Verified Email"></i>
+                    <% } %>
+                  </div>
+                  <div class="text-muted small">
+                    <%= pool.totalPrice > 0 ? `Share Due: ₹${Number(p.amountDue || pool.pricePerPerson).toLocaleString('en-IN')}` : 'Stay & split pending' %>
+                  </div>
+                </div>
               </div>
-              <div class="text-muted small">
-                <%= pool.totalPrice > 0 ? `Share Due: ₹${Number(p.amountDue || pool.pricePerPerson).toLocaleString('en-IN')}` : 'Stay & split pending' %>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <span class="badge rounded-pill px-3 py-2 <%= p.paymentStatus === 'paid' ? 'bg-success' : (p.paymentStatus === 'refunded' ? 'bg-secondary' : 'bg-warning text-dark') %>">
+                  <%= p.paymentStatus.toUpperCase() %>
+                </span>
+                <% if (currUser && p.user && p.user._id.equals(currUser._id) && p.role !== 'initiator' && pool.status === 'open') { %>
+                  <form action="/room-shares/<%= pool._id %>/participants/<%= p._id %>?_method=PATCH" method="POST" class="m-0">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <input type="hidden" name="action" value="leave">
+                    <button type="submit" class="btn btn-outline-danger rounded-pill px-3" style="min-height: 40px;">Leave</button>
+                  </form>
+                <% } %>
               </div>
             </div>
-            <div class="d-flex align-items-center gap-2">
-              <span class="badge rounded-pill <%= p.paymentStatus === 'paid' ? 'bg-success' : (p.paymentStatus === 'refunded' ? 'bg-secondary' : 'bg-warning text-dark') %>">
-                <%= p.paymentStatus.toUpperCase() %>
-              </span>
-              <% if (currUser && p.user && p.user._id.equals(currUser._id) && p.role !== 'initiator' && pool.status === 'open') { %>
-                <form action="/room-shares/<%= pool._id %>/participants/<%= p._id %>?_method=PATCH" method="POST" class="m-0">
-                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                  <input type="hidden" name="action" value="leave">
-                  <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill">Leave</button>
-                </form>
-              <% } %>
-            </div>
-          </div>
-        <% }); %>
+          <% }); %>
+        </div>
 
         <% if (isInitiator && pendingRequests.length > 0 && pool.status === 'open') { %>
-          <h6 class="fw-bold mt-4 mb-2 text-secondary">Pending Join Requests (<%= pendingRequests.length %>)</h6>
+          <h3 class="h6 fw-bold mt-4 mb-3 text-secondary">Pending Join Requests (<%= pendingRequests.length %>)</h3>
           <% pendingRequests.forEach(function(reqPart) { %>
-            <div class="border rounded-3 p-3 mb-2 bg-light">
-              <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div class="rs-form-step mb-2">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
                 <div>
-                  <div class="fw-semibold">@<%= reqPart.user ? reqPart.user.username : 'traveller' %></div>
-                  <p class="small text-muted mb-1"><%= reqPart.introMessage || 'Interested in splitting this room share.' %></p>
+                  <div class="fw-bold text-dark">@<%= reqPart.user ? reqPart.user.username : 'traveller' %></div>
+                  <p class="small text-secondary mb-0"><%= reqPart.introMessage || 'Interested in splitting this room share.' %></p>
                 </div>
                 <div class="d-flex gap-2">
                   <form action="/room-shares/<%= pool._id %>/participants/<%= reqPart._id %>?_method=PATCH" method="POST" class="m-0">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="action" value="accept">
-                    <button type="submit" class="btn btn-success btn-sm rounded-pill px-3">Accept</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-3 fw-semibold" style="min-height: 44px;">Accept</button>
                   </form>
                   <form action="/room-shares/<%= pool._id %>/participants/<%= reqPart._id %>?_method=PATCH" method="POST" class="m-0">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="action" value="reject">
-                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">Decline</button>
+                    <button type="submit" class="btn btn-outline-danger rounded-pill px-3 fw-semibold" style="min-height: 44px;">Decline</button>
                   </form>
                 </div>
               </div>
             </div>
           <% }); %>
         <% } %>
-      </div>
+      </section>
     </div>
 
     <!-- Right Column: Actions & Live Companion Chat -->
-    <div class="col-lg-5">
-      <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border border-light-subtle mb-4">
-        <h5 class="fw-bold mb-3">Actions &amp; Split Booking</h5>
+    <div class="col-lg-5 rs-sticky-side">
+      <!-- Actions & Split Booking -->
+      <section class="rs-surface p-4 mb-4" aria-label="Actions and split booking">
+        <h2 class="h5 fw-bold mb-3 text-dark">Actions &amp; Split Booking</h2>
 
         <% if (!currUser) { %>
-          <a href="/login" class="btn btn-danger rounded-pill w-100 fw-semibold">Log in to Chat &amp; Join</a>
+          <a href="/login" class="rs-btn-primary w-100">Log in to Chat &amp; Join</a>
         <% } else if (isInitiator) { %>
           <% if (pool.status === 'open') { %>
             <form action="/room-shares/<%= pool._id %>/lock" method="POST" class="mb-2">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" class="btn btn-dark rounded-pill w-100 fw-semibold" <%= (accepted.length < 2 || !pool.listing) ? 'disabled' : '' %>>
-                <i class="fa-solid fa-lock me-1"></i>Lock Group &amp; Start Split Payment
+              <button type="submit" class="rs-btn-dark w-100" <%= (accepted.length < 2 || !pool.listing) ? 'disabled' : '' %>>
+                <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                <span>Lock Group &amp; Start Split Payment</span>
               </button>
             </form>
             <% if (!pool.listing) { %>
-              <p class="small text-danger mb-2">Attach a stay on the left before locking for split payment.</p>
+              <p class="small text-danger mb-0">Attach a stay on the left before locking for split payment.</p>
             <% } else if (accepted.length < 2) { %>
-              <p class="small text-muted mb-2">Accept at least 1 companion to enable split payment across both accounts.</p>
+              <p class="small text-muted mb-0">Accept at least 1 companion to enable split payment across both accounts.</p>
             <% } %>
           <% } %>
         <% } else if (!currentParticipant && pool.status === 'open') { %>
           <form action="/room-shares/<%= pool._id %>/join" method="POST">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="mb-3">
-              <label for="introMessage" class="form-label small fw-semibold">Short Intro to Organizer (Unlocks Chat)</label>
-              <textarea id="introMessage" name="introMessage" rows="2" maxlength="300" class="form-control rounded-3" placeholder="Hi! I'm also visiting on these dates and would like to chat about splitting the stay..."></textarea>
+              <label for="introMessage" class="form-label rs-form-label">Short Intro to Organizer (Unlocks Chat)</label>
+              <textarea id="introMessage" name="introMessage" rows="2" maxlength="300" class="form-control rs-control" placeholder="Hi! I'm also visiting on these dates and would like to chat about splitting the stay..."></textarea>
             </div>
-            <button type="submit" class="btn btn-danger rounded-pill w-100 fw-semibold">
-              <i class="fa-solid fa-handshake me-1"></i>Request to Join &amp; Chat <%= pool.pricePerPerson > 0 ? `(Est. ₹${Number(pool.pricePerPerson).toLocaleString('en-IN')})` : '' %>
+            <button type="submit" class="rs-btn-primary w-100">
+              <i class="fa-solid fa-handshake" aria-hidden="true"></i>
+              <span>Request to Join &amp; Chat <%= pool.pricePerPerson > 0 ? `(Est. ₹${Number(pool.pricePerPerson).toLocaleString('en-IN')})` : '' %></span>
             </button>
           </form>
         <% } else if (currentParticipant && currentParticipant.joinStatus === 'pending') { %>
-          <div class="alert alert-info small mb-2">Your join request was sent! Use the chat below to discuss the stay while awaiting organizer acceptance.</div>
+          <div class="alert alert-info small mb-2 rounded-3">
+            Your join request was sent! Use the live chat below to coordinate stay choice while awaiting organizer acceptance.
+          </div>
         <% } %>
 
         <% if (['locked', 'partially_booked'].includes(pool.status) && currentParticipant && currentParticipant.joinStatus === 'accepted' && currentParticipant.paymentStatus === 'unpaid') { %>
-          <a href="/room-shares/<%= pool._id %>/checkout" class="btn btn-success rounded-pill w-100 fw-semibold mt-2">
-            <i class="fa-solid fa-credit-card me-1"></i>Pay Your Split Share (&#8377;<%= Number(currentParticipant.amountDue).toLocaleString('en-IN') %>)
+          <a href="/room-shares/<%= pool._id %>/checkout" class="btn btn-success rounded-pill w-100 fw-semibold mt-2 d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px;">
+            <i class="fa-solid fa-credit-card" aria-hidden="true"></i>
+            <span>Pay Your Split Share (&#8377;<%= Number(currentParticipant.amountDue).toLocaleString('en-IN') %>)</span>
           </a>
         <% } else if (['locked', 'partially_booked'].includes(pool.status) && isPaidMember) { %>
-          <div class="alert alert-warning small mt-2 mb-0">
-            <i class="fa-solid fa-check-circle text-success me-1"></i>You have paid your share (&#8377;<%= Number(currentParticipant.amountDue).toLocaleString('en-IN') %>). Waiting for the remaining companion to pay before the room is allotted.
+          <div class="alert alert-warning small mt-2 mb-0 rounded-3">
+            <i class="fa-solid fa-circle-check text-success me-1" aria-hidden="true"></i>You paid your share (&#8377;<%= Number(currentParticipant.amountDue).toLocaleString('en-IN') %>). Waiting for the remaining companion to pay before the room is allotted.
           </div>
         <% } %>
 
         <% if (canCancelPool) { %>
           <button
             type="button"
-            class="btn btn-outline-danger rounded-pill w-100 btn-sm fw-semibold mt-3"
+            class="btn btn-outline-danger rounded-pill w-100 fw-semibold mt-3"
+            style="min-height: 44px;"
             data-bs-toggle="modal"
             data-bs-target="#cancelRoomShareModal"
           >
-            <i class="fa-solid fa-ban me-1"></i>Cancel Request &amp; Refund with Reason
+            <i class="fa-solid fa-ban me-1" aria-hidden="true"></i>Cancel Request &amp; Refund with Reason
           </button>
         <% } %>
-      </div>
+      </section>
 
       <!-- Companion Live Chat -->
-      <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border border-light-subtle">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <h5 class="fw-bold mb-0"><i class="fa-regular fa-comments text-danger me-2"></i>Companion Live Chat</h5>
-          <% if (canChat) { %><span class="badge bg-success-subtle text-success rounded-pill">Live</span><% } %>
+      <section class="rs-surface p-4" aria-label="Companion live chat">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 fw-bold mb-0 text-dark">
+            <i class="fa-regular fa-comments text-danger me-2" aria-hidden="true"></i>Companion Live Chat
+          </h2>
+          <% if (canChat) { %>
+            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2">
+              <span class="rs-live-dot" aria-hidden="true"></span>
+              <span>Live</span>
+            </span>
+          <% } %>
         </div>
+
         <% if (!canChat) { %>
-          <p class="text-muted small mb-0">Click <strong>Request to Join &amp; Chat</strong> above to unlock direct chat with the organizer before deciding on the stay and booking.</p>
+          <div class="rs-form-step mb-0">
+            <p class="text-secondary small mb-0">Click <strong>Request to Join &amp; Chat</strong> above to unlock direct real-time chat with the organizer before deciding on a stay.</p>
+          </div>
         <% } else { %>
-          <div id="poolChatMessages" class="bg-light rounded-3 p-3 mb-3 border border-light-subtle" style="max-height: 280px; overflow-y: auto;">
+          <div id="poolChatMessages" class="rs-chat-log mb-3" aria-live="polite">
             <% if (!pool.messages || pool.messages.length === 0) { %>
-              <p class="text-muted small mb-0" id="poolChatEmptyHint">No messages yet. Discuss dates, stay preference, and arrival plans here!</p>
+              <p class="text-muted small mb-0 my-auto text-center" id="poolChatEmptyHint">No messages yet. Discuss dates, stay preference, and arrival plans here.</p>
             <% } else { %>
               <% pool.messages.forEach(function(msg) { %>
-                <div class="mb-2" data-msg-id="<%= msg._id %>">
-                  <span class="fw-bold small">@<%= msg.sender ? msg.sender.username : 'member' %></span>
-                  <span class="text-muted" style="font-size: 0.72rem;"><%= new Date(msg.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) %></span>
-                  <div class="bg-white rounded-3 px-3 py-2 border small mt-1"><%= msg.text %></div>
+                <%
+                  const senderName = msg.sender ? msg.sender.username : 'member';
+                  const isSelfMsg = currUser && senderName === currUser.username;
+                %>
+                <div class="rs-msg-row <%= isSelfMsg ? 'is-self' : '' %>" data-msg-id="<%= msg._id %>">
+                  <div class="rs-msg-meta">
+                    <strong>@<%= senderName %></strong>
+                    <span><%= new Date(msg.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) %></span>
+                  </div>
+                  <div class="rs-msg-bubble"><%= msg.text %></div>
                 </div>
               <% }); %>
             <% } %>
           </div>
-          <form id="poolChatForm" action="/room-shares/<%= pool._id %>/messages" method="POST" class="d-flex gap-2">
+          <form id="poolChatForm" action="/room-shares/<%= pool._id %>/messages" method="POST" class="d-flex gap-2 align-items-center">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <input type="text" id="poolChatInput" name="text" class="form-control rounded-pill" placeholder="Chat about stay choice, check-in, or plans..." maxlength="500" required>
-            <button type="submit" class="btn btn-dark rounded-pill px-3"><i class="fa-solid fa-paper-plane"></i></button>
+            <label for="poolChatInput" class="visually-hidden">Message companions</label>
+            <input type="text" id="poolChatInput" name="text" class="form-control rs-control rounded-pill px-3" placeholder="Chat about stay choice, check-in, or plans..." maxlength="500" required>
+            <button type="submit" class="btn btn-dark rs-chat-send-btn px-3" aria-label="Send message">
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+            </button>
           </form>
         <% } %>
-      </div>
+      </section>
     </div>
   </div>
 </div>
@@ -325,12 +382,12 @@
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <div class="modal-header border-bottom-0 pb-0">
             <h5 class="modal-title fw-bold text-danger" id="cancelRoomShareModalLabel">
-              <i class="fa-solid fa-triangle-exclamation me-2"></i>Cancel Room Share &amp; Refund
+              <i class="fa-solid fa-triangle-exclamation me-2" aria-hidden="true"></i>Cancel Room Share &amp; Refund
             </h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <p class="small text-muted mb-3">
+            <p class="small text-secondary mb-3">
               Please select or write the reason for cancelling. Any paid split shares will be automatically refunded to the respective accounts.
             </p>
             <div class="d-flex flex-wrap gap-2 mb-3">
@@ -338,13 +395,13 @@
               <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill wl-cancel-preset">Companion did not pay split share in time</button>
               <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill wl-cancel-preset">Change in travel dates or plans</button>
             </div>
-            <label for="poolCancelReasonInput" class="form-label fw-semibold small">Cancellation Reason (Required)</label>
-            <textarea id="poolCancelReasonInput" name="cancellationReason" rows="3" minlength="5" maxlength="500" class="form-control rounded-3" placeholder="Explain why you are cancelling this room-share request..." required></textarea>
+            <label for="poolCancelReasonInput" class="form-label rs-form-label">Cancellation Reason (Required)</label>
+            <textarea id="poolCancelReasonInput" name="cancellationReason" rows="3" minlength="5" maxlength="500" class="form-control rs-control" placeholder="Explain why you are cancelling this room-share request..." required></textarea>
             <div class="invalid-feedback">Please provide a reason (at least 5 characters).</div>
           </div>
           <div class="modal-footer border-top-0 pt-0">
-            <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">Keep Request</button>
-            <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold">Confirm Cancel &amp; Refund</button>
+            <button type="button" class="btn btn-outline-secondary rounded-pill px-3" style="min-height: 44px;" data-bs-dismiss="modal">Keep Request</button>
+            <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" style="min-height: 44px;">Confirm Cancel &amp; Refund</button>
           </div>
         </form>
       </div>
@@ -385,14 +442,12 @@
     const chatForm = document.getElementById("poolChatForm");
     const chatInput = document.getElementById("poolChatInput");
 
-    // Real-Time Live Sync & Instant Messaging Engine
     const syncMeta = document.getElementById("roomShareSyncMeta");
     const poolId = syncMeta ? syncMeta.dataset.poolId : "<%= pool._id %>";
     let currentStateHash = syncMeta ? (syncMeta.dataset.stateHash || "") : "";
     const currentUsername = syncMeta ? (syncMeta.dataset.currUser || "") : "";
     let isSyncing = false;
 
-    // Track known message IDs
     const knownMessageIds = new Set();
     if (chatBox) {
       chatBox.querySelectorAll("[data-msg-id]").forEach((el) => {
@@ -407,8 +462,11 @@
       const emptyHint = document.getElementById("poolChatEmptyHint");
       if (emptyHint) emptyHint.remove();
 
+      const senderLabel = msg.sender || "member";
+      const isSelfMsg = Boolean(currentUsername && senderLabel === currentUsername);
+
       const row = document.createElement("div");
-      row.className = "mb-2";
+      row.className = `rs-msg-row${isSelfMsg ? " is-self" : ""}`;
       if (msg._id) {
         row.dataset.msgId = msg._id;
         knownMessageIds.add(msg._id);
@@ -418,24 +476,25 @@
         row.style.opacity = "0.75";
       }
 
-      const userSpan = document.createElement("span");
-      userSpan.className = "fw-bold small";
-      userSpan.textContent = `@${msg.sender || "member"} `;
+      const meta = document.createElement("div");
+      meta.className = "rs-msg-meta";
+
+      const userStrong = document.createElement("strong");
+      userStrong.textContent = `@${senderLabel}`;
 
       const timeSpan = document.createElement("span");
-      timeSpan.className = "text-muted";
-      timeSpan.style.fontSize = "0.72rem";
       timeSpan.textContent = msg.createdAt
         ? new Date(msg.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
         : "Just now";
 
+      meta.appendChild(userStrong);
+      meta.appendChild(timeSpan);
+
       const bubble = document.createElement("div");
-      bubble.className = "bg-white rounded-3 px-3 py-2 border small mt-1 shadow-sm";
-      bubble.style.wordBreak = "break-word";
+      bubble.className = "rs-msg-bubble";
       bubble.textContent = msg.text;
 
-      row.appendChild(userSpan);
-      row.appendChild(timeSpan);
+      row.appendChild(meta);
       row.appendChild(bubble);
       chatBox.appendChild(row);
       chatBox.scrollTop = chatBox.scrollHeight;
@@ -459,14 +518,11 @@
           return;
         }
 
-        // 1. Check if group booking status, stay, pricing, or participants changed
         if (currentStateHash && data.stateHash !== currentStateHash) {
-          console.log("[Wanderlust Sync] Pool state change detected! Auto-refreshing view...");
           window.location.reload();
           return;
         }
 
-        // 2. Check for incoming chat messages
         if (chatBox && Array.isArray(data.messages)) {
           let hasNew = false;
           data.messages.forEach((m) => {
@@ -480,13 +536,11 @@
           }
         }
       } catch (e) {
-        // Silently ignore temporary network hiccups
       } finally {
         isSyncing = false;
       }
     }
 
-    // Chat submit with instant optimistic rendering
     if (chatForm && chatInput) {
       chatForm.addEventListener("submit", async function (e) {
         e.preventDefault();
@@ -496,7 +550,6 @@
         const csrfField = chatForm.querySelector('input[name="_csrf"]');
         const csrfToken = csrfField ? csrfField.value : "";
 
-        // Optimistic UI: display message bubble immediately
         const optRow = appendSingleMessage({
           sender: currentUsername || "you",
           text: text,
@@ -535,10 +588,8 @@
       });
     }
 
-    // Auto-sync polling every 1.5 seconds (1500ms)
     setInterval(syncPoolState, 1500);
 
-    // Instant check when switching back to tab or unlocking phone
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         syncPoolState();

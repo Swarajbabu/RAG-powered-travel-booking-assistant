@@ -4,11 +4,17 @@
 <%
   const activeFilters = typeof filters !== 'undefined' && filters ? filters : {};
   const savedSet = new Set(typeof wishlistIds !== 'undefined' && Array.isArray(wishlistIds) ? wishlistIds : []);
-  const hasAdvancedFilters = Boolean(
-    activeFilters.minPrice || activeFilters.maxPrice || activeFilters.guests ||
-    activeFilters.checkIn || activeFilters.checkOut || activeFilters.sort ||
-    (Array.isArray(activeFilters.amenities) && activeFilters.amenities.length > 0)
-  );
+  const selectedAms = Array.isArray(activeFilters.amenities) ? activeFilters.amenities : [];
+  const activeFilterCount = [
+    activeFilters.minPrice,
+    activeFilters.maxPrice,
+    activeFilters.guests,
+    activeFilters.checkIn,
+    activeFilters.checkOut,
+    activeFilters.sort && activeFilters.sort !== 'newest' ? activeFilters.sort : ''
+  ].filter(Boolean).length + selectedAms.length;
+  const hasAdvancedFilters = activeFilterCount > 0;
+  const hasAnyFilter = Boolean(q || category || hasAdvancedFilters);
 %>
 
 <header class="listings-hero">
@@ -30,96 +36,96 @@
 
 <div id="filters-container">
     <div class="filters-scroll-wrapper">
-        <button class="scroll-btn scroll-left" onclick="scrollFilters(-1)">
-            <i class="fa-solid fa-chevron-left"></i>
+        <button type="button" class="scroll-btn scroll-left" onclick="scrollFilters(-1)" aria-label="Scroll categories left">
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
         </button>
 
-        <div class="filters" id="filters-list">
-            <a href="/listings" class="filter <%= !category ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-fire"></i>
+        <div class="filters" id="filters-list" role="navigation" aria-label="Stay categories">
+            <a href="/listings" class="filter <%= !category ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-fire" aria-hidden="true"></i>
                 <p>All stays</p>
             </a>
-            <a href="/listings?category=Rooms" class="filter <%= category === 'Rooms' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-bed"></i>
+            <a href="/listings?category=Rooms" class="filter <%= category === 'Rooms' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-bed" aria-hidden="true"></i>
                 <p>Rooms</p>
             </a>
-            <a href="/listings?category=Iconic%20Cities" class="filter <%= category === 'Iconic Cities' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-mountain-city"></i>
+            <a href="/listings?category=Iconic%20Cities" class="filter <%= category === 'Iconic Cities' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-mountain-city" aria-hidden="true"></i>
                 <p>Cities</p>
             </a>
-            <a href="/listings?category=Mountains" class="filter <%= category === 'Mountains' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-mountain"></i>
+            <a href="/listings?category=Mountains" class="filter <%= category === 'Mountains' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-mountain" aria-hidden="true"></i>
                 <p>Mountains</p>
             </a>
-            <a href="/listings?category=Castles" class="filter <%= category === 'Castles' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-fort-awesome"></i>
+            <a href="/listings?category=Castles" class="filter <%= category === 'Castles' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-fort-awesome" aria-hidden="true"></i>
                 <p>Castles</p>
             </a>
-            <a href="/listings?category=Amazing%20Pools" class="filter <%= category === 'Amazing Pools' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-person-swimming"></i>
+            <a href="/listings?category=Amazing%20Pools" class="filter <%= category === 'Amazing Pools' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-person-swimming" aria-hidden="true"></i>
                 <p>Pools</p>
             </a>
-            <a href="/listings?category=Camping" class="filter <%= category === 'Camping' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-campground"></i>
+            <a href="/listings?category=Camping" class="filter <%= category === 'Camping' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-campground" aria-hidden="true"></i>
                 <p>Camping</p>
             </a>
-            <a href="/listings?category=Farms" class="filter <%= category === 'Farms' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-cow"></i>
+            <a href="/listings?category=Farms" class="filter <%= category === 'Farms' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-cow" aria-hidden="true"></i>
                 <p>Farms</p>
             </a>
-            <a href="/listings?category=Arctic" class="filter <%= category === 'Arctic' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-snowflake"></i>
+            <a href="/listings?category=Arctic" class="filter <%= category === 'Arctic' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-snowflake" aria-hidden="true"></i>
                 <p>Arctic</p>
             </a>
-            <a href="/listings?category=Mansions" class="filter <%= category === 'Mansions' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-hotel"></i>
+            <a href="/listings?category=Mansions" class="filter <%= category === 'Mansions' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-hotel" aria-hidden="true"></i>
                 <p>Mansions</p>
             </a>
-            <a href="/listings?category=Caves" class="filter <%= category === 'Caves' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-mountain-sun"></i>
+            <a href="/listings?category=Caves" class="filter <%= category === 'Caves' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-mountain-sun" aria-hidden="true"></i>
                 <p>Caves</p>
             </a>
-            <a href="/listings?category=New" class="filter <%= category === 'New' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-key"></i>
+            <a href="/listings?category=New" class="filter <%= category === 'New' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-key" aria-hidden="true"></i>
                 <p>New</p>
             </a>
-            <a href="/listings?category=Play" class="filter <%= category === 'Play' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-gamepad"></i>
+            <a href="/listings?category=Play" class="filter <%= category === 'Play' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-gamepad" aria-hidden="true"></i>
                 <p>Play</p>
             </a>
-            <a href="/listings?category=Off-the-grid" class="filter <%= category === 'Off-the-grid' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-tree"></i>
+            <a href="/listings?category=Off-the-grid" class="filter <%= category === 'Off-the-grid' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-tree" aria-hidden="true"></i>
                 <p>Off-the-grid</p>
             </a>
-            <a href="/listings?category=Creative%20spaces" class="filter <%= category === 'Creative spaces' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-palette"></i>
+            <a href="/listings?category=Creative%20spaces" class="filter <%= category === 'Creative spaces' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-palette" aria-hidden="true"></i>
                 <p>Creative spaces</p>
             </a>
-            <a href="/listings?category=Houseboats" class="filter <%= category === 'Houseboats' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-ship"></i>
+            <a href="/listings?category=Houseboats" class="filter <%= category === 'Houseboats' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-ship" aria-hidden="true"></i>
                 <p>Houseboats</p>
             </a>
-            <a href="/listings?category=Yurts" class="filter <%= category === 'Yurts' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-tent"></i>
+            <a href="/listings?category=Yurts" class="filter <%= category === 'Yurts' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-tent" aria-hidden="true"></i>
                 <p>Yurts</p>
             </a>
-            <a href="/listings?category=Casas%20particulares" class="filter <%= category === 'Casas particulares' ? 'opacity-100 fw-bold border-bottom border-dark border-2' : '' %>">
-                <i class="fa-solid fa-house-chimney"></i>
+            <a href="/listings?category=Casas%20particulares" class="filter <%= category === 'Casas particulares' ? 'opacity-100 fw-bold' : '' %>">
+                <i class="fa-solid fa-house-chimney" aria-hidden="true"></i>
                 <p>Casas particulares</p>
             </a>
         </div>
 
-        <button class="scroll-btn scroll-right" onclick="scrollFilters(1)">
-            <i class="fa-solid fa-chevron-right"></i>
+        <button type="button" class="scroll-btn scroll-right" onclick="scrollFilters(1)" aria-label="Scroll categories right">
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
         </button>
     </div>
 
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button class="btn btn-outline-dark rounded-3 px-3 py-2 fw-medium btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#advancedFiltersPanel" aria-expanded="<%= hasAdvancedFilters ? 'true' : 'false' %>">
-            <i class="fa-solid fa-sliders me-1"></i>Filters
+    <div class="d-flex align-items-center gap-2 flex-wrap listings-controls">
+        <button class="btn btn-outline-dark fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#advancedFiltersPanel" aria-expanded="<%= hasAdvancedFilters ? 'true' : 'false' %>">
+            <i class="fa-solid fa-sliders me-1" aria-hidden="true"></i>Filters<% if (activeFilterCount > 0) { %><span class="listings-filter-badge"><%= activeFilterCount %></span><% } %>
         </button>
-        <button class="btn btn-dark rounded-3 px-3 py-2 fw-medium btn-sm" type="button" id="toggleMapViewBtn">
-            <i class="fa-solid fa-map-location-dot me-1"></i><span>Show map</span>
+        <button class="btn btn-dark fw-semibold" type="button" id="toggleMapViewBtn" aria-pressed="false">
+            <i class="fa-solid fa-map-location-dot me-1" aria-hidden="true"></i><span>Show map</span>
         </button>
         <div class="tax-toggle">
             <div class="form-check-reverse form-switch">
@@ -127,12 +133,17 @@
                 <label class="form-check-label" for="taxSwitch">Display total after taxes</label>
             </div>
         </div>
+        <% if (hasAnyFilter) { %>
+          <a href="/listings" class="btn btn-light listings-reset-link">
+            <i class="fa-solid fa-xmark me-1" aria-hidden="true"></i>Clear
+          </a>
+        <% } %>
     </div>
 </div>
 
 <!-- Collapsible Advanced Filters & Availability Bar -->
 <div class="collapse <%= hasAdvancedFilters ? 'show' : '' %> mt-3" id="advancedFiltersPanel">
-  <form action="/listings" method="GET" class="card border-0 shadow-sm rounded-4 p-3 p-md-4 bg-white border border-light-subtle">
+  <form action="/listings" method="GET" class="card border-0 shadow-sm rounded-4 p-3 p-md-4 bg-white border border-light-subtle listings-filters-form">
     <% if (typeof q !== 'undefined' && q) { %>
       <input type="hidden" name="q" value="<%= q %>">
     <% } %>
@@ -141,16 +152,16 @@
     <% } %>
     <div class="row g-3 align-items-end">
       <div class="col-6 col-md-2">
-        <label class="form-label small fw-bold text-muted" for="minPrice">Min Price (&#8377;)</label>
-        <input type="number" min="0" class="form-control form-control-sm rounded-3" id="minPrice" name="minPrice" value="<%= activeFilters.minPrice || '' %>" placeholder="e.g. 1000">
+        <label class="form-label" for="minPrice">Min Price (&#8377;)</label>
+        <input type="number" min="0" class="form-control" id="minPrice" name="minPrice" value="<%= activeFilters.minPrice || '' %>" placeholder="e.g. 1000">
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small fw-bold text-muted" for="maxPrice">Max Price (&#8377;)</label>
-        <input type="number" min="0" class="form-control form-control-sm rounded-3" id="maxPrice" name="maxPrice" value="<%= activeFilters.maxPrice || '' %>" placeholder="e.g. 15000">
+        <label class="form-label" for="maxPrice">Max Price (&#8377;)</label>
+        <input type="number" min="0" class="form-control" id="maxPrice" name="maxPrice" value="<%= activeFilters.maxPrice || '' %>" placeholder="e.g. 15000">
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small fw-bold text-muted" for="guestsFilter">Guests</label>
-        <select class="form-select form-select-sm rounded-3" id="guestsFilter" name="guests">
+        <label class="form-label" for="guestsFilter">Guests</label>
+        <select class="form-select" id="guestsFilter" name="guests">
           <option value="">Any</option>
           <% [1, 2, 4, 6, 8].forEach(function(g) { %>
             <option value="<%= g %>" <%= Number(activeFilters.guests) === g ? 'selected' : '' %>><%= g %>+ guests</option>
@@ -158,16 +169,16 @@
         </select>
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small fw-bold text-muted" for="checkInFilter">Check-In</label>
-        <input type="date" class="form-control form-control-sm rounded-3" id="checkInFilter" name="checkIn" value="<%= activeFilters.checkIn || '' %>">
+        <label class="form-label" for="checkInFilter">Check-In</label>
+        <input type="date" class="form-control" id="checkInFilter" name="checkIn" value="<%= activeFilters.checkIn || '' %>">
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small fw-bold text-muted" for="checkOutFilter">Check-Out</label>
-        <input type="date" class="form-control form-control-sm rounded-3" id="checkOutFilter" name="checkOut" value="<%= activeFilters.checkOut || '' %>">
+        <label class="form-label" for="checkOutFilter">Check-Out</label>
+        <input type="date" class="form-control" id="checkOutFilter" name="checkOut" value="<%= activeFilters.checkOut || '' %>">
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small fw-bold text-muted" for="sortFilter">Sort By</label>
-        <select class="form-select form-select-sm rounded-3" id="sortFilter" name="sort">
+        <label class="form-label" for="sortFilter">Sort By</label>
+        <select class="form-select" id="sortFilter" name="sort">
           <option value="newest" <%= !activeFilters.sort || activeFilters.sort === 'newest' ? 'selected' : '' %>>Newest</option>
           <option value="price_asc" <%= activeFilters.sort === 'price_asc' ? 'selected' : '' %>>Price: Low to High</option>
           <option value="price_desc" <%= activeFilters.sort === 'price_desc' ? 'selected' : '' %>>Price: High to Low</option>
@@ -175,19 +186,18 @@
       </div>
     </div>
 
-    <div class="mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <div class="d-flex flex-wrap gap-2">
-        <% const selectedAms = Array.isArray(activeFilters.amenities) ? activeFilters.amenities : []; %>
+    <div class="mt-3 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div class="listings-amenity-pills">
         <% (typeof amenitiesList !== 'undefined' ? amenitiesList.slice(0, 6) : []).forEach(function(am, idx) { %>
-          <div class="form-check form-check-inline m-0">
-            <input class="form-check-input" type="checkbox" name="amenity" value="<%= am %>" id="filter_am_<%= idx %>" <%= selectedAms.includes(am) ? 'checked' : '' %>>
-            <label class="form-check-label small" for="filter_am_<%= idx %>"><%= am %></label>
-          </div>
+          <label class="listings-amenity-pill" for="filter_am_<%= idx %>">
+            <input type="checkbox" name="amenity" value="<%= am %>" id="filter_am_<%= idx %>" <%= selectedAms.includes(am) ? 'checked' : '' %>>
+            <span><%= am %></span>
+          </label>
         <% }); %>
       </div>
       <div class="d-flex gap-2">
-        <a href="/listings" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold">Reset</a>
-        <button type="submit" class="btn btn-danger btn-sm rounded-pill px-4 fw-semibold">Apply Filters</button>
+        <a href="/listings" class="btn btn-light px-3 fw-semibold">Reset</a>
+        <button type="submit" class="btn btn-danger listings-apply-btn px-4 fw-semibold">Apply Filters</button>
       </div>
     </div>
   </form>
@@ -202,10 +212,10 @@
 <div id="listingsGridWrapper">
   <% if (!allListings || allListings.length === 0) { %>
     <div class="card border-0 shadow-sm p-5 text-center bg-white rounded-4 mt-4 border border-light-subtle">
-      <i class="fa-solid fa-magnifying-glass text-muted mb-3" style="font-size: 3rem;"></i>
-      <h4 class="fw-bold text-secondary">No Stays Match Your Filters</h4>
+      <i class="fa-solid fa-magnifying-glass text-muted mb-3" style="font-size: 3rem;" aria-hidden="true"></i>
+      <h2 class="h4 fw-bold text-secondary">No Stays Match Your Filters</h2>
       <p class="text-muted mb-3">Try clearing some filters or searching a different destination.</p>
-      <div><a href="/listings" class="btn btn-danger rounded-pill px-4 fw-semibold">Show All Stays</a></div>
+      <div><a href="/listings" class="btn btn-danger listings-apply-btn px-4 fw-semibold">Show All Stays</a></div>
     </div>
   <% } else { %>
     <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-4 mt-2" id="listingsGridRow">
@@ -223,14 +233,19 @@
           <% } %>
           <a href="/listings/<%= listing._id %>" class="listing-link">
             <article class="card listing-card">
-              <img src="<%= (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60' %>" class="card-img-top" alt="<%= listing.title %>" loading="lazy" decoding="async">
+              <div class="listing-card__media">
+                <img src="<%= (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60' %>" class="card-img-top" alt="<%= listing.title %>" loading="lazy" decoding="async">
+                <% if (listing.category) { %>
+                  <span class="listing-card__badge"><%= listing.category %></span>
+                <% } %>
+              </div>
               <div class="card-body">
                 <h2 class="listing-title"><%= listing.title %></h2>
                 <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><%= listing.location %>, <%= listing.country %></p>
                 <p class="listing-card-price">
                   <span class="listing-price" data-base-price="<%= Number(listing.price || 0) %>">&#8377; <%= Number(listing.price || 0).toLocaleString("en-IN") %></span>
                   <span class="price-period">/ night</span>
-                  <span class="tax-info text-muted small"> &middot; incl. taxes</span>
+                  <span class="tax-info"> &middot; incl. taxes</span>
                 </p>
               </div>
             </article>
@@ -394,12 +409,21 @@
         link.className = "listing-link";
         const card = document.createElement("article");
         card.className = "card listing-card";
+        const media = document.createElement("div");
+        media.className = "listing-card__media";
         const image = document.createElement("img");
         image.src = listing.image || "https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60";
         image.alt = listing.title || "Stay";
         image.className = "card-img-top";
         image.loading = "lazy";
         image.decoding = "async";
+        media.appendChild(image);
+        if (listing.category) {
+            const badge = document.createElement("span");
+            badge.className = "listing-card__badge";
+            badge.textContent = listing.category;
+            media.appendChild(badge);
+        }
         const body = document.createElement("div");
         body.className = "card-body";
         const title = document.createElement("h2");
@@ -421,12 +445,12 @@
         period.className = "price-period";
         period.textContent = " / night";
         const taxInfo = document.createElement("span");
-        taxInfo.className = "tax-info text-muted small";
+        taxInfo.className = "tax-info";
         taxInfo.style.display = showWithTax ? "inline" : "none";
         taxInfo.textContent = " · incl. taxes";
         priceLine.append(price, period, taxInfo);
         body.append(title, location, priceLine);
-        card.append(image, body);
+        card.append(media, body);
         link.appendChild(card);
         colDiv.appendChild(link);
         const wishBtn = colDiv.querySelector(".card-wishlist-btn");
@@ -531,11 +555,13 @@
             if (showingMap) {
                 mapWrapper.classList.add("d-none");
                 gridWrapper.classList.remove("d-none");
-                if (label) label.textContent = "Show Map";
+                toggleMapBtn.setAttribute("aria-pressed", "false");
+                if (label) label.textContent = "Show map";
             } else {
                 mapWrapper.classList.remove("d-none");
                 gridWrapper.classList.add("d-none");
-                if (label) label.textContent = "Show Grid";
+                toggleMapBtn.setAttribute("aria-pressed", "true");
+                if (label) label.textContent = "Show grid";
 
                 if (!browseMapInstance && typeof mapboxgl !== "undefined") {
                     const dataEl = document.getElementById("browseMapData");
