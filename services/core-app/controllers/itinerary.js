@@ -22,6 +22,7 @@ const ITINERARY_INTERESTS = [
     "Food", "Photography", "Shopping", "Wellness"
 ];
 
+
 const CATEGORY_INTEREST_MAP = {
     Mountains: ["Nature", "Adventure", "Photography"],
     Camping: ["Nature", "Adventure", "Photography"],
