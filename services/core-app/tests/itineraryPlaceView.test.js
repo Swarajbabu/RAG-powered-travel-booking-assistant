@@ -7,11 +7,11 @@ app.set("views", path.join(__dirname, "..", "views"));
 app.set("view engine", "ejs");
 app.engine("ejs", ejsMate);
 
-function renderPlace({ stop, swapOptions = [] }) {
+function renderPlace({ itinerary = { _id: "itinerary-id" }, day = { dayNumber: 1 }, stop, swapOptions = [] }) {
     return new Promise((resolve, reject) => {
         app.render("itineraries/place.ejs", {
-            itinerary: { _id: "itinerary-id" },
-            day: { dayNumber: 1 },
+            itinerary,
+            day,
             stop,
             swapOptions,
             title: "Test place",
@@ -165,5 +165,47 @@ describe("itinerary place details view", () => {
         const matches = html.match(/Adventure Gear<\/h3>/g) || [];
         expect(matches).toHaveLength(1);
         expect(html.match(/class="card itinerary-place-rec-card"/g) || []).toHaveLength(4);
+    });
+
+    test("renders a day and place quick-navigation selector when multiple days or stops exist", async () => {
+        const day1Stops = [
+            { order: 1, name: "Dal Lake", arrivalTime: "09:00", optional: false },
+            { order: 2, name: "Mughal Gardens", arrivalTime: "11:30", optional: false }
+        ];
+        const day2Stops = [
+            { order: 1, name: "Shankaracharya Temple", arrivalTime: "09:30", optional: false },
+            { order: 2, name: "Pari Mahal", optional: true }
+        ];
+        const html = await renderPlace({
+            itinerary: {
+                _id: "itin-123",
+                dayPlans: [
+                    { dayNumber: 1, stops: day1Stops },
+                    { dayNumber: 2, stops: day2Stops }
+                ]
+            },
+            day: { dayNumber: 2 },
+            stop: {
+                ...day2Stops[0],
+                category: "Heritage",
+                durationMins: 75,
+                foods: [],
+                photoSpots: [],
+                shoppingItems: [],
+                localFavorites: []
+            }
+        });
+
+        expect(html).toContain('id="placeNavDaySelect"');
+        expect(html).toContain('id="placeNavStopSelect"');
+        expect(html).not.toContain('id="placeNavGoBtn"');
+        expect(html).toContain("Day 1");
+        expect(html).toContain("Day 2");
+        expect(html).toContain("Dal Lake");
+        expect(html).toContain("Shankaracharya Temple");
+        expect(html).toContain("Pari Mahal (Optional)");
+        expect(html).not.toContain("Swap with an optional place");
+        expect(html).not.toContain("There are no unused optional places");
+        expect(getHeadingLevels(html)[0]).toBe(1);
     });
 });
