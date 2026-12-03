@@ -156,7 +156,7 @@
           const optionalStopCount = dayStops.filter(stop => stop.optional).length;
           const dayDescription = day.summary || day.description || (dayPreviewNames.length
             ? dayPreviewNames.join(' · ') + (extraPlannedCount ? ' +' + extraPlannedCount + ' more' : '') + (optionalStopCount ? ' · ' + optionalStopCount + ' optional ideas' : '')
-            : optionalStopCount ? optionalStopCount + ' optional ideas for a flexible day' : 'A flexible day in Manali.');
+            : optionalStopCount ? optionalStopCount + ' optional ideas for a flexible day' : 'A flexible day in ' + (itinerary.destination || 'your destination') + '.');
         %>
           <details class="itinerary-day-section wl-day-card" id="day-<%= day.dayNumber %>" aria-label="Day <%= day.dayNumber %>: <%= day.theme || ('Day ' + day.dayNumber) %>" <%= dayIndex === 0 ? 'open' : '' %>>
             <summary class="wl-day-summary">
@@ -173,27 +173,29 @@
               <i class="fa-solid fa-chevron-down wl-day-chevron" aria-hidden="true"></i>
             </summary>
             <div class="wl-day-content">
-              <div class="wl-day-toolbar">
-                <div class="wl-day-route-summary">
-                  <% if (day.estimatedDistanceKm > 0 || day.estimatedTravelMins > 0) { %>
-                    <i class="fa-solid fa-route me-1" aria-hidden="true"></i><%= day.estimatedDistanceKm %> km
-                    <span aria-hidden="true">&middot;</span><i class="fa-regular fa-clock me-1" aria-hidden="true"></i><%= day.estimatedTravelMins %> mins travel
-                  <% } else { %><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>Route estimate unavailable<% } %>
+              <div class="wl-day-meta-panel">
+                <div class="wl-day-toolbar">
+                  <div class="wl-day-route-summary">
+                    <% if (day.estimatedDistanceKm > 0 || day.estimatedTravelMins > 0) { %>
+                      <i class="fa-solid fa-route" aria-hidden="true"></i><span><%= day.estimatedDistanceKm %> km</span>
+                      <span aria-hidden="true">&middot;</span><i class="fa-regular fa-clock" aria-hidden="true"></i><span><%= day.estimatedTravelMins %> mins travel</span>
+                    <% } else { %><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Route estimate unavailable</span><% } %>
+                  </div>
+                  <% if (day.stops && day.stops.length) { %>
+                    <button type="button" class="btn btn-outline-danger btn-sm wl-planner-btn wl-planner-btn--sm wl-day-route-btn itinerary-no-print" data-day-number="<%= day.dayNumber %>">
+                      <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i>
+                      <span>Open in Maps</span>
+                    </button>
+                  <% } %>
                 </div>
-                <% if (day.stops && day.stops.length) { %>
-                  <button type="button" class="btn btn-outline-danger btn-sm wl-planner-btn wl-planner-btn--sm wl-day-route-btn itinerary-no-print" data-day-number="<%= day.dayNumber %>">
-                    <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i>
-                    <span>Open in Maps</span>
-                  </button>
-                <% } %>
-              </div>
-              <div class="wl-day-overview">
-                <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i><strong><%= plannedDayStops.length %></strong> planned</span>
-                <span><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><%= day.pace %> pace</span>
-                <span><i class="fa-regular fa-clock" aria-hidden="true"></i><%= day.plannedTimeMins %> / <%= day.availableTimeMins %> min</span>
-                <% if (day.estimatedCostRange) { %>
-                  <span class="wl-day-overview-cost"><i class="fa-solid fa-tag" aria-hidden="true"></i>INR <%= formatInr(day.estimatedCostRange.lowInr) %>&ndash;<%= formatInr(day.estimatedCostRange.highInr) %> / person</span>
-                <% } %>
+                <div class="wl-day-overview">
+                  <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i><strong><%= plannedDayStops.length %></strong> planned</span>
+                  <span><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><%= day.pace %> pace</span>
+                  <span><i class="fa-regular fa-clock" aria-hidden="true"></i><%= day.plannedTimeMins %> / <%= day.availableTimeMins %> min</span>
+                  <% if (day.estimatedCostRange) { %>
+                    <span class="wl-day-overview-cost"><i class="fa-solid fa-tag" aria-hidden="true"></i>INR <%= formatInr(day.estimatedCostRange.lowInr) %>&ndash;<%= formatInr(day.estimatedCostRange.highInr) %> / person</span>
+                  <% } %>
+                </div>
               </div>
 
               <% if (day.warnings && day.warnings.length) { %>

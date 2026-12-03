@@ -21,7 +21,7 @@
   const recommendationGroups = [
     { key: "food", title: "Food nearby", shortLabel: "Food", items: dedupeItems(stop.foods), icon: "fa-utensils", photoKind: "food" },
     { key: "photo", title: "Photo ideas", shortLabel: "Photo spot", items: dedupeItems(stop.photoSpots), icon: "fa-camera", photoKind: "scenery" },
-    { key: "shopping", title: "Shopping & favorites", shortLabel: "Local pick", items: dedupeItems([...(stop.shoppingItems || []), ...(stop.localFavorites || [])]), icon: "fa-bag-shopping", photoKind: "shopping" }
+    { key: "shopping", title: "Shopping & favorites", shortLabel: "Shopping", items: dedupeItems([...(stop.shoppingItems || []), ...(stop.localFavorites || [])]), icon: "fa-bag-shopping", photoKind: "shopping" }
   ];
   const visibleGroups = recommendationGroups.filter((group) => group.items.length > 0);
   const unifiedRecommendations = [];
@@ -42,7 +42,7 @@
   }
   const hasRecommendations = unifiedRecommendations.length > 0;
 %>
-<div class="itinerary-place-page mt-3 mb-5">
+<div class="itinerary-place-page itinerary-place-page--editorial mt-3 mb-5">
   <nav class="itinerary-place-breadcrumb mb-2" aria-label="Breadcrumb">
     <a href="/itineraries/<%= itinerary._id %>#day-<%= day.dayNumber %>" class="text-decoration-none">
       <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
@@ -81,30 +81,38 @@
         </div>
 
         <% if (stop.description) { %>
-          <p class="itinerary-place-hero__desc mb-2"><%= stop.description %></p>
-        <% } %>
-        <% if (stop.whyForYou) { %>
-          <p class="itinerary-place-hero__meta mb-2"><strong>Why this place:</strong> <%= stop.whyForYou %></p>
-        <% } %>
-        <p class="itinerary-place-hero__meta mb-2">
-          <i class="fa-solid fa-location-dot text-danger me-1" aria-hidden="true"></i>
-          <span><%= placeLocation %></span>
-        </p>
-        <% if (stop.whatToCarry && stop.whatToCarry.length) { %>
-          <p class="itinerary-place-hero__meta mb-2"><strong>Carry:</strong> <%= stop.whatToCarry.join(", ") %></p>
-        <% } %>
-        <% if (stop.tips) { %>
-          <p class="itinerary-place-hero__meta mb-2"><strong>Tip:</strong> <%= stop.tips %></p>
+          <p class="itinerary-place-hero__desc mb-3"><%= stop.description %></p>
         <% } %>
 
-        <p class="itinerary-place-hero__note mb-1">
-          Estimated visit: <%= stop.durationMins %> minutes. Place details and availability are unverified suggestions; check locally before travel.
-        </p>
-        <% if (stop.estimatedCostRange) { %>
-          <p class="itinerary-place-hero__note mb-2">
-            Estimated entry cost per person: <%= entryCostSummary %>
+        <div class="itinerary-place-hero__details">
+          <p class="itinerary-place-hero__meta">
+            <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+            <span><strong>Location:</strong> <%= placeLocation %></span>
           </p>
-        <% } %>
+          <% if (stop.whyForYou) { %>
+            <p class="itinerary-place-hero__meta">
+              <i class="fa-regular fa-compass" aria-hidden="true"></i>
+              <span><strong>Why this place:</strong> <%= stop.whyForYou %></span>
+            </p>
+          <% } %>
+          <% if (stop.whatToCarry && stop.whatToCarry.length) { %>
+            <p class="itinerary-place-hero__meta">
+              <i class="fa-solid fa-suitcase-rolling" aria-hidden="true"></i>
+              <span><strong>Carry:</strong> <%= stop.whatToCarry.join(", ") %></span>
+            </p>
+          <% } %>
+          <% if (stop.tips) { %>
+            <p class="itinerary-place-hero__meta">
+              <i class="fa-regular fa-lightbulb" aria-hidden="true"></i>
+              <span><strong>Tip:</strong> <%= stop.tips %></span>
+            </p>
+          <% } %>
+        </div>
+
+        <p class="itinerary-place-hero__note">
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+          <span>Estimated visit: <%= stop.durationMins %> minutes.<% if (stop.estimatedCostRange) { %> Entry: <%= entryCostSummary %> per person.<% } %> Place details and availability are unverified suggestions; check locally before travel.</span>
+        </p>
 
         <div class="itinerary-place-hero__actions">
           <a href="<%= placeDirectionsUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-danger wl-planner-btn">
@@ -192,24 +200,38 @@
     <% if (hasRecommendations) { %>
       <div class="itinerary-place-rec-bar" role="region" aria-label="Recommendation categories">
         <div class="itinerary-place-rec-bar__tabs">
-          <% visibleGroups.forEach(function(group, idx) { %>
+          <button
+            type="button"
+            class="itinerary-place-rec-tab is-active"
+            data-rec-filter="all"
+            aria-pressed="true">
+            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+            <span>All</span>
+            <span class="itinerary-place-rec-tab__count"><%= unifiedRecommendations.length %></span>
+          </button>
+          <% visibleGroups.forEach(function(group) { %>
             <button
               type="button"
-              class="itinerary-place-rec-tab <%= idx === 0 ? 'is-default' : '' %>"
+              class="itinerary-place-rec-tab"
               data-rec-filter="<%= group.key %>"
               aria-pressed="false">
               <i class="fa-solid <%= group.icon %>" aria-hidden="true"></i>
               <span><%= group.title %></span>
+              <span class="itinerary-place-rec-tab__count"><%= group.items.length %></span>
             </button>
           <% }); %>
         </div>
-        <button type="button" class="itinerary-place-rec-reset" data-rec-reset hidden>Show all</button>
+        <span class="visually-hidden" role="status" aria-live="polite" data-rec-status>Showing <%= unifiedRecommendations.length %> recommendations</span>
       </div>
 
-      <div class="itinerary-place-rec-grid" data-rec-grid>
-        <% unifiedRecommendations.forEach(function(entry) { %>
+      <div class="itinerary-place-rec-grid" data-rec-grid data-rec-count="<%= unifiedRecommendations.length %>">
+        <% unifiedRecommendations.forEach(function(entry, index) { %>
           <% const item = entry.item; %>
-          <article class="card itinerary-place-rec-card" data-rec-category="<%= entry.categoryKey %>" data-itinerary-photo-card>
+          <article
+            class="card itinerary-place-rec-card"
+            data-rec-category="<%= entry.categoryKey %>"
+            data-rec-pos="<%= index + 1 %>"
+            data-itinerary-photo-card>
             <div class="itinerary-place-rec-card__media">
               <img
                 src="<%= item.imageUrl || '/images/itinerary/' + entry.photoKind + '.jpg' %>"
@@ -221,6 +243,15 @@
                 <i class="fa-solid <%= entry.categoryIcon %>" aria-hidden="true"></i>
                 <span><%= entry.categoryBadge %></span>
               </span>
+              <% if (item.imageCreditUrl) { %>
+                <a
+                  class="itinerary-place-rec-card__credit"
+                  href="<%= item.imageCreditUrl %>"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="<%= item.imageCredit || 'Image source' %>"
+                  data-itinerary-photo-credit><%= item.imageCredit || "Image source" %></a>
+              <% } %>
             </div>
             <div class="card-body itinerary-place-rec-card__body">
               <h3 class="itinerary-place-rec-card__title"><%= item.name %></h3>
@@ -229,24 +260,16 @@
               <% } %>
               <div class="itinerary-place-rec-card__footer">
                 <p class="itinerary-place-rec-card__location">
-                  <i class="fa-solid fa-location-dot text-danger" aria-hidden="true"></i>
+                  <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
                   <span><%= item.locationName || item.name %></span>
                 </p>
-                <% if (item.imageCreditUrl) { %>
-                  <a
-                    class="itinerary-place-rec-card__credit"
-                    href="<%= item.imageCreditUrl %>"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="<%= item.imageCredit || 'Image source' %>"
-                    data-itinerary-photo-credit><%= item.imageCredit || "Image source" %></a>
-                <% } %>
                 <a
                   href="<%= item.directionsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.locationName || item.name)}` %>"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="btn btn-outline-danger btn-sm itinerary-place-rec-card__btn">
-                  <i class="fa-solid fa-location-arrow me-1" aria-hidden="true"></i>Get directions
+                  <i class="fa-solid fa-location-arrow" aria-hidden="true"></i>
+                  <span>Get directions</span>
                 </a>
               </div>
             </div>
