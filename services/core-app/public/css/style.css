@@ -998,42 +998,7 @@ body {
     font-size: 0.76rem;
 }
 
-.itinerary-place-hero__image {
-    display: block;
-    width: 100%;
-    height: 100%;
-    min-height: 280px;
-    object-fit: cover;
-}
-
-.itinerary-place-swap {
-    border: 1px solid var(--wl-border);
-    background: var(--wl-surface-muted);
-}
-
-.itinerary-place-swap__form {
-    min-width: min(100%, 360px);
-}
-
-.itinerary-place-swap__form .form-select {
-    min-width: min(100%, 220px);
-}
-
-.itinerary-place-recommendation-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-    gap: 1rem;
-}
-
-.itinerary-place-recommendation-group {
-    min-width: 0;
-}
-
-.itinerary-place-recommendation__image {
-    width: 100%;
-    height: 180px;
-    object-fit: cover;
-}
+/* Place detail overrides live in /css/itinerary.css */
 
 @media print {
     @page {

@@ -73,6 +73,15 @@ describe("itinerary place details view", () => {
         });
 
         expect(html).toContain("Kashi Vishwanath Temple");
+        expect(html).toContain("Visit time");
+        expect(html).toContain("90 minutes");
+        expect(html).toContain("Entry cost");
+        expect(html).toContain("Location");
+        expect(html).toContain("Category");
+        expect(html).toContain("Heritage");
+        expect(html).toContain("itinerary-place-facts-grid");
+        expect(html).toContain("itinerary-place-rec-grid");
+        expect(html).not.toContain("itinerary-place-recommendation-group");
         expect(html).toContain("Food nearby");
         expect(html).toContain("Kachori");
         expect(html).toContain("Photo ideas");
@@ -119,5 +128,35 @@ describe("itinerary place details view", () => {
         expect(html).not.toContain("<script>alert(1)</script>");
         expect(html).toContain("No nearby food, photo, or shopping suggestions");
         expect(html).not.toContain("Swap with an optional place");
+    });
+
+    test("deduplicates identical items mirrored across shoppingItems and localFavorites", async () => {
+        const sharedShoppingItem = {
+            name: "Adventure Gear",
+            description: "Rental gear for zip-line and paragliding.",
+            locationName: "Solang Valley adventure center"
+        };
+        const html = await renderPlace({
+            stop: {
+                order: 1,
+                name: "Solang Valley",
+                category: "Adventure",
+                durationMins: 120,
+                optional: false,
+                foods: [
+                    { name: "Kashmiri Dum Aloo", locationName: "Solang Valley cafe" },
+                    { name: "Kashmiri Chai", locationName: "Solang Valley cafe" }
+                ],
+                photoSpots: [
+                    { name: "Paragliding Launch Point", locationName: "Solang Valley" }
+                ],
+                shoppingItems: [sharedShoppingItem],
+                localFavorites: [{ ...sharedShoppingItem }]
+            }
+        });
+
+        const matches = html.match(/Adventure Gear<\/h3>/g) || [];
+        expect(matches).toHaveLength(1);
+        expect(html.match(/class="card itinerary-place-rec-card"/g) || []).toHaveLength(4);
     });
 });
