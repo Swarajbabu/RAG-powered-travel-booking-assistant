@@ -356,7 +356,42 @@
 }
 
 @media (max-width: 575.98px) {
+    .doc-page {
+        padding-top: 0.5rem;
+    }
+
+    .doc-hero {
+        padding: 1rem;
+        border-radius: 1rem;
+        margin-bottom: 0.875rem;
+    }
+
+    .doc-title-row {
+        align-items: flex-start;
+        gap: 0.65rem;
+    }
+
+    .doc-icon-badge {
+        width: 40px;
+        height: 40px;
+        font-size: 1rem;
+    }
+
+    .doc-highlights {
+        grid-template-columns: 1fr;
+    }
+
+    .doc-switcher {
+        margin-bottom: 1rem;
+    }
+
     .doc-section-card {
-        padding: 1.125rem;
+        padding: 1rem;
+    }
+
+    .doc-table thead th,
+    .doc-table tbody td {
+        padding: 0.6rem 0.7rem;
+        font-size: 0.85rem;
     }
 }

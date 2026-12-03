@@ -809,9 +809,11 @@
     .rs-hero {
         flex-direction: column;
         align-items: flex-start;
+        gap: 0.875rem;
     }
 
     .rs-hero-action {
+        min-width: 0;
         width: 100%;
     }
 
@@ -822,8 +824,26 @@
 
 @media (max-width: 575.98px) {
     .rs-hero {
-        padding: 1.3rem;
-        border-radius: 1.15rem;
+        margin: 0.35rem 0 1rem;
+        padding: 0.95rem 1rem;
+        border-radius: 1rem;
+        gap: 0.75rem;
+    }
+
+    .rs-hero-desc {
+        margin-top: 0.45rem;
+        font-size: 0.9375rem;
+    }
+
+    .rs-hero-action {
+        padding: 0.75rem;
+        border-radius: 0.875rem;
+    }
+
+    .rs-panel,
+    .rs-card .p-3,
+    .rs-card .p-4 {
+        padding: 1rem !important;
     }
 
     .rs-metric-band {
@@ -832,6 +852,13 @@
 
     .rs-meta-grid {
         grid-template-columns: 1fr;
+    }
+
+    .rs-btn-primary,
+    .rs-btn-secondary,
+    .rs-btn-dark {
+        width: 100%;
+        justify-content: center;
     }
 }
 

@@ -302,7 +302,11 @@
 @media (max-width: 991px) {
     .luxe-calendars-wrapper {
         grid-template-columns: 1fr;
-        gap: 1.5rem;
+        gap: 1.25rem;
+    }
+
+    .luxe-receipt-sticky {
+        position: static;
     }
 }
 
@@ -554,6 +558,36 @@
 @media (max-width: 576px) {
     .luxe-perks-grid {
         grid-template-columns: 1fr;
+    }
+
+    .luxe-date-selector-box {
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+        padding: 0.75rem;
+    }
+
+    .luxe-duration-arrow {
+        align-items: flex-start;
+        padding-left: 0.5rem;
+    }
+
+    .luxe-hero-preview {
+        height: 155px;
+    }
+
+    .luxe-receipt-body {
+        padding: 1.15rem;
+    }
+
+    .luxe-presets-container {
+        gap: 0.4rem;
+    }
+
+    .luxe-preset-btn,
+    .luxe-reset-btn {
+        min-height: 44px;
+        font-size: 0.8125rem;
+        padding: 0.35rem 0.75rem;
     }
 }
 

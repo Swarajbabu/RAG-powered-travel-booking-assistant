@@ -147,6 +147,16 @@
 @media (max-width: 576px) {
     .show-specs-strip {
         grid-template-columns: 1fr;
+        gap: 0.55rem;
+        padding: 0.75rem 0.9rem;
+    }
+    .reserve-card {
+        padding: 1.15rem;
+        border-radius: 1.1rem;
+    }
+    .rating-pill {
+        white-space: normal;
+        font-size: 0.85rem;
     }
     .mobile-no-border {
         border-left: none !important;
@@ -393,11 +403,16 @@
         display: none;
     }
     .gallery-main {
-        height: 280px;
+        height: 220px;
+    }
+    #map {
+        height: 250px;
     }
     .gallery-show-all-btn {
         right: 0.75rem;
         bottom: 0.75rem;
+        padding: 0.4rem 0.85rem;
+        font-size: 0.8125rem;
     }
 }
 

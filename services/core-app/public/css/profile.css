@@ -403,8 +403,17 @@
 
 @media (max-width: 575.98px) {
     .pf-section-card {
-        padding: 1.15rem;
-        border-radius: 1.1rem;
+        padding: 1rem;
+        border-radius: 1rem;
+    }
+
+    .pf-stat-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pf-stat-cell + .pf-stat-cell {
+        border-left: none;
+        border-top: 1px solid var(--wl-pf-divider);
     }
 
     .pf-save-bar {

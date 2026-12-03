@@ -333,11 +333,43 @@
 }
 
 @media (max-width: 575.98px) {
+    .adm-page {
+        padding-top: 0.5rem;
+    }
+
     .adm-hero {
-        padding: 1rem;
+        padding: 0.9rem 1rem;
+        gap: 0.75rem;
+        margin-bottom: 0.875rem;
+        border-radius: 1rem;
+    }
+
+    .adm-kpi-card {
+        padding: 0.875rem 1rem;
+    }
+
+    .adm-kpi-value {
+        font-size: 1.35rem;
     }
 
     .adm-filter-bar {
         flex-direction: column;
+        padding: 0.875rem;
+    }
+
+    .adm-filter-bar .adm-select,
+    .adm-filter-bar .adm-btn {
+        width: 100% !important;
+    }
+
+    .adm-action-group {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .adm-input-sm,
+    .adm-select-sm,
+    .adm-action-group .adm-btn {
+        width: 100%;
     }
 }

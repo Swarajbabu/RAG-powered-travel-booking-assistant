@@ -1,17 +1,16 @@
 <% layout("layouts/boilerplate") -%>
 
-<div class="container mt-5">
-  <div class="alert alert-danger text-center">
-
-    <h1>Error <%= err.statusCode || 500 %></h1>
-
-    <h4><%= err.message || "Something went wrong!" %></h4>
-
-    <hr>
-
-    <a href="/listings" class="btn btn-primary edit-btn">
-      Back to Home
-    </a>
-
+<div class="container py-4 py-md-5" style="max-width: 560px;">
+  <div class="card border shadow-sm rounded-4 p-4 p-md-5 text-center bg-white">
+    <div class="mx-auto mb-3 d-inline-grid" style="width: 56px; height: 56px; place-items: center; border-radius: 50%; background: #fff1f2; color: #c93640; font-size: 1.5rem;" aria-hidden="true">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+    </div>
+    <p class="text-uppercase fw-bold small mb-1" style="color: #8b3b34; letter-spacing: 0.08em;">Error <%= err.statusCode || 500 %></p>
+    <h1 class="h3 fw-bold text-dark mb-2">Something went wrong</h1>
+    <p class="text-secondary mb-4"><%= err.message || "An unexpected error occurred while processing your request." %></p>
+    <div class="d-grid d-sm-flex justify-content-sm-center gap-2">
+      <a href="/listings" class="btn btn-danger rounded-pill px-4 fw-semibold">Back to Explore</a>
+      <a href="/help" class="btn btn-outline-dark rounded-pill px-4 fw-semibold">Help Centre</a>
+    </div>
   </div>
 </div>

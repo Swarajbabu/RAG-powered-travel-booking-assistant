@@ -579,8 +579,20 @@ body.auth-body {
 }
 
 @media (max-width: 575.98px) {
+  .auth-viewport-shell {
+    padding: 0.625rem 0.75rem 1rem;
+  }
+  .auth-back-link {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8125rem;
+  }
   .auth-card-studio {
-    padding: 1.25rem;
+    padding: 1.125rem;
+    border-radius: 1.1rem;
+  }
+  .auth-card-studio input,
+  .auth-form-card input {
+    font-size: 1rem;
   }
   .auth-quick-row,
   .auth-fields-two-col {

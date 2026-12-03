@@ -373,3 +373,39 @@
         position: static;
     }
 }
+
+@media (max-width: 575.98px) {
+    .checkout-hero {
+        height: 170px;
+    }
+
+    .checkout-hero-overlay {
+        padding: 1rem;
+    }
+
+    .checkout-body,
+    .checkout-pay-card {
+        padding: 1.125rem;
+    }
+
+    .checkout-date-pills {
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+        padding: 0.85rem;
+    }
+
+    .checkout-date-pill-arrow {
+        transform: rotate(90deg);
+        justify-self: start;
+    }
+
+    .checkout-info-strip {
+        gap: 0.75rem;
+        padding: 0.75rem 0.9rem;
+        font-size: 0.875rem;
+    }
+
+    .checkout-pay-total-value {
+        font-size: 1.75rem;
+    }
+}

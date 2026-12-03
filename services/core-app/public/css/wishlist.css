@@ -115,6 +115,24 @@
     color: var(--wl-listings-ink, #1c1917);
 }
 
+@media (max-width: 575.98px) {
+    .wl-wish-card {
+        padding: 0.75rem;
+        border-radius: 1rem;
+    }
+
+    .wl-wish-actions {
+        flex-wrap: wrap;
+        margin-top: 0.65rem;
+        padding-top: 0.65rem;
+    }
+
+    .wl-wish-reserve-btn,
+    .wl-wish-view-btn {
+        flex: 1 1 130px;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .wl-wish-card,
     .wl-wish-reserve-btn,

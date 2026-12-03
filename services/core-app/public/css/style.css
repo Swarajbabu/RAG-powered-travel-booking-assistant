@@ -1940,22 +1940,31 @@ body {
     }
 }
 
+@media (max-width: 767.98px) {
+    .travel-guide-button {
+        right: 12px;
+        bottom: 72px;
+        width: 48px;
+        height: 48px;
+        padding: 0;
+        gap: 0;
+        justify-content: center;
+    }
+
+    .travel-guide-button > span:not(.travel-guide-button__icon) {
+        display: none;
+    }
+}
+
 @media (max-width: 575.98px) {
     .itinerary-review-metric--wide {
         grid-column: 1 / -1;
     }
 
-    .travel-guide-button {
-        right: 14px;
-        bottom: 76px;
-        padding: 0.5rem 1rem 0.5rem 0.5rem;
-        font-size: 0.875rem;
-    }
-
     .travel-guide-panel {
         left: 10px;
         right: 10px;
-        bottom: 134px;
+        bottom: 130px;
         width: auto;
         height: min(540px, calc(100vh - 168px));
         max-height: calc(100vh - 168px);
@@ -1990,9 +1999,9 @@ body {
         padding: 0.625rem 0.75rem 0.5rem;
     }
 
-    .card-img-top {
-        min-height: 18rem;
-        height: 18rem !important;
+    .card-img-top:not(.listing-card .card-img-top) {
+        min-height: 15rem;
+        height: 15rem !important;
     }
 }
 
@@ -2170,9 +2179,14 @@ body {
 }
 
 @media (max-width: 575.98px) {
+    .wl-editorial-navbar {
+        min-height: 3.75rem;
+        padding: 0.35rem 0 !important;
+    }
+
     .wl-main-content {
-        padding-top: 0.75rem;
-        padding-bottom: 1.5rem;
+        padding-top: 0.45rem;
+        padding-bottom: 1.25rem;
     }
 
     .wl-main-content h1 {

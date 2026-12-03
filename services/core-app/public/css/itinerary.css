@@ -1008,9 +1008,11 @@
     .wl-itineraries-hero {
         flex-direction: column;
         align-items: flex-start;
+        gap: 0.875rem;
     }
 
     .wl-itineraries-hero-action {
+        min-width: 0;
         width: 100%;
     }
 
@@ -1020,6 +1022,17 @@
 }
 
 @media (max-width: 575.98px) {
+    .wl-itineraries-hero {
+        margin: 0.35rem 0 1rem;
+        padding: 0.95rem 1rem;
+        border-radius: 1rem;
+    }
+
+    .wl-itineraries-hero-action {
+        padding: 0.75rem;
+        border-radius: 0.875rem;
+    }
+
     .wl-itineraries-grid {
         grid-template-columns: minmax(0, 1fr);
     }

@@ -1,5 +1,5 @@
 <% layout('layouts/boilerplate') -%>
-<link rel="stylesheet" href="/css/index.css?v=2">
+<link rel="stylesheet" href="/css/index.css?v=3">
 
 <%
   const activeFilters = typeof filters !== 'undefined' && filters ? filters : {};
@@ -130,7 +130,7 @@
         <div class="tax-toggle">
             <div class="form-check-reverse form-switch">
                 <input class="form-check-input" type="checkbox" role="switch" id="taxSwitch">
-                <label class="form-check-label" for="taxSwitch">Display total after taxes</label>
+                <label class="form-check-label" for="taxSwitch"><span class="d-none d-sm-inline">Display total after taxes</span><span class="d-sm-none">After taxes</span></label>
             </div>
         </div>
         <% if (hasAnyFilter) { %>
