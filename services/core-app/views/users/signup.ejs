@@ -6,7 +6,7 @@
     <!-- Brand Header -->
     <div class="auth-hero-content">
       <a href="/listings" class="auth-hero-brand" title="Return to Wanderlust Explore">
-        <div class="brand-icon">
+        <div class="brand-icon" aria-hidden="true">
           <i class="fa-solid fa-compass"></i>
         </div>
         <span class="brand-name">wanderlust</span>
@@ -17,30 +17,30 @@
     <!-- Center Hero Story -->
     <div class="auth-hero-content auth-hero-story">
       <div class="auth-hero-badge">
-        <i class="fa-solid fa-compass"></i> Discover the Extraordinary
+        <i class="fa-solid fa-compass" aria-hidden="true"></i> Discover the Extraordinary
       </div>
       <h1>
         Your journey into <span class="highlight-text">world-class escapes</span> starts here.
       </h1>
       <p>
-        Join over 500,000 mindful travelers discovering private islands, cliffside villas, and architectural wonders.
+        Join over 500,000 mindful travellers discovering private islands, cliffside villas, and architectural wonders.
       </p>
 
       <!-- Floating Testimonial Card -->
       <div class="auth-hero-testimonial">
         <div class="auth-testimonial-header">
           <span class="auth-testimonial-location">
-            <i class="fa-solid fa-location-dot text-danger"></i> Ubud, Bali &bull; Bamboo Eco Sanctuary
+            <i class="fa-solid fa-location-dot text-danger" aria-hidden="true"></i> Ubud, Bali &bull; Bamboo Eco Sanctuary
           </span>
           <span class="auth-testimonial-rating">
-            <i class="fa-solid fa-star"></i> 4.99
+            <i class="fa-solid fa-star" aria-hidden="true"></i> 4.99
           </span>
         </div>
         <p class="auth-testimonial-quote">
           "Wanderlust made our sabbatical getaway completely unforgettable. Checking in took seconds, and the stay exceeded every dream."
         </p>
         <div class="auth-testimonial-author">
-          <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=120&auto=format&fit=crop" alt="Marcus & Priya Chen">
+          <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=120&auto=format&fit=crop" alt="Marcus & Priya Chen" loading="lazy">
           <div>
             <div class="author-name">Marcus & Priya Chen</div>
             <div class="author-badge">Members &bull; 8 trips booked</div>
@@ -115,10 +115,10 @@
         <p>Unlock members-only rates, saved collections, and easy trip planning</p>
       </div>
 
-      <!-- ⚡ Instant 1-Click Guest Pass (Demo Reviewer) -->
+      <!-- Instant 1-Click Guest Pass (Demo Reviewer) -->
       <a href="/guest-login" class="auth-guest-banner" title="Explore instantly with 1-click Demo account">
         <div class="auth-guest-left">
-          <div class="auth-guest-icon">
+          <div class="auth-guest-icon" aria-hidden="true">
             <i class="fa-solid fa-bolt"></i>
           </div>
           <div class="auth-guest-info">
@@ -189,45 +189,46 @@
         <div class="auth-field-group">
           <label for="password">Password</label>
           <div class="auth-input-wrapper">
-            <span class="auth-input-icon"><i class="fa-solid fa-lock"></i></span>
+            <span class="auth-input-icon" aria-hidden="true"><i class="fa-solid fa-lock"></i></span>
             <input
               type="password"
               name="password"
               id="password"
               class="auth-input-control"
               placeholder="Create a password"
+              minlength="6"
               required
               autocomplete="new-password"
+              aria-describedby="passwordStrengthLabel"
             >
             <button
               type="button"
               class="auth-input-action toggle-password-btn"
               data-target="password"
-              aria-label="Toggle password visibility"
-              tabindex="-1"
+              aria-label="Show password"
             >
-              <i class="fa-solid fa-eye"></i>
+              <i class="fa-solid fa-eye" aria-hidden="true"></i>
             </button>
           </div>
-          <div class="invalid-feedback">Please create a password.</div>
+          <div class="invalid-feedback">Please create a password (minimum 6 characters).</div>
 
           <!-- Dynamic Password Strength Meter -->
           <div class="password-strength-container">
-            <div class="password-strength-bar-wrapper">
+            <div class="password-strength-bar-wrapper" aria-hidden="true">
               <div class="progress-bar" id="passwordStrengthMeter"></div>
             </div>
             <div class="password-strength-meta">
-              <span id="passwordStrengthLabel" class="password-strength-text text-muted">Enter a secure password</span>
+              <span id="passwordStrengthLabel" class="password-strength-text text-muted" aria-live="polite">Enter a secure password</span>
             </div>
             <div class="password-requirements">
               <span class="req-item" id="req-length">
-                <i class="fa-regular fa-circle"></i> At least 8 characters
+                <i class="fa-regular fa-circle" aria-hidden="true"></i> At least 8 characters
               </span>
               <span class="req-item" id="req-case">
-                <i class="fa-regular fa-circle"></i> Uppercase & lowercase letters
+                <i class="fa-regular fa-circle" aria-hidden="true"></i> Uppercase &amp; lowercase letters
               </span>
               <span class="req-item" id="req-number">
-                <i class="fa-regular fa-circle"></i> Number or special character
+                <i class="fa-regular fa-circle" aria-hidden="true"></i> Number or special character
               </span>
             </div>
           </div>

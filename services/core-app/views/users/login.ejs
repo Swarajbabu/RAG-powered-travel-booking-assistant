@@ -6,7 +6,7 @@
     <!-- Brand Header -->
     <div class="auth-hero-content">
       <a href="/listings" class="auth-hero-brand" title="Return to Wanderlust Explore">
-        <div class="brand-icon">
+        <div class="brand-icon" aria-hidden="true">
           <i class="fa-solid fa-compass"></i>
         </div>
         <span class="brand-name">wanderlust</span>
@@ -17,7 +17,7 @@
     <!-- Center Hero Story -->
     <div class="auth-hero-content auth-hero-story">
       <div class="auth-hero-badge">
-        <i class="fa-solid fa-sparkles"></i> Welcome Back, Traveler
+        <i class="fa-solid fa-compass" aria-hidden="true"></i> Welcome Back, Traveller
       </div>
       <h1>
         Find your sanctuary in the <span class="highlight-text">world's most iconic</span> stays.
@@ -30,20 +30,20 @@
       <div class="auth-hero-testimonial">
         <div class="auth-testimonial-header">
           <span class="auth-testimonial-location">
-            <i class="fa-solid fa-location-dot text-danger"></i> Positano, Amalfi Coast &bull; Clifftop Villa
+            <i class="fa-solid fa-location-dot text-danger" aria-hidden="true"></i> Positano, Amalfi Coast &bull; Clifftop Villa
           </span>
           <span class="auth-testimonial-rating">
-            <i class="fa-solid fa-star"></i> 4.98
+            <i class="fa-solid fa-star" aria-hidden="true"></i> 4.98
           </span>
         </div>
         <p class="auth-testimonial-quote">
           "The easiest booking experience and the most breathtaking panoramic ocean view we've ever woken up to. Wanderlust set a new gold standard."
         </p>
         <div class="auth-testimonial-author">
-          <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=120&auto=format&fit=crop" alt="Elena Rostova">
+          <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=120&auto=format&fit=crop" alt="Elena Rostova" loading="lazy">
           <div>
             <div class="author-name">Elena Rostova</div>
-            <div class="author-badge">Verified Guest &bull; Staid 5 nights</div>
+            <div class="author-badge">Verified Guest &bull; Stayed 5 nights</div>
           </div>
         </div>
       </div>
@@ -115,10 +115,10 @@
         <p>Enter your details to access your Wanderlust account</p>
       </div>
 
-      <!-- ⚡ Instant 1-Click Guest Pass (Demo Reviewer) -->
+      <!-- Instant 1-Click Guest Pass (Demo Reviewer) -->
       <a href="/guest-login" class="auth-guest-banner" title="Explore instantly with 1-click Demo account">
         <div class="auth-guest-left">
-          <div class="auth-guest-icon">
+          <div class="auth-guest-icon" aria-hidden="true">
             <i class="fa-solid fa-bolt"></i>
           </div>
           <div class="auth-guest-info">
@@ -188,10 +188,9 @@
               type="button"
               class="auth-input-action toggle-password-btn"
               data-target="password"
-              aria-label="Toggle password visibility"
-              tabindex="-1"
+              aria-label="Show password"
             >
-              <i class="fa-solid fa-eye"></i>
+              <i class="fa-solid fa-eye" aria-hidden="true"></i>
             </button>
           </div>
           <div class="invalid-feedback">Please enter your password.</div>

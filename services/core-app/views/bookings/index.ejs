@@ -1,8 +1,15 @@
 <% layout('layouts/boilerplate') -%>
+<link rel="stylesheet" href="/css/bookings-hub.css">
 <%
-  const activeNavBooking = Array.isArray(bookings) && bookings.length > 0
-    ? (bookings.find((b) => b.status !== 'cancelled' && b.listing) || bookings.find((b) => b.listing) || bookings[0])
+  const bookingsList = Array.isArray(bookings) ? bookings : [];
+  const poolsList = (typeof sharedPools !== 'undefined' && Array.isArray(sharedPools)) ? sharedPools : [];
+  const hasSharedPools = poolsList.length > 0;
+  const activeNavBooking = bookingsList.length > 0
+    ? (bookingsList.find((b) => b.status !== 'cancelled' && b.listing) || bookingsList.find((b) => b.listing) || bookingsList[0])
     : null;
+  const confirmedCount = bookingsList.filter((b) => b.status === 'confirmed').length;
+  const pendingCount = bookingsList.filter((b) => b.status === 'pending').length;
+  const cancelledCount = bookingsList.filter((b) => b.status === 'cancelled').length;
 %>
 <% if (activeNavBooking) { %>
 <div id="wl-chat-context"
@@ -13,34 +20,61 @@
   data-title="<%= activeNavBooking.listing ? (activeNavBooking.listing.title || '') : '' %>"
   hidden></div>
 <% } %>
-<div class="container mt-4">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-    <h2 class="fw-bold m-0"><i class="fa-solid fa-suitcase-rolling text-danger me-2"></i>My Bookings</h2>
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-      <% if (currUser && currUser.username === "guest_user" && bookings.length > 0) { %>
+
+<div class="container bk-page">
+  <!-- Editorial Hero -->
+  <header class="bk-hero">
+    <div>
+      <p class="bk-eyebrow"><span class="bk-eyebrow-dot" aria-hidden="true"></span>Trips &amp; reservations</p>
+      <h1 class="bk-hero-title">My Bookings</h1>
+      <p class="bk-hero-desc">
+        Track upcoming stays, complete pending split payments, download GST receipts, or launch an AI itinerary for any reservation.
+      </p>
+    </div>
+
+    <aside class="bk-hero-action" aria-label="Booking summary actions">
+      <div class="bk-hero-stats">
+        <div>
+          <strong><%= bookingsList.length + poolsList.length %></strong>
+          <span class="d-block">total trip<%= (bookingsList.length + poolsList.length) === 1 ? '' : 's' %></span>
+        </div>
+        <div class="text-end">
+          <strong><%= confirmedCount %></strong>
+          <span class="d-block">confirmed</span>
+        </div>
+      </div>
+      <a href="/listings" class="bk-btn-primary w-100">
+        <i class="fa-solid fa-compass" aria-hidden="true"></i>
+        <span>Explore More Stays</span>
+      </a>
+      <% if (currUser && currUser.username === "guest_user" && bookingsList.length > 0) { %>
         <form action="/bookings/guest-clear?_method=DELETE" method="POST" class="m-0" onsubmit="return confirm('Clear all demo bookings for this guest session?');">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="btn btn-outline-danger rounded-pill px-3 py-2 fw-semibold small shadow-sm">
-            <i class="fa-solid fa-trash-can me-1"></i>Clear Demo Bookings
+          <button type="submit" class="btn btn-outline-danger w-100 rounded-pill fw-semibold" style="min-height: 44px;">
+            <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i>Clear Demo Bookings
           </button>
         </form>
       <% } %>
-      <a href="/listings" class="btn btn-outline-dark rounded-pill px-4 py-2 fw-semibold">
-        <i class="fa-solid fa-compass me-1"></i>Explore More Stays
-      </a>
-    </div>
-  </div>
+    </aside>
+  </header>
 
-  <% const hasSharedPools = typeof sharedPools !== 'undefined' && Array.isArray(sharedPools) && sharedPools.length > 0; %>
-
+  <!-- Shared Room Pools Section -->
   <% if (hasSharedPools) { %>
-    <div class="mb-5">
-      <div class="d-flex align-items-center justify-content-between mb-3">
-        <h4 class="fw-bold m-0"><i class="fa-solid fa-user-group text-danger me-2"></i>Solo Group &amp; Split Stay Bookings</h4>
-        <a href="/room-shares" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold">Explore Room Shares</a>
+    <section class="mb-5" aria-label="Solo group and split stay bookings">
+      <div class="bk-section-heading">
+        <div>
+          <h2 class="h4 fw-bold text-dark m-0">
+            <i class="fa-solid fa-user-group text-danger me-2" aria-hidden="true"></i>Solo Group &amp; Split Stay Bookings
+          </h2>
+        </div>
+        <a href="/room-shares" class="bk-btn-secondary py-1 px-3 small" style="min-height: 40px;">
+          <span>Explore Room Shares</span>
+          <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </a>
       </div>
+
       <div class="row row-cols-lg-3 row-cols-md-2 row-cols-1 g-4">
-        <% sharedPools.forEach(function(pool) { %>
+        <% poolsList.forEach(function(pool) { %>
           <%
             const acceptedMembers = (pool.participants || []).filter((p) => p.joinStatus === 'accepted');
             const myPart = acceptedMembers.find((p) => p.user && currUser && p.user._id.equals(currUser._id));
@@ -54,10 +88,10 @@
               poolBadgeClass = 'bg-warning text-dark';
               poolStatusText = 'Partially Booked — Room Not Allotted';
             } else if (pool.status === 'confirmed') {
-              poolBadgeClass = 'bg-success';
+              poolBadgeClass = 'bg-success text-white';
               poolStatusText = 'Confirmed & Room Allotted';
             } else if (pool.status === 'cancelled') {
-              poolBadgeClass = 'bg-danger';
+              poolBadgeClass = 'bg-danger text-white';
               poolStatusText = 'Cancelled';
             } else if (pool.status === 'locked') {
               poolBadgeClass = 'bg-info text-dark';
@@ -65,29 +99,36 @@
             }
           %>
           <div class="col">
-            <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white border <%= pool.status === 'partially_booked' ? 'border-warning' : 'border-light-subtle' %>">
-              <div class="position-relative" style="height: 170px;">
-                <img src="<%= pool.listing && pool.listing.image && pool.listing.image.url ? pool.listing.image.url : '/images/default.jpg' %>" class="w-100 h-100 object-fit-cover" alt="Shared Stay">
-                <span class="badge <%= poolBadgeClass %> position-absolute top-0 end-0 m-3 rounded-pill px-3 py-1 shadow-sm"><%= poolStatusText %></span>
+            <article class="bk-card <%= pool.status === 'partially_booked' ? 'is-partial' : '' %>">
+              <div class="bk-card-media">
+                <img src="<%= pool.listing && pool.listing.image && pool.listing.image.url ? pool.listing.image.url : '/images/default.jpg' %>" alt="<%= pool.listing ? pool.listing.title : 'Shared Stay' %>" loading="lazy">
+                <span class="badge <%= poolBadgeClass %> bk-status-overlay"><%= poolStatusText %></span>
               </div>
-              <div class="card-body d-flex flex-column p-4">
-                <h5 class="fw-bold text-dark mb-1"><%= pool.listing ? pool.listing.title : (pool.destination || 'Group Stay') %></h5>
-                <p class="text-muted small mb-2">
-                  <i class="fa-solid fa-location-dot text-danger me-1"></i><%= pool.listing ? `${pool.listing.location}, ${pool.listing.country}` : (pool.destination || '') %>
+
+              <div class="bk-card-body">
+                <h3 class="bk-card-title"><%= pool.listing ? pool.listing.title : (pool.destination || 'Group Stay') %></h3>
+                <p class="bk-card-location">
+                  <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                  <span><%= pool.listing ? `${pool.listing.location}, ${pool.listing.country}` : (pool.destination || '') %></span>
                 </p>
 
-                <div class="bg-light rounded-3 p-3 mb-3 border border-light-subtle small">
-                  <div class="d-flex justify-content-between mb-1">
-                    <span class="text-secondary">Dates:</span>
-                    <span class="fw-semibold"><%= new Date(pool.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) %> – <%= new Date(pool.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
+                <div class="bk-meta-grid">
+                  <div>
+                    <span class="bk-meta-label">Stay dates</span>
+                    <span class="bk-meta-value">
+                      <%= new Date(pool.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) %> &ndash; <%= new Date(pool.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) %>
+                    </span>
                   </div>
-                  <div class="d-flex justify-content-between mb-1">
-                    <span class="text-secondary">Your Split Share:</span>
-                    <span class="fw-bold text-success">&#8377;<%= Number(myPart ? myPart.amountDue : pool.pricePerPerson).toLocaleString('en-IN') %> <span class="text-muted fw-normal">(of &#8377;<%= Number(pool.totalPrice).toLocaleString('en-IN') %>)</span></span>
+                  <div>
+                    <span class="bk-meta-label">Members paid</span>
+                    <span class="bk-meta-value"><%= paidMembersCount %> / <%= acceptedMembers.length %> paid</span>
                   </div>
-                  <div class="d-flex justify-content-between">
-                    <span class="text-secondary">Members Paid:</span>
-                    <span class="fw-semibold"><%= paidMembersCount %> / <%= acceptedMembers.length %> paid</span>
+                  <div class="bk-meta-item is-full">
+                    <span class="bk-meta-label">Your split share</span>
+                    <span class="bk-meta-value text-success">
+                      &#8377;<%= Number(myPart ? myPart.amountDue : pool.pricePerPerson).toLocaleString('en-IN') %>
+                      <span class="text-muted fw-normal small">(of &#8377;<%= Number(pool.totalPrice).toLocaleString('en-IN') %>)</span>
+                    </span>
                   </div>
                 </div>
 
@@ -104,26 +145,29 @@
                   </div>
                 <% } %>
 
-                <div class="mt-auto d-grid gap-2">
+                <div class="mt-auto bk-actions-grid">
                   <% if (['locked', 'partially_booked'].includes(pool.status) && myPart && myPart.paymentStatus === 'unpaid') { %>
-                    <a href="/room-shares/<%= pool._id %>/checkout" class="btn btn-success btn-sm rounded-pill fw-semibold">
+                    <a href="/room-shares/<%= pool._id %>/checkout" class="btn btn-success bk-btn-action w-100">
                       Pay Your Split Share (&#8377;<%= Number(myPart.amountDue).toLocaleString('en-IN') %>)
                     </a>
                   <% } %>
                   <% if (pool.status === 'confirmed' && pool.booking) { %>
-                    <a href="/bookings/<%= pool.booking %>/receipt" class="btn btn-outline-success btn-sm rounded-pill fw-semibold">
-                      <i class="fa-solid fa-file-invoice me-1"></i>View Shared Receipt
+                    <a href="/bookings/<%= pool.booking %>/receipt" class="btn btn-outline-success bk-btn-action">
+                      <i class="fa-solid fa-file-invoice" aria-hidden="true"></i>
+                      <span>View Shared Receipt</span>
                     </a>
                   <% } %>
-                  <a href="/room-shares/<%= pool._id %>" class="btn btn-outline-dark btn-sm rounded-pill fw-semibold">Open Group Chat &amp; Details</a>
+                  <a href="/room-shares/<%= pool._id %>" class="btn btn-outline-dark bk-btn-action">
+                    Open Group Chat &amp; Details
+                  </a>
                   <% if (canCancelShared) { %>
-                    <button type="button" class="btn btn-outline-danger btn-sm rounded-pill fw-semibold" data-bs-toggle="modal" data-bs-target="#cancelSharedPoolModal<%= pool._id %>">
+                    <button type="button" class="btn btn-outline-danger bk-btn-action w-100" data-bs-toggle="modal" data-bs-target="#cancelSharedPoolModal<%= pool._id %>">
                       Cancel &amp; Refund with Reason
                     </button>
                   <% } %>
                 </div>
               </div>
-            </div>
+            </article>
           </div>
 
           <% if (canCancelShared) { %>
@@ -137,12 +181,12 @@
                       <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                      <p class="small text-muted mb-2">Enter the reason for cancelling (e.g. companion is not responding). Paid shares will be refunded automatically.</p>
+                      <p class="small text-secondary mb-2">Enter the reason for cancelling (e.g. companion is not responding). Paid shares will be refunded automatically.</p>
                       <textarea name="cancellationReason" rows="3" minlength="5" maxlength="500" class="form-control rounded-3" placeholder="e.g. Companion is not responding or hasn't completed payment..." required></textarea>
                     </div>
                     <div class="modal-footer border-top-0 pt-0">
-                      <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Keep</button>
-                      <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold">Confirm Cancel &amp; Refund</button>
+                      <button type="button" class="btn btn-light rounded-pill px-3" style="min-height: 44px;" data-bs-dismiss="modal">Keep</button>
+                      <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" style="min-height: 44px;">Confirm Cancel &amp; Refund</button>
                     </div>
                   </form>
                 </div>
@@ -151,65 +195,92 @@
           <% } %>
         <% }); %>
       </div>
-    </div>
+    </section>
   <% } %>
 
-  <% if (bookings.length === 0 && !hasSharedPools) { %>
-    <div class="card border-0 shadow-sm p-5 text-center bg-white rounded-4 border border-light-subtle">
-      <div class="card-body">
-        <i class="fa-regular fa-calendar-xmark text-muted mb-3" style="font-size: 4rem;"></i>
-        <h4 class="fw-bold text-secondary">No Bookings Found</h4>
-        <p class="text-muted fs-5 mb-4">You haven't booked any stays yet. Start exploring beautiful destinations around the world!</p>
-        <a href="/listings" class="btn btn-danger px-4 py-2 rounded-3 fw-bold shadow-sm">
-          <i class="fa-solid fa-compass me-2"></i>Explore Stays
-        </a>
+  <!-- Individual Bookings or Empty State -->
+  <% if (bookingsList.length === 0 && !hasSharedPools) { %>
+    <section class="bk-empty-state" aria-label="No bookings found">
+      <div class="bk-empty-icon">
+        <i class="fa-regular fa-calendar-xmark" aria-hidden="true"></i>
       </div>
+      <h2 class="h4 fw-bold text-dark mb-2">No Bookings Found</h2>
+      <p class="text-secondary mb-4 mx-auto" style="max-width: 34rem;">
+        You haven&rsquo;t booked any stays yet. Explore curated stays across mountains, beaches, and cities to start planning.
+      </p>
+      <a href="/listings" class="bk-btn-primary">
+        <i class="fa-solid fa-compass" aria-hidden="true"></i>
+        <span>Explore Stays</span>
+      </a>
+    </section>
+  <% } else if (bookingsList.length > 0) { %>
+    <div class="bk-section-heading">
+      <h2 class="h4 fw-bold text-dark m-0">
+        <i class="fa-solid fa-bed text-danger me-2" aria-hidden="true"></i>Individual &amp; Confirmed Stay Bookings
+      </h2>
     </div>
-  <% } else if (bookings.length > 0) { %>
-    <% if (hasSharedPools) { %>
-      <h4 class="fw-bold mb-3"><i class="fa-solid fa-bed text-danger me-2"></i>Individual &amp; Confirmed Stay Bookings</h4>
-    <% } %>
-    <div class="row row-cols-lg-3 row-cols-md-2 row-cols-sm-1 g-4 mb-5">
-      <% for (let booking of bookings) { %>
-        <div class="col">
-          <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white border border-light-subtle">
-            <div class="position-relative" style="height: 200px;">
-              <img src="<%= booking.listing && booking.listing.image && booking.listing.image.url ? booking.listing.image.url : '/images/default.jpg' %>" class="w-100 h-100 object-fit-cover" alt="Listing Image">
-              <div class="position-absolute top-0 end-0 m-3">
-                <% if (booking.status === "confirmed") { %>
-                  <span class="badge bg-success border border-success rounded-pill px-3 py-1 shadow-sm">Confirmed</span>
-                <% } else if (booking.status === "cancelled") { %>
-                  <span class="badge bg-danger border border-danger rounded-pill px-3 py-1 shadow-sm">Cancelled</span>
-                <% } else { %>
-                  <span class="badge bg-warning text-dark border border-warning rounded-pill px-3 py-1 shadow-sm">Pending</span>
-                <% } %>
-              </div>
+
+    <!-- Client Status Filter Pills -->
+    <div class="bk-filter-tabs" role="tablist" aria-label="Filter bookings by status">
+      <button type="button" class="bk-filter-pill is-active" data-bk-filter="all" role="tab" aria-selected="true">
+        <span>All</span>
+        <span class="bk-pill-count"><%= bookingsList.length %></span>
+      </button>
+      <button type="button" class="bk-filter-pill" data-bk-filter="confirmed" role="tab" aria-selected="false">
+        <span>Confirmed</span>
+        <span class="bk-pill-count"><%= confirmedCount %></span>
+      </button>
+      <button type="button" class="bk-filter-pill" data-bk-filter="pending" role="tab" aria-selected="false">
+        <span>Pending</span>
+        <span class="bk-pill-count"><%= pendingCount %></span>
+      </button>
+      <button type="button" class="bk-filter-pill" data-bk-filter="cancelled" role="tab" aria-selected="false">
+        <span>Cancelled</span>
+        <span class="bk-pill-count"><%= cancelledCount %></span>
+      </button>
+    </div>
+
+    <div class="row row-cols-lg-3 row-cols-md-2 row-cols-1 g-4 mb-4" id="bookingsCardsGrid">
+      <% for (let booking of bookingsList) { %>
+        <div class="col bk-card-col" data-bk-status="<%= booking.status %>">
+          <article class="bk-card">
+            <div class="bk-card-media">
+              <img src="<%= booking.listing && booking.listing.image && booking.listing.image.url ? booking.listing.image.url : '/images/default.jpg' %>" alt="<%= booking.listing ? booking.listing.title : 'Stay Reservation' %>" loading="lazy">
+              <% if (booking.status === "confirmed") { %>
+                <span class="badge bg-success bk-status-overlay">Confirmed</span>
+              <% } else if (booking.status === "cancelled") { %>
+                <span class="badge bg-danger bk-status-overlay">Cancelled</span>
+              <% } else { %>
+                <span class="badge bg-warning text-dark bk-status-overlay">Pending</span>
+              <% } %>
             </div>
-            <div class="card-body d-flex flex-column p-4">
-              <h5 class="card-title fw-bold text-dark mb-1"><%= booking.listing ? booking.listing.title : 'Stay Reservation' %></h5>
-              <p class="card-text text-muted mb-3">
-                <i class="fa-solid fa-location-dot me-1 text-danger"></i><%= booking.listing ? booking.listing.location : '' %>, <%= booking.listing ? booking.listing.country : '' %>
+
+            <div class="bk-card-body">
+              <h3 class="bk-card-title"><%= booking.listing ? booking.listing.title : 'Stay Reservation' %></h3>
+              <p class="bk-card-location">
+                <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                <span><%= booking.listing ? booking.listing.location : '' %><%= booking.listing && booking.listing.country ? `, ${booking.listing.country}` : '' %></span>
               </p>
-              
-              <div class="bg-light rounded-3 p-3 mb-3 border border-light-subtle">
-                <div class="d-flex justify-content-between mb-2">
-                  <span class="text-secondary small fw-semibold">Check-In:</span>
-                  <span class="fw-bold text-dark small"><%= new Date(booking.checkIn).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
+
+              <div class="bk-meta-grid">
+                <div>
+                  <span class="bk-meta-label">Check-In</span>
+                  <span class="bk-meta-value"><%= new Date(booking.checkIn).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
                 </div>
-                <div class="d-flex justify-content-between mb-2">
-                  <span class="text-secondary small fw-semibold">Check-Out:</span>
-                  <span class="fw-bold text-dark small"><%= new Date(booking.checkOut).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
+                <div>
+                  <span class="bk-meta-label">Check-Out</span>
+                  <span class="bk-meta-value"><%= new Date(booking.checkOut).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
                 </div>
-                <div class="d-flex justify-content-between">
-                  <span class="text-secondary small fw-semibold">Guests:</span>
-                  <span class="fw-bold text-dark small"><%= booking.guests || 2 %> Guests</span>
+                <div class="bk-meta-item is-full">
+                  <span class="bk-meta-label">Guests</span>
+                  <span class="bk-meta-value"><%= booking.guests || 2 %> Guests</span>
                 </div>
               </div>
-              
+
               <% if (booking.status === "cancelled") { %>
-                <div class="alert alert-danger-subtle border-danger-subtle py-2 px-3 small rounded-3 mb-3">
+                <div class="alert alert-danger border-danger-subtle py-2 px-3 small rounded-3 mb-3">
                   <div class="fw-bold text-danger mb-1">
-                    <i class="fa-solid fa-circle-xmark me-1"></i>Cancelled
+                    <i class="fa-solid fa-circle-xmark me-1" aria-hidden="true"></i>Cancelled
                     <% if (booking.cancelledAt) { %>
                       <span class="text-muted fw-normal">on <%= new Date(booking.cancelledAt).toLocaleDateString("en-IN") %></span>
                     <% } %>
@@ -221,60 +292,62 @@
                   <% } %>
                   <% if (booking.refundStatus === "processed") { %>
                     <div class="text-success fw-semibold mt-1">
-                      <i class="fa-solid fa-money-bill-transfer me-1"></i>Refund of &#8377; <%= Number(booking.refundAmount || booking.totalPrice).toLocaleString("en-IN") %> credited to original payment account
+                      <i class="fa-solid fa-money-bill-transfer me-1" aria-hidden="true"></i>Refund of &#8377;<%= Number(booking.refundAmount || booking.totalPrice).toLocaleString("en-IN") %> credited
                       <% if (booking.refundId) { %>
                         <span class="text-muted d-block small">(Refund ID: <%= booking.refundId %>)</span>
                       <% } %>
                     </div>
                   <% } else if (booking.refundStatus === "failed") { %>
                     <div class="text-danger fw-semibold mt-1">
-                      <i class="fa-solid fa-triangle-exclamation me-1"></i>Refund processing error. Please contact support.
+                      <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>Refund processing error. Contact support.
                     </div>
                   <% } else if (booking.paymentId) { %>
                     <div class="text-info fw-semibold mt-1">
-                      <i class="fa-solid fa-clock-rotate-left me-1"></i>Refund pending processing
+                      <i class="fa-solid fa-clock-rotate-left me-1" aria-hidden="true"></i>Refund pending processing
                     </div>
                   <% } %>
                 </div>
               <% } %>
-              
-              <div class="d-flex justify-content-between align-items-center mt-auto pt-2">
-                <div>
-                  <span class="text-muted small d-block">Total Price</span>
-                  <span class="fw-bold fs-5 text-danger">&#8377; <%= Number(booking.totalPrice).toLocaleString("en-IN") %></span>
+
+              <div class="mt-auto">
+                <div class="bk-price-bar">
+                  <span class="text-muted small fw-semibold">Total Price</span>
+                  <span class="bk-price-amount">&#8377;<%= Number(booking.totalPrice).toLocaleString("en-IN") %></span>
                 </div>
-                <div class="d-flex flex-wrap gap-1 justify-content-end">
+
+                <div class="bk-actions-grid">
                   <% if (booking.status === "pending") { %>
-                    <a href="/bookings/<%= booking._id %>/checkout" class="btn btn-danger btn-sm px-3 rounded-pill fw-bold shadow-sm">
-                      Pay Now
+                    <a href="/bookings/<%= booking._id %>/checkout" class="bk-btn-primary bk-btn-action w-100">
+                      <i class="fa-solid fa-credit-card" aria-hidden="true"></i>
+                      <span>Pay Now</span>
                     </a>
-                  <% } %>
-                  <% if (booking.status === "pending") { %>
-                    <!-- Edit Dates Trigger -->
-                    <button type="button" class="btn btn-outline-primary btn-sm px-3 rounded-pill fw-semibold" data-bs-toggle="modal" data-bs-target="#editDatesModal<%= booking._id %>">
-                      <i class="fa-regular fa-pen-to-square me-1"></i>Edit Dates
+                    <button type="button" class="btn btn-outline-dark bk-btn-action" data-bs-toggle="modal" data-bs-target="#editDatesModal<%= booking._id %>">
+                      <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+                      <span>Edit Dates</span>
                     </button>
                   <% } %>
-                  <% if (booking.status !== "cancelled" && new Date(booking.checkIn) > new Date()) { %>
-                    <button type="button" class="btn btn-outline-danger btn-sm px-3 rounded-pill fw-semibold" data-bs-toggle="modal" data-bs-target="#cancelModal<%= booking._id %>">
-                      Cancel
-                    </button>
-                  <% } %>
-                  <a href="/bookings/<%= booking._id %>/receipt" class="btn btn-outline-secondary btn-sm px-3 rounded-pill fw-semibold">
-                    Receipt
+                  <a href="/bookings/<%= booking._id %>/receipt" class="btn btn-outline-secondary bk-btn-action">
+                    <i class="fa-solid fa-receipt" aria-hidden="true"></i>
+                    <span>Receipt</span>
                   </a>
-                  <a href="/itineraries/new?bookingId=<%= booking._id %>" class="btn btn-outline-danger btn-sm px-3 rounded-pill fw-semibold">
-                    <i class="fa-solid fa-route me-1"></i>AI Trip Plan
+                  <a href="/itineraries/new?bookingId=<%= booking._id %>" class="btn btn-outline-danger bk-btn-action">
+                    <i class="fa-solid fa-route" aria-hidden="true"></i>
+                    <span>AI Trip Plan</span>
                   </a>
                   <% if (booking.listing && booking.listing._id) { %>
-                    <a href="/listings/<%= booking.listing._id %>" class="btn btn-outline-dark btn-sm px-3 rounded-pill fw-semibold">
-                      View Stay
+                    <a href="/listings/<%= booking.listing._id %>" class="btn btn-outline-dark bk-btn-action">
+                      <span>View Stay</span>
                     </a>
+                  <% } %>
+                  <% if (booking.status !== "cancelled" && new Date(booking.checkIn) > new Date()) { %>
+                    <button type="button" class="btn btn-outline-danger bk-btn-action" data-bs-toggle="modal" data-bs-target="#cancelModal<%= booking._id %>">
+                      <span>Cancel</span>
+                    </button>
                   <% } %>
                 </div>
               </div>
             </div>
-          </div>
+          </article>
         </div>
 
         <% if (booking.status !== "cancelled") { %>
@@ -284,7 +357,7 @@
               <div class="modal-content rounded-4 border-0 shadow">
                 <div class="modal-header border-bottom-0 pb-0">
                   <h5 class="modal-title fw-bold text-dark" id="editDatesModalLabel<%= booking._id %>">
-                    <i class="fa-solid fa-calendar-days text-primary me-2"></i>Modify Booking Dates
+                    <i class="fa-solid fa-calendar-days text-danger me-2" aria-hidden="true"></i>Modify Booking Dates
                   </h5>
                   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -295,11 +368,11 @@
                       <img src="<%= booking.listing && booking.listing.image && booking.listing.image.url ? booking.listing.image.url : '/images/default.jpg' %>" style="width: 54px; height: 54px; object-fit: cover; border-radius: 8px;" alt="<%= booking.listing ? booking.listing.title : '' %>">
                       <div>
                         <div class="fw-bold text-dark"><%= booking.listing ? booking.listing.title : 'Stay' %></div>
-                        <div class="text-muted small">&#8377; <%= Number(booking.listing ? booking.listing.price : 1000).toLocaleString("en-IN") %> / night</div>
+                        <div class="text-muted small">&#8377;<%= Number(booking.listing ? booking.listing.price : 1000).toLocaleString("en-IN") %> / night</div>
                       </div>
                     </div>
 
-                    <% 
+                    <%
                       let checkInStr = "";
                       let checkOutStr = "";
                       try {
@@ -328,11 +401,10 @@
                       <input type="number" class="form-control rounded-3" id="editGuests<%= booking._id %>" name="booking[guests]" value="<%= booking.guests || 2 %>" min="1" max="10">
                     </div>
 
-                    <!-- Live Price Calculation Box -->
                     <div class="p-3 bg-light rounded-3 border" id="modalPriceBox<%= booking._id %>">
                       <div class="d-flex justify-content-between small text-muted mb-1">
                         <span>Stay rate:</span>
-                        <span>&#8377; <%= Number(stayRate).toLocaleString("en-IN") %> / night</span>
+                        <span>&#8377;<%= Number(stayRate).toLocaleString("en-IN") %> / night</span>
                       </div>
                       <div class="d-flex justify-content-between small text-muted mb-1">
                         <span>Duration:</span>
@@ -341,20 +413,21 @@
                         </span>
                       </div>
                       <div class="d-flex justify-content-between small text-muted mb-1">
-                        <span>GST & Taxes (18%):</span>
-                        <span id="modalTax<%= booking._id %>">&#8377; <%= Number(booking.taxAmount || 0).toLocaleString("en-IN") %></span>
+                        <span>GST &amp; Taxes (18%):</span>
+                        <span id="modalTax<%= booking._id %>">&#8377;<%= Number(booking.taxAmount || 0).toLocaleString("en-IN") %></span>
                       </div>
                       <hr class="my-2">
                       <div class="d-flex justify-content-between fw-bold text-dark">
                         <span>Updated Total:</span>
-                        <span class="text-danger fs-6" id="modalTotal<%= booking._id %>">&#8377; <%= Number(booking.totalPrice).toLocaleString("en-IN") %></span>
+                        <span class="text-danger fs-6" id="modalTotal<%= booking._id %>">&#8377;<%= Number(booking.totalPrice).toLocaleString("en-IN") %></span>
                       </div>
                     </div>
                   </div>
                   <div class="modal-footer border-top-0 pt-0">
-                    <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">
-                      <i class="fa-solid fa-floppy-disk me-1"></i>Save New Dates
+                    <button type="button" class="btn btn-light rounded-pill px-3" style="min-height: 44px;" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="bk-btn-primary">
+                      <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                      <span>Save New Dates</span>
                     </button>
                   </div>
                 </form>
@@ -370,7 +443,7 @@
               <div class="modal-content rounded-4 border-0 shadow">
                 <div class="modal-header border-bottom-0 pb-0">
                   <h5 class="modal-title fw-bold text-danger" id="cancelModalLabel<%= booking._id %>">
-                    <i class="fa-solid fa-triangle-exclamation me-2"></i>Cancel Booking
+                    <i class="fa-solid fa-triangle-exclamation me-2" aria-hidden="true"></i>Cancel Booking
                   </h5>
                   <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -380,12 +453,12 @@
                     <p class="text-secondary mb-2">
                       Are you sure you want to cancel your stay at <strong><%= booking.listing ? booking.listing.title : 'this stay' %></strong>?
                     </p>
-                    
+
                     <% if (booking.status === "confirmed" && booking.paymentId) { %>
                       <div class="alert alert-success d-flex align-items-center py-2 px-3 rounded-3 small mb-3">
-                        <i class="fa-solid fa-money-bill-transfer fs-5 text-success me-2"></i>
+                        <i class="fa-solid fa-money-bill-transfer fs-5 text-success me-2" aria-hidden="true"></i>
                         <div>
-                          <strong>Refund Notice:</strong> A full refund of <strong>&#8377; <%= Number(booking.totalPrice).toLocaleString("en-IN") %></strong> will be automatically credited to your original payment account.
+                          <strong>Refund Notice:</strong> A full refund of <strong>&#8377;<%= Number(booking.totalPrice).toLocaleString("en-IN") %></strong> will be automatically credited to your original payment account.
                         </div>
                       </div>
                     <% } %>
@@ -394,14 +467,14 @@
                       <label for="cancellationReason<%= booking._id %>" class="form-label fw-bold small text-dark">
                         Reason for Cancellation <span class="text-danger">*</span>
                       </label>
-                      <textarea 
-                        class="form-control rounded-3" 
-                        id="cancellationReason<%= booking._id %>" 
-                        name="cancellationReason" 
-                        rows="3" 
-                        required 
-                        minlength="5" 
-                        maxlength="500" 
+                      <textarea
+                        class="form-control rounded-3"
+                        id="cancellationReason<%= booking._id %>"
+                        name="cancellationReason"
+                        rows="3"
+                        required
+                        minlength="5"
+                        maxlength="500"
                         placeholder="Please share the reason for cancelling your booking (minimum 5 characters)..."></textarea>
                       <div class="invalid-feedback">
                         Please provide a cancellation reason (at least 5 characters).
@@ -409,9 +482,9 @@
                     </div>
                   </div>
                   <div class="modal-footer border-top-0 pt-0">
-                    <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Keep Booking</button>
-                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold">
-                      <i class="fa-solid fa-xmark me-1"></i>Confirm Cancellation
+                    <button type="button" class="btn btn-light rounded-pill px-3" style="min-height: 44px;" data-bs-dismiss="modal">Keep Booking</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" style="min-height: 44px;">
+                      <i class="fa-solid fa-xmark me-1" aria-hidden="true"></i>Confirm Cancellation
                     </button>
                   </div>
                 </form>
@@ -420,6 +493,11 @@
           </div>
         <% } %>
       <% } %>
+    </div>
+
+    <div class="bk-empty-state d-none" id="bkFilterEmptyState">
+      <p class="fw-bold text-dark mb-2">No bookings match that status filter.</p>
+      <button type="button" class="bk-btn-secondary" id="bkFilterResetBtn">Show all bookings</button>
     </div>
   <% } %>
 </div>
@@ -444,7 +522,38 @@
     const totalEl = document.getElementById("modalTotal" + bookingId);
 
     if (nightsEl) nightsEl.innerText = `${nights} night${nights > 1 ? 's' : ''}`;
-    if (taxEl) taxEl.innerText = `₹ ${tax.toLocaleString("en-IN")}`;
-    if (totalEl) totalEl.innerText = `₹ ${total.toLocaleString("en-IN")}`;
+    if (taxEl) taxEl.innerText = `₹${tax.toLocaleString("en-IN")}`;
+    if (totalEl) totalEl.innerText = `₹${total.toLocaleString("en-IN")}`;
   }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const filterButtons = document.querySelectorAll("[data-bk-filter]");
+    const cols = document.querySelectorAll(".bk-card-col");
+    const filterEmpty = document.getElementById("bkFilterEmptyState");
+    const resetBtn = document.getElementById("bkFilterResetBtn");
+
+    function applyFilter(status) {
+      let visible = 0;
+      filterButtons.forEach((btn) => {
+        const active = btn.dataset.bkFilter === status;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      cols.forEach((col) => {
+        const show = status === "all" || col.dataset.bkStatus === status;
+        col.classList.toggle("d-none", !show);
+        if (show) visible += 1;
+      });
+      if (filterEmpty) {
+        filterEmpty.classList.toggle("d-none", visible > 0 || cols.length === 0);
+      }
+    }
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener("click", () => applyFilter(btn.dataset.bkFilter));
+    });
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => applyFilter("all"));
+    }
+  });
 </script>

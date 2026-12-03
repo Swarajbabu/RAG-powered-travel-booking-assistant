@@ -1,153 +1,306 @@
 <% layout('layouts/boilerplate') -%>
-<div class="container mt-4 mb-5">
-  <div class="row g-4 justify-content-center">
-    <div class="col-lg-4 col-12">
-      <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border border-light-subtle text-center">
-        <div class="mb-3">
-          <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger fw-bold" style="width: 84px; height: 84px; font-size: 2rem;">
-            <%= (profileUser.username || "U").charAt(0).toUpperCase() %>
-          </div>
+<link rel="stylesheet" href="/css/profile.css">
+<%
+  const tp = profileUser.travelProfile || {};
+  const selectedInterests = Array.isArray(tp.interests) ? tp.interests : [];
+  const interestMeta = [
+    { label: 'Mountains', icon: 'fa-mountain' },
+    { label: 'Beaches', icon: 'fa-umbrella-beach' },
+    { label: 'Culture', icon: 'fa-landmark' },
+    { label: 'Food', icon: 'fa-utensils' },
+    { label: 'Adventure', icon: 'fa-compass' },
+    { label: 'Photography', icon: 'fa-camera-retro' },
+    { label: 'Workation', icon: 'fa-laptop' }
+  ];
+%>
+
+<div class="container pf-page">
+  <!-- Editorial Header -->
+  <header class="pf-hero">
+    <div>
+      <p class="pf-eyebrow"><span class="pf-eyebrow-dot" aria-hidden="true"></span>Traveller account &amp; matching profile</p>
+      <h1 class="pf-hero-title">Profile &amp; Travel Preferences</h1>
+      <p class="pf-hero-desc">
+        Keep your contact details, host bio, and private companion matching preferences up to date across Wanderlust.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="/room-shares" class="pf-btn-secondary">
+        <i class="fa-solid fa-user-group text-danger" aria-hidden="true"></i>
+        <span>Browse Room Shares</span>
+      </a>
+    </div>
+  </header>
+
+  <div class="row g-4 align-items-start">
+    <!-- Left Identity & Navigation Rail -->
+    <aside class="col-lg-4 col-12 pf-sticky-rail" aria-label="Account summary">
+      <div class="pf-surface p-4 text-center">
+        <div class="pf-avatar" aria-hidden="true">
+          <%= (profileUser.username || "U").charAt(0).toUpperCase() %>
         </div>
-        <h4 class="fw-bold mb-1"><%= profileUser.username %></h4>
-        <p class="text-muted small mb-3"><%= profileUser.email %></p>
+        <h2 class="h4 fw-bold text-dark mb-1"><%= profileUser.username %></h2>
+        <p class="text-muted small mb-3 text-break"><%= profileUser.email %></p>
 
         <div class="d-flex justify-content-center flex-wrap gap-2 mb-3">
           <% if (profileUser.emailVerified) { %>
-            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
-              <i class="fa-solid fa-circle-check me-1"></i>Email Verified
+            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2">
+              <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Email Verified
             </span>
           <% } else { %>
-            <a href="/login/otp/request" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1 text-decoration-none">
-              <i class="fa-solid fa-triangle-exclamation me-1"></i>Verify Email
+            <a href="/login/otp/request" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-2 text-decoration-none">
+              <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>Verify Email
             </a>
           <% } %>
           <% if (profileUser.googleId) { %>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1">
-              <i class="fa-brands fa-google me-1"></i>Google Linked
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-2">
+              <i class="fa-brands fa-google me-1" aria-hidden="true"></i>Google Linked
             </span>
           <% } %>
         </div>
 
-        <hr class="my-3">
-        <div class="row text-center">
-          <div class="col-6 border-end">
-            <div class="fs-4 fw-bold text-dark"><%= listingCount %></div>
-            <div class="text-muted small">Hosted Stays</div>
+        <div class="pf-stat-grid mb-4">
+          <div class="pf-stat-cell">
+            <div class="pf-stat-value"><%= listingCount %></div>
+            <div class="pf-stat-label">Hosted Stays</div>
           </div>
-          <div class="col-6">
-            <div class="fs-4 fw-bold text-dark"><%= bookingCount %></div>
-            <div class="text-muted small">Bookings</div>
+          <div class="pf-stat-cell">
+            <div class="pf-stat-value"><%= bookingCount %></div>
+            <div class="pf-stat-label">Bookings</div>
           </div>
         </div>
 
-        <div class="d-grid gap-2 mt-4">
-          <a href="/bookings" class="btn btn-outline-dark rounded-pill btn-sm fw-semibold">My Bookings</a>
-          <a href="/wishlist" class="btn btn-outline-danger rounded-pill btn-sm fw-semibold">Saved Stays</a>
-          <a href="/host/dashboard" class="btn btn-dark rounded-pill btn-sm fw-semibold">Host Dashboard</a>
+        <nav class="pf-rail-nav text-start mb-4" aria-label="Profile sections">
+          <a href="#account-settings" class="pf-rail-link">
+            <span><i class="fa-solid fa-user-pen text-danger me-2" aria-hidden="true"></i>Account Details</span>
+            <i class="fa-solid fa-chevron-right small text-muted" aria-hidden="true"></i>
+          </a>
+          <a href="#travel-preferences" class="pf-rail-link">
+            <span><i class="fa-solid fa-user-group text-danger me-2" aria-hidden="true"></i>Match Preferences</span>
+            <i class="fa-solid fa-chevron-right small text-muted" aria-hidden="true"></i>
+          </a>
+          <% if (profileUser.authProvider !== 'google' || profileUser.hash) { %>
+            <a href="#security-settings" class="pf-rail-link">
+              <span><i class="fa-solid fa-shield-halved text-danger me-2" aria-hidden="true"></i>Password &amp; Security</span>
+              <i class="fa-solid fa-chevron-right small text-muted" aria-hidden="true"></i>
+            </a>
+          <% } %>
+        </nav>
+
+        <div class="d-grid gap-2">
+          <a href="/bookings" class="pf-btn-secondary w-100">My Bookings</a>
+          <a href="/wishlist" class="pf-btn-secondary w-100">Saved Stays</a>
+          <a href="/host/dashboard" class="btn btn-dark rounded-pill fw-semibold w-100" style="min-height: 44px; display: inline-flex; align-items: center; justify-content: center;">Host Dashboard</a>
         </div>
       </div>
-    </div>
+    </aside>
 
-    <div class="col-lg-7 col-12">
-      <div class="card border-0 shadow-sm rounded-4 p-4 bg-white border border-light-subtle">
-        <h4 class="fw-bold mb-3"><i class="fa-solid fa-user-pen text-danger me-2"></i>Account Settings</h4>
-        <form action="/profile?_method=PATCH" method="POST" class="needs-validation" novalidate>
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <!-- Right Settings Form -->
+    <div class="col-lg-8 col-12">
+      <form action="/profile?_method=PATCH" method="POST" class="needs-validation d-flex flex-column gap-4" novalidate id="profileUpdateForm">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="_travelProfileSubmitted" value="1">
+
+        <!-- Section 1: Account Settings -->
+        <section class="pf-section-card" id="account-settings" aria-label="Account settings">
+          <div class="pf-section-head">
+            <div>
+              <span class="pf-section-kicker">Step 1 &middot; Public Bio</span>
+              <h2 class="h5 fw-bold mb-1 text-dark">
+                <i class="fa-solid fa-user-pen text-danger me-2" aria-hidden="true"></i>Account Settings
+              </h2>
+              <p class="pf-helper mb-0">Shown to hosts or co-travellers after a booking or companion match.</p>
+            </div>
+          </div>
 
           <div class="mb-3">
-            <label for="phone" class="form-label fw-semibold small">Phone Number (Optional)</label>
-            <input type="text" class="form-control rounded-3" id="phone" name="phone" value="<%= profileUser.phone || '' %>" maxlength="30" placeholder="+91 98765 43210">
+            <label for="phone" class="form-label pf-label">Phone Number (Optional)</label>
+            <input type="tel" class="form-control pf-control" id="phone" name="phone" value="<%= profileUser.phone || '' %>" maxlength="30" autocomplete="tel" placeholder="+91 98765 43210">
+            <div class="pf-helper mt-1">Never displayed publicly on room-share cards.</div>
           </div>
 
-          <div class="mb-4">
-            <label for="bio" class="form-label fw-semibold small">About You / Host Bio</label>
-            <textarea class="form-control rounded-3" id="bio" name="bio" rows="3" maxlength="300" placeholder="Tell hosts or travelers a bit about yourself..."><%= profileUser.bio || '' %></textarea>
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="bio" class="form-label pf-label mb-0">About You / Host Bio</label>
+              <span class="pf-helper" id="bioCharCount"><%= (profileUser.bio || '').length %> / 300</span>
+            </div>
+            <textarea class="form-control pf-control" id="bio" name="bio" rows="3" maxlength="300" placeholder="Tell hosts or travelers a bit about your travel pace, interests, or hosting style..."><%= profileUser.bio || '' %></textarea>
+          </div>
+        </section>
+
+        <!-- Section 2: Solo Room-Share Match Preferences (#travel-preferences) -->
+        <section class="pf-section-card is-preferences" id="travel-preferences" aria-label="Solo room-share match preferences">
+          <div class="pf-section-head">
+            <div>
+              <span class="pf-section-kicker">Step 2 &middot; Roommate Matching</span>
+              <h2 class="h5 fw-bold mb-1 text-dark">
+                <i class="fa-solid fa-user-group text-danger me-2" aria-hidden="true"></i>Solo Room-Share Match Preferences
+              </h2>
+              <p class="pf-helper mb-0">Used to calculate compatibility scores and filter compatible companions while keeping your contact details private.</p>
+            </div>
+            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2">
+              <i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Private Signals
+            </span>
           </div>
 
-          <hr class="my-4" id="travel-preferences">
-          <h5 class="fw-bold mb-1"><i class="fa-solid fa-user-group text-danger me-2"></i>Solo Room-Share Match Preferences</h5>
-          <p class="text-muted small mb-3">Used to match you with compatible travel companions while keeping your contact info private.</p>
-          <input type="hidden" name="_travelProfileSubmitted" value="1">
-          <% const tp = profileUser.travelProfile || {}; %>
-          <div class="row g-3 mb-3">
-            <div class="col-md-4">
-              <label for="tp_gender" class="form-label fw-semibold small">Gender</label>
-              <select id="tp_gender" name="gender" class="form-select rounded-3">
+          <div class="row g-3 mb-4">
+            <div class="col-md-4 col-sm-6">
+              <label for="tp_gender" class="form-label pf-label">Gender</label>
+              <select id="tp_gender" name="gender" class="form-select pf-control">
                 <option value="prefer_not_to_say" <%= !tp.gender || tp.gender === 'prefer_not_to_say' ? 'selected' : '' %>>Prefer not to say</option>
                 <option value="female" <%= tp.gender === 'female' ? 'selected' : '' %>>Female</option>
                 <option value="male" <%= tp.gender === 'male' ? 'selected' : '' %>>Male</option>
                 <option value="non_binary" <%= tp.gender === 'non_binary' ? 'selected' : '' %>>Non-binary</option>
               </select>
             </div>
-            <div class="col-md-4">
-              <label for="tp_prefGender" class="form-label fw-semibold small">Companion Rule</label>
-              <select id="tp_prefGender" name="preferredCompanionGender" class="form-select rounded-3">
+            <div class="col-md-4 col-sm-6">
+              <label for="tp_prefGender" class="form-label pf-label">Companion Rule</label>
+              <select id="tp_prefGender" name="preferredCompanionGender" class="form-select pf-control">
                 <option value="any" <%= !tp.preferredCompanionGender || tp.preferredCompanionGender === 'any' ? 'selected' : '' %>>Open to Any</option>
                 <option value="same_gender" <%= tp.preferredCompanionGender === 'same_gender' ? 'selected' : '' %>>Same Gender Only</option>
               </select>
             </div>
-            <div class="col-md-4">
-              <label for="tp_style" class="form-label fw-semibold small">Travel Style</label>
-              <select id="tp_style" name="travelStyle" class="form-select rounded-3">
+            <div class="col-md-4 col-sm-6">
+              <label for="tp_style" class="form-label pf-label">Travel Style</label>
+              <select id="tp_style" name="travelStyle" class="form-select pf-control">
                 <option value="budget" <%= tp.travelStyle === 'budget' ? 'selected' : '' %>>Budget</option>
                 <option value="balanced" <%= !tp.travelStyle || tp.travelStyle === 'balanced' ? 'selected' : '' %>>Balanced</option>
                 <option value="comfort" <%= tp.travelStyle === 'comfort' ? 'selected' : '' %>>Comfort</option>
                 <option value="adventure" <%= tp.travelStyle === 'adventure' ? 'selected' : '' %>>Adventure</option>
               </select>
             </div>
-            <div class="col-md-4">
-              <label for="tp_sleep" class="form-label fw-semibold small">Sleep Schedule</label>
-              <select id="tp_sleep" name="sleepSchedule" class="form-select rounded-3">
+            <div class="col-md-4 col-sm-6">
+              <label for="tp_sleep" class="form-label pf-label">Sleep Schedule</label>
+              <select id="tp_sleep" name="sleepSchedule" class="form-select pf-control">
                 <option value="flexible" <%= !tp.sleepSchedule || tp.sleepSchedule === 'flexible' ? 'selected' : '' %>>Flexible</option>
                 <option value="early_bird" <%= tp.sleepSchedule === 'early_bird' ? 'selected' : '' %>>Early Riser</option>
                 <option value="night_owl" <%= tp.sleepSchedule === 'night_owl' ? 'selected' : '' %>>Night Owl</option>
               </select>
             </div>
-            <div class="col-md-4">
-              <label for="tp_smoking" class="form-label fw-semibold small">Smoking</label>
-              <select id="tp_smoking" name="smokingPreference" class="form-select rounded-3">
+            <div class="col-md-4 col-sm-6">
+              <label for="tp_smoking" class="form-label pf-label">Smoking</label>
+              <select id="tp_smoking" name="smokingPreference" class="form-select pf-control">
                 <option value="no_preference" <%= !tp.smokingPreference || tp.smokingPreference === 'no_preference' ? 'selected' : '' %>>No Preference</option>
                 <option value="non_smoker" <%= tp.smokingPreference === 'non_smoker' ? 'selected' : '' %>>Non-Smoker</option>
                 <option value="smoker" <%= tp.smokingPreference === 'smoker' ? 'selected' : '' %>>Smoker</option>
               </select>
             </div>
-            <div class="col-md-4">
-              <label for="tp_languages" class="form-label fw-semibold small">Languages</label>
-              <input type="text" id="tp_languages" name="languages" class="form-control rounded-3" value="<%= (tp.languages || ['English']).join(', ') %>" placeholder="English, Hindi">
+            <div class="col-md-4 col-sm-6">
+              <label for="tp_languages" class="form-label pf-label">Languages</label>
+              <input type="text" id="tp_languages" name="languages" class="form-control pf-control" value="<%= (tp.languages || ['English']).join(', ') %>" placeholder="English, Hindi">
+              <div class="pf-helper mt-1">Comma-separated (up to 6)</div>
             </div>
           </div>
-          <div class="mb-4">
-            <label class="form-label fw-semibold small d-block mb-2">Travel Interests</label>
-            <div class="d-flex flex-wrap gap-3">
-              <% ['Mountains', 'Beaches', 'Culture', 'Food', 'Adventure', 'Photography', 'Workation'].forEach(function(tag, idx) { %>
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" name="interests[]" value="<%= tag %>" id="tp_int_<%= idx %>" <%= Array.isArray(tp.interests) && tp.interests.includes(tag) ? 'checked' : '' %>>
-                  <label class="form-check-label small" for="tp_int_<%= idx %>"><%= tag %></label>
-                </div>
+
+          <fieldset class="border-0 p-0 m-0">
+            <legend class="form-label pf-label mb-2">Travel Interests <span class="pf-helper fw-normal">(Select all that apply)</span></legend>
+            <div class="pf-interests-grid">
+              <% interestMeta.forEach(function(item, idx) { %>
+                <label class="pf-interest-pill" for="tp_int_<%= idx %>">
+                  <input
+                    type="checkbox"
+                    name="interests[]"
+                    value="<%= item.label %>"
+                    id="tp_int_<%= idx %>"
+                    <%= selectedInterests.includes(item.label) ? 'checked' : '' %>
+                  >
+                  <span class="pf-interest-chip">
+                    <i class="fa-solid <%= item.icon %>" aria-hidden="true"></i>
+                    <span><%= item.label %></span>
+                  </span>
+                </label>
               <% }); %>
             </div>
-          </div>
+          </fieldset>
+        </section>
 
-          <% if (profileUser.authProvider !== 'google' || profileUser.hash) { %>
-            <hr class="my-4">
-            <h5 class="fw-bold mb-3">Change Password <span class="text-muted fw-normal small">(Optional)</span></h5>
-            <div class="row g-3 mb-3">
-              <div class="col-md-6">
-                <label for="currentPassword" class="form-label fw-semibold small">Current Password</label>
-                <input type="password" class="form-control rounded-3" id="currentPassword" name="currentPassword" autocomplete="current-password">
-              </div>
-              <div class="col-md-6">
-                <label for="newPassword" class="form-label fw-semibold small">New Password</label>
-                <input type="password" class="form-control rounded-3" id="newPassword" name="newPassword" minlength="6" autocomplete="new-password">
+        <!-- Section 3: Password & Security -->
+        <% if (profileUser.authProvider !== 'google' || profileUser.hash) { %>
+          <section class="pf-section-card" id="security-settings" aria-label="Change password">
+            <div class="pf-section-head">
+              <div>
+                <span class="pf-section-kicker">Step 3 &middot; Security</span>
+                <h2 class="h5 fw-bold mb-1 text-dark">
+                  <i class="fa-solid fa-shield-halved text-danger me-2" aria-hidden="true"></i>Change Password
+                  <span class="pf-helper fw-normal ms-1">(Optional)</span>
+                </h2>
+                <p class="pf-helper mb-0">Leave both password fields blank unless you want to update your password.</p>
               </div>
             </div>
-          <% } %>
 
-          <button type="submit" class="btn btn-danger rounded-pill px-4 py-2 fw-semibold shadow-sm mt-2">
-            <i class="fa-solid fa-floppy-disk me-2"></i>Save Profile Changes
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="currentPassword" class="form-label pf-label">Current Password</label>
+                <div class="pf-pw-wrap">
+                  <input type="password" class="form-control pf-control" id="currentPassword" name="currentPassword" autocomplete="current-password">
+                  <button type="button" class="pf-pw-toggle" data-toggle-target="currentPassword" aria-label="Toggle current password visibility">
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <label for="newPassword" class="form-label pf-label">New Password</label>
+                <div class="pf-pw-wrap">
+                  <input type="password" class="form-control pf-control" id="newPassword" name="newPassword" minlength="6" autocomplete="new-password">
+                  <button type="button" class="pf-pw-toggle" data-toggle-target="newPassword" aria-label="Toggle new password visibility">
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div class="pf-helper mt-1">Minimum 6 characters.</div>
+              </div>
+            </div>
+          </section>
+        <% } %>
+
+        <!-- Submit Bar -->
+        <div class="pf-save-bar">
+          <div class="small text-secondary">
+            <i class="fa-solid fa-circle-info text-danger me-1" aria-hidden="true"></i>
+            Match scores on <strong>Room Shares</strong> update immediately after saving.
+          </div>
+          <button type="submit" class="pf-btn-primary" id="saveProfileBtn">
+            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
+            <span>Save Profile Changes</span>
           </button>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   </div>
 </div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const bioEl = document.getElementById("bio");
+    const bioCountEl = document.getElementById("bioCharCount");
+    if (bioEl && bioCountEl) {
+      bioEl.addEventListener("input", function () {
+        bioCountEl.textContent = `${bioEl.value.length} / 300`;
+      });
+    }
+
+    document.querySelectorAll(".pf-pw-toggle").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const target = document.getElementById(btn.dataset.toggleTarget);
+        const icon = btn.querySelector("i");
+        if (!target) return;
+        const showing = target.type === "text";
+        target.type = showing ? "password" : "text";
+        if (icon) {
+          icon.classList.toggle("fa-eye", showing);
+          icon.classList.toggle("fa-eye-slash", !showing);
+        }
+      });
+    });
+
+    const formEl = document.getElementById("profileUpdateForm");
+    const saveBtn = document.getElementById("saveProfileBtn");
+    if (formEl && saveBtn) {
+      formEl.addEventListener("submit", function () {
+        if (formEl.checkValidity()) {
+          saveBtn.disabled = true;
+          saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Saving...</span>';
+        }
+      });
+    }
+  });
+</script>

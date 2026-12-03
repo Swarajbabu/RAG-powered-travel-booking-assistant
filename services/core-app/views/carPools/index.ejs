@@ -1,53 +1,187 @@
 <% layout('layouts/boilerplate') -%>
-<div class="container py-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-    <div>
-      <h1 class="h2 fw-bold mb-1">Car pools</h1>
-      <p class="text-muted mb-0">Find a ride, request a seat, and coordinate with fellow travellers.</p>
-    </div>
-    <% if (currUser) { %>
-      <a class="btn btn-primary rounded-pill px-4" href="/car-pools/new">Post a trip</a>
-    <% } else { %>
-      <a class="btn btn-primary rounded-pill px-4" href="/login">Log in to post a trip</a>
-    <% } %>
-  </div>
+<link rel="stylesheet" href="/css/car-pools.css">
+<%
+  const hasFilters = Boolean(filters && (filters.origin || filters.destination || filters.date));
+%>
 
-  <form class="card card-body border-0 shadow-sm mb-4" method="GET" action="/car-pools">
+<div class="container cp-page">
+  <!-- Editorial Hero -->
+  <header class="cp-hero">
+    <div class="cp-hero-copy">
+      <p class="cp-eyebrow"><span class="cp-eyebrow-dot" aria-hidden="true"></span>Shared rides &middot; Mutual contact privacy</p>
+      <h1 class="cp-hero-title">Share the road, split the ride.</h1>
+      <p class="cp-hero-desc">
+        Find a ride heading your way, request a seat, coordinate pickup points in trip chat, and keep contact details private until both sides opt in.
+      </p>
+    </div>
+
+    <aside class="cp-hero-action" aria-label="Car pool quick actions">
+      <div class="cp-hero-stat">
+        <div>
+          <strong><%= trips.length %></strong>
+          <span class="d-block">upcoming trip<%= trips.length === 1 ? '' : 's' %></span>
+        </div>
+        <i class="fa-solid fa-car-side text-danger fs-4" aria-hidden="true"></i>
+      </div>
+      <% if (currUser) { %>
+        <a class="cp-btn-primary w-100" href="/car-pools/new">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i>
+          <span>Post a trip</span>
+        </a>
+      <% } else { %>
+        <a class="cp-btn-primary w-100" href="/login">
+          <i class="fa-solid fa-arrow-right-to-bracket" aria-hidden="true"></i>
+          <span>Log in to post a trip</span>
+        </a>
+      <% } %>
+    </aside>
+  </header>
+
+  <!-- Search & Route Filter Bar -->
+  <form class="cp-filter-shell mb-4" method="GET" action="/car-pools" role="search" aria-label="Filter car-pool trips">
     <div class="row g-3 align-items-end">
-      <div class="col-md-4">
-        <label class="form-label" for="origin">From</label>
-        <input class="form-control" id="origin" name="origin" value="<%= filters.origin %>" maxlength="150">
+      <div class="col-lg-4 col-md-4">
+        <label class="form-label cp-label" for="origin">From</label>
+        <input
+          class="form-control cp-control"
+          id="origin"
+          name="origin"
+          value="<%= filters.origin %>"
+          maxlength="150"
+          placeholder="Departure city or pickup area"
+        >
       </div>
-      <div class="col-md-4">
-        <label class="form-label" for="destination">To</label>
-        <input class="form-control" id="destination" name="destination" value="<%= filters.destination %>" maxlength="150">
+      <div class="col-lg-4 col-md-4">
+        <label class="form-label cp-label" for="destination">To</label>
+        <input
+          class="form-control cp-control"
+          id="destination"
+          name="destination"
+          value="<%= filters.destination %>"
+          maxlength="150"
+          placeholder="Destination city or stop"
+        >
       </div>
-      <div class="col-md-2">
-        <label class="form-label" for="date">Date</label>
-        <input class="form-control" id="date" name="date" type="date" value="<%= filters.date %>">
+      <div class="col-lg-2 col-md-2">
+        <label class="form-label cp-label" for="date">Date</label>
+        <input
+          class="form-control cp-control"
+          id="date"
+          name="date"
+          type="date"
+          value="<%= filters.date %>"
+        >
       </div>
-      <div class="col-md-2 d-grid">
-        <button class="btn btn-outline-primary" type="submit">Filter trips</button>
+      <div class="col-lg-2 col-md-2 d-grid">
+        <button class="cp-btn-dark w-100" type="submit">
+          <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+          <span>Filter trips</span>
+        </button>
       </div>
     </div>
   </form>
 
+  <!-- Results Summary -->
+  <div class="cp-results-bar">
+    <p class="small text-secondary mb-0">
+      Showing <strong class="text-dark"><%= trips.length %></strong> active ride<%= trips.length === 1 ? '' : 's' %>
+      <% if (filters && (filters.origin || filters.destination)) { %>
+        for <strong class="text-dark"><%= [filters.origin, filters.destination].filter(Boolean).join(' to ') %></strong>
+      <% } %>
+    </p>
+    <% if (hasFilters) { %>
+      <a href="/car-pools" class="cp-btn-secondary py-1 px-3 small" style="min-height: 40px;">
+        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+        <span>Reset filters</span>
+      </a>
+    <% } %>
+  </div>
+
+  <!-- Trips Grid or Empty State -->
   <% if (!trips.length) { %>
-    <div class="alert alert-light border">No upcoming trips match those filters yet.</div>
+    <section class="cp-empty-state" aria-label="No trips found">
+      <div class="cp-empty-icon">
+        <i class="fa-solid fa-route" aria-hidden="true"></i>
+      </div>
+      <h2 class="h4 fw-bold text-dark mb-2">No upcoming trips match those filters yet.</h2>
+      <p class="text-secondary mb-4 mx-auto" style="max-width: 32rem;">
+        Try clearing your filters or post your own route so other travellers heading the same way can request a seat.
+      </p>
+      <div class="d-flex justify-content-center flex-wrap gap-2">
+        <% if (currUser) { %>
+          <a class="cp-btn-primary" href="/car-pools/new">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>Post a trip</span>
+          </a>
+        <% } else { %>
+          <a class="cp-btn-primary" href="/login">Log in to post a trip</a>
+        <% } %>
+        <% if (hasFilters) { %>
+          <a class="cp-btn-secondary" href="/car-pools">Show all trips</a>
+        <% } %>
+      </div>
+    </section>
   <% } else { %>
-    <div class="row g-3">
+    <div class="row g-4">
       <% trips.forEach(function(trip) { %>
-        <% const reservedSeats = trip.passengers.filter(function(passenger) { return ['pending', 'accepted'].includes(passenger.status); }).length; %>
+        <%
+          const reservedSeats = trip.passengers.filter(function(passenger) { return ['pending', 'accepted'].includes(passenger.status); }).length;
+          const seatsLeft = Math.max(0, trip.availableSeats - reservedSeats);
+          const driverName = trip.driver ? trip.driver.username : 'traveller';
+        %>
         <div class="col-md-6 col-lg-4">
-          <article class="card h-100 border-0 shadow-sm">
-            <div class="card-body">
-              <p class="text-muted small mb-2"><%= trip.departureAt.toLocaleString() %></p>
-              <h2 class="h5 fw-bold"><%= trip.origin %> <i class="fa-solid fa-arrow-right mx-1"></i> <%= trip.destination %></h2>
-              <p class="mb-1">Driver: <%= trip.driver.username %></p>
-              <p class="mb-1"><%= trip.availableSeats - reservedSeats %> seat(s) available</p>
-              <% if (trip.pricePerSeat > 0) { %><p class="mb-1">Share: <%= trip.pricePerSeat %> per seat</p><% } %>
-              <% if (trip.vehicle) { %><p class="text-muted small mb-2"><%= trip.vehicle %></p><% } %>
-              <a class="btn btn-sm btn-outline-primary rounded-pill mt-2" href="/car-pools/<%= trip._id %>">View trip</a>
+          <article class="cp-card">
+            <div class="cp-card-top">
+              <span class="cp-time-pill">
+                <i class="fa-regular fa-clock text-danger" aria-hidden="true"></i>
+                <span><%= new Date(trip.departureAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) %></span>
+              </span>
+              <span class="cp-seats-pill <%= seatsLeft === 0 ? 'is-full' : '' %>">
+                <%= seatsLeft %> seat<%= seatsLeft === 1 ? '' : 's' %> left
+              </span>
+            </div>
+
+            <div class="cp-route-box">
+              <div class="cp-route-rail" aria-hidden="true">
+                <span class="cp-dot-origin"></span>
+                <span class="cp-route-stem"></span>
+                <span class="cp-dot-dest"></span>
+              </div>
+              <div class="cp-route-stops">
+                <div>
+                  <span class="cp-stop-label">From</span>
+                  <span class="cp-stop-name"><%= trip.origin %></span>
+                </div>
+                <div>
+                  <span class="cp-stop-label">To</span>
+                  <span class="cp-stop-name"><%= trip.destination %></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cp-driver-row">
+              <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="cp-avatar-sm" aria-hidden="true"><%= driverName.charAt(0).toUpperCase() %></span>
+                <div class="min-w-0">
+                  <div class="fw-semibold text-dark small text-truncate">@<%= driverName %></div>
+                  <div class="text-muted small text-truncate"><%= trip.vehicle || 'Personal vehicle' %></div>
+                </div>
+              </div>
+              <div class="text-end flex-shrink-0">
+                <% if (trip.pricePerSeat > 0) { %>
+                  <div class="cp-price-tag">&#8377;<%= Number(trip.pricePerSeat).toLocaleString('en-IN') %></div>
+                  <div class="text-muted" style="font-size: 0.74rem;">per seat</div>
+                <% } else { %>
+                  <div class="cp-price-tag text-success">Open share</div>
+                <% } %>
+              </div>
+            </div>
+
+            <div class="mt-auto d-grid">
+              <a class="cp-btn-dark w-100" href="/car-pools/<%= trip._id %>">
+                <span>View trip</span>
+                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+              </a>
             </div>
           </article>
         </div>

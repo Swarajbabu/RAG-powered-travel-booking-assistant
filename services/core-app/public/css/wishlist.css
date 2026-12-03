@@ -1,0 +1,125 @@
+/* Wanderlust Saved Stays (/wishlist): aligns with /listings editorial cards & accessible touch targets */
+.wl-wish-page {
+    padding-top: 0.25rem;
+    padding-bottom: 3.5rem;
+}
+
+.wl-wish-empty {
+    padding: clamp(2.5rem, 5vw, 4rem) 1.5rem;
+    text-align: center;
+    border: 1px dashed rgba(28, 25, 23, 0.2);
+    border-radius: 1.35rem;
+    background: var(--wl-listings-surface-alt, #faf8f5);
+}
+
+.wl-wish-empty-icon {
+    width: 4.25rem;
+    height: 4.25rem;
+    margin: 0 auto 1rem;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--wl-listings-accent-soft, #fff1f2);
+    color: var(--wl-listings-accent-dark, #c93640);
+    font-size: 1.65rem;
+}
+
+.wl-wish-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 0.85rem;
+    border: 1px solid rgba(28, 25, 23, 0.1);
+    border-radius: 1.2rem;
+    background: var(--wl-listings-surface, #ffffff);
+    box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.wl-wish-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(28, 25, 23, 0.08);
+    border-color: rgba(28, 25, 23, 0.2);
+}
+
+.wl-wish-remove-btn {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    z-index: 3;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    background: rgba(255, 255, 255, 0.94) !important;
+    color: var(--wl-listings-accent-dark, #c93640) !important;
+    box-shadow: 0 4px 12px rgba(28, 25, 23, 0.14);
+}
+
+.wl-wish-remove-btn:hover {
+    background: var(--wl-listings-accent-dark, #c93640) !important;
+    color: #ffffff !important;
+}
+
+.wl-wish-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--wl-listings-divider, #ebe6e0);
+}
+
+.wl-wish-reserve-btn {
+    min-height: 44px;
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    border: 1px solid var(--wl-listings-accent-dark, #c93640);
+    background: var(--wl-listings-accent-dark, #c93640);
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.wl-wish-reserve-btn:hover,
+.wl-wish-reserve-btn:focus-visible {
+    background: var(--wl-listings-accent-deep, #ab2831);
+    border-color: var(--wl-listings-accent-deep, #ab2831);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.wl-wish-view-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 0.95rem;
+    border-radius: 999px;
+    border: 1px solid rgba(28, 25, 23, 0.14);
+    background: #ffffff;
+    color: var(--wl-listings-ink, #1c1917);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.wl-wish-view-btn:hover,
+.wl-wish-view-btn:focus-visible {
+    border-color: rgba(28, 25, 23, 0.3);
+    background: var(--wl-listings-surface-alt, #faf8f5);
+    color: var(--wl-listings-ink, #1c1917);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wl-wish-card,
+    .wl-wish-reserve-btn,
+    .wl-wish-remove-btn {
+        transition: none !important;
+        transform: none !important;
+    }
+}

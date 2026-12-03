@@ -1,56 +1,110 @@
 <% layout('layouts/boilerplate') -%>
-<div class="container mt-4 mb-5">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-    <div>
-      <h2 class="fw-bold m-0"><i class="fa-solid fa-chart-line text-danger me-2"></i>Host Dashboard</h2>
-      <p class="text-muted small mb-0">Manage your properties, incoming reservations, and earnings in one place</p>
-    </div>
-    <a href="/listings/new" class="btn btn-danger rounded-pill px-4 py-2 fw-semibold shadow-sm">
-      <i class="fa-solid fa-plus me-1"></i>Add New Stay
-    </a>
-  </div>
+<link rel="stylesheet" href="/css/host-dashboard.css">
+<%
+  const hostBookings = Array.isArray(bookings) ? bookings : [];
+  const hostListings = Array.isArray(listings) ? listings : [];
+%>
 
-  <!-- KPI Cards -->
-  <div class="row g-3 mb-4">
-    <div class="col-6 col-lg-3">
-      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border border-light-subtle h-100">
-        <div class="text-muted small fw-semibold">Total Revenue</div>
-        <div class="fs-3 fw-bold text-success mt-1">&#8377; <%= Number(stats.totalRevenue || 0).toLocaleString("en-IN") %></div>
-        <div class="text-muted small">From <%= stats.confirmedCount %> confirmed stay<%= stats.confirmedCount === 1 ? '' : 's' %></div>
-      </div>
+<div class="container hd-page">
+  <!-- Editorial Hero -->
+  <header class="hd-hero">
+    <div>
+      <p class="hd-eyebrow"><span class="hd-eyebrow-dot" aria-hidden="true"></span>Host console &middot; Revenue &amp; reservations</p>
+      <h1 class="hd-hero-title">Host Dashboard</h1>
+      <p class="hd-hero-desc">
+        Manage your listed stays, confirm or review incoming reservations, and monitor confirmed earnings from one workspace.
+      </p>
     </div>
-    <div class="col-6 col-lg-3">
-      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border border-light-subtle h-100">
-        <div class="text-muted small fw-semibold">Your Listings</div>
-        <div class="fs-3 fw-bold text-dark mt-1"><%= stats.totalListings %></div>
-        <div class="text-muted small">Active properties</div>
+
+    <aside class="hd-hero-action" aria-label="Host quick actions">
+      <div class="d-flex justify-content-between align-items-baseline pb-2 border-bottom">
+        <div>
+          <strong class="fs-4 text-dark d-block" style="font-variant-numeric: tabular-nums;"><%= stats.totalListings %></strong>
+          <span class="small text-muted">active propert<%= stats.totalListings === 1 ? 'y' : 'ies' %></span>
+        </div>
+        <div class="text-end">
+          <strong class="fs-5 text-success d-block" style="font-variant-numeric: tabular-nums;">&#8377;<%= Number(stats.totalRevenue || 0).toLocaleString("en-IN") %></strong>
+          <span class="small text-muted">total revenue</span>
+        </div>
       </div>
-    </div>
+      <a href="/listings/new" class="hd-btn-primary w-100">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        <span>Add New Stay</span>
+      </a>
+    </aside>
+  </header>
+
+  <!-- KPI Summary Cards -->
+  <section class="row g-3 mb-4" aria-label="Hosting performance metrics">
     <div class="col-6 col-lg-3">
-      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border border-light-subtle h-100">
-        <div class="text-muted small fw-semibold">Pending Requests</div>
-        <div class="fs-3 fw-bold text-warning-emphasis mt-1"><%= stats.pendingCount %></div>
-        <div class="text-muted small">Awaiting payment or confirmation</div>
-      </div>
+      <article class="hd-kpi-card">
+        <div class="hd-kpi-top">
+          <span class="hd-kpi-label">Total Revenue</span>
+          <span class="hd-kpi-icon is-revenue" aria-hidden="true"><i class="fa-solid fa-indian-rupee-sign"></i></span>
+        </div>
+        <div class="hd-kpi-value text-success">&#8377;<%= Number(stats.totalRevenue || 0).toLocaleString("en-IN") %></div>
+        <div class="hd-kpi-sub">From <%= stats.confirmedCount %> confirmed stay<%= stats.confirmedCount === 1 ? '' : 's' %></div>
+      </article>
     </div>
+
     <div class="col-6 col-lg-3">
-      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border border-light-subtle h-100">
-        <div class="text-muted small fw-semibold">Cancelled</div>
-        <div class="fs-3 fw-bold text-secondary mt-1"><%= stats.cancelledCount %></div>
-        <div class="text-muted small">Historical cancellations</div>
-      </div>
+      <article class="hd-kpi-card">
+        <div class="hd-kpi-top">
+          <span class="hd-kpi-label">Your Listings</span>
+          <span class="hd-kpi-icon" aria-hidden="true"><i class="fa-solid fa-house-chimney"></i></span>
+        </div>
+        <div class="hd-kpi-value"><%= stats.totalListings %></div>
+        <div class="hd-kpi-sub">Active properties</div>
+      </article>
     </div>
-  </div>
+
+    <div class="col-6 col-lg-3">
+      <article class="hd-kpi-card">
+        <div class="hd-kpi-top">
+          <span class="hd-kpi-label">Pending Requests</span>
+          <span class="hd-kpi-icon is-pending" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
+        </div>
+        <div class="hd-kpi-value" style="color: #9a3412;"><%= stats.pendingCount %></div>
+        <div class="hd-kpi-sub">Awaiting payment or confirmation</div>
+      </article>
+    </div>
+
+    <div class="col-6 col-lg-3">
+      <article class="hd-kpi-card">
+        <div class="hd-kpi-top">
+          <span class="hd-kpi-label">Cancelled</span>
+          <span class="hd-kpi-icon" aria-hidden="true"><i class="fa-regular fa-circle-xmark"></i></span>
+        </div>
+        <div class="hd-kpi-value text-secondary"><%= stats.cancelledCount %></div>
+        <div class="hd-kpi-sub">Historical cancellations</div>
+      </article>
+    </div>
+  </section>
 
   <!-- Reservations Table -->
-  <div class="card border-0 shadow-sm p-4 mb-5 bg-white rounded-4 border border-light-subtle">
-    <h4 class="fw-bold mb-3"><i class="fa-solid fa-calendar-check text-danger me-2"></i>All Reservations Across Your Stays</h4>
-    <% if (bookings.length === 0) { %>
-      <p class="text-muted mb-0">No reservations received yet. Share or enhance your listings to attract guests!</p>
+  <section class="hd-surface p-4 mb-5" aria-label="All reservations across your stays">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+      <h2 class="h4 fw-bold text-dark m-0">
+        <i class="fa-solid fa-calendar-check text-danger me-2" aria-hidden="true"></i>All Reservations Across Your Stays
+      </h2>
+      <% if (hostBookings.length > 0) { %>
+        <div class="hd-filter-pills" role="tablist" aria-label="Filter reservations by status">
+          <button type="button" class="hd-filter-pill is-active" data-hd-filter="all" role="tab" aria-selected="true">All (<%= hostBookings.length %>)</button>
+          <button type="button" class="hd-filter-pill" data-hd-filter="pending" role="tab" aria-selected="false">Pending (<%= stats.pendingCount %>)</button>
+          <button type="button" class="hd-filter-pill" data-hd-filter="confirmed" role="tab" aria-selected="false">Confirmed (<%= stats.confirmedCount %>)</button>
+          <button type="button" class="hd-filter-pill" data-hd-filter="cancelled" role="tab" aria-selected="false">Cancelled (<%= stats.cancelledCount %>)</button>
+        </div>
+      <% } %>
+    </div>
+
+    <% if (hostBookings.length === 0) { %>
+      <div class="hd-empty-state">
+        <p class="text-secondary mb-0">No reservations received yet. Share or enhance your listings to attract guests.</p>
+      </div>
     <% } else { %>
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
+        <table class="table hd-table align-middle mb-0">
+          <thead>
             <tr>
               <th>Property</th>
               <th>Guest</th>
@@ -62,8 +116,8 @@
             </tr>
           </thead>
           <tbody>
-            <% bookings.forEach(function(booking) { %>
-              <tr>
+            <% hostBookings.forEach(function(booking) { %>
+              <tr class="hd-booking-row" data-hd-status="<%= booking.status %>">
                 <td>
                   <% if (booking.listing) { %>
                     <a href="/listings/<%= booking.listing._id %>" class="fw-bold text-dark text-decoration-none"><%= booking.listing.title %></a>
@@ -72,21 +126,21 @@
                     <span class="text-muted">Deleted Listing</span>
                   <% } %>
                 </td>
-                <td><b><%= booking.guest ? booking.guest.username : 'Guest' %></b></td>
-                <td class="small">
+                <td><span class="fw-semibold text-dark">@<%= booking.guest ? booking.guest.username : 'Guest' %></span></td>
+                <td class="small text-nowrap" style="font-variant-numeric: tabular-nums;">
                   <%= new Date(booking.checkIn).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' }) %>
                   &rarr;
                   <%= new Date(booking.checkOut).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' }) %>
                 </td>
-                <td><%= booking.guests || 1 %></td>
-                <td class="fw-bold">&#8377; <%= Number(booking.totalPrice || 0).toLocaleString("en-IN") %></td>
+                <td style="font-variant-numeric: tabular-nums;"><%= booking.guests || 1 %></td>
+                <td class="fw-bold text-nowrap" style="font-variant-numeric: tabular-nums;">&#8377;<%= Number(booking.totalPrice || 0).toLocaleString("en-IN") %></td>
                 <td>
                   <% if (booking.status === "confirmed") { %>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">Confirmed</span>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2">Confirmed</span>
                   <% } else if (booking.status === "cancelled") { %>
-                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1">Cancelled</span>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-2">Cancelled</span>
                   <% } else { %>
-                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1">Pending</span>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-2">Pending</span>
                   <% } %>
                 </td>
                 <td>
@@ -94,34 +148,36 @@
                     <% if (booking.status === "pending") { %>
                       <form action="/bookings/<%= booking._id %>/confirm?_method=PATCH" method="POST" class="m-0">
                         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                        <button class="btn btn-sm btn-success rounded-pill px-3">Confirm</button>
+                        <button class="btn btn-success hd-table-action-btn" type="submit">Confirm</button>
                       </form>
                     <% } %>
                     <% if (booking.status !== "cancelled") { %>
-                      <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#dashCancelModal<%= booking._id %>">
+                      <button type="button" class="btn btn-outline-danger hd-table-action-btn" data-bs-toggle="modal" data-bs-target="#dashCancelModal<%= booking._id %>">
                         Cancel
                       </button>
                     <% } %>
-                    <a href="/bookings/<%= booking._id %>/receipt" class="btn btn-sm btn-outline-dark rounded-pill px-3">Receipt</a>
+                    <a href="/bookings/<%= booking._id %>/receipt" class="btn btn-outline-dark hd-table-action-btn">Receipt</a>
                   </div>
 
                   <% if (booking.status !== "cancelled") { %>
-                    <div class="modal fade" id="dashCancelModal<%= booking._id %>" tabindex="-1" aria-hidden="true">
+                    <div class="modal fade" id="dashCancelModal<%= booking._id %>" tabindex="-1" aria-labelledby="dashCancelTitle<%= booking._id %>" aria-hidden="true">
                       <div class="modal-dialog modal-dialog-centered">
                         <div class="modal-content rounded-4 border-0 shadow">
                           <div class="modal-header border-bottom-0 pb-0">
-                            <h5 class="modal-title fw-bold text-danger">Cancel Guest Booking</h5>
+                            <h5 class="modal-title fw-bold text-danger" id="dashCancelTitle<%= booking._id %>">Cancel Guest Booking</h5>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                           </div>
                           <form action="/bookings/<%= booking._id %>/cancel?_method=PATCH" method="POST" class="needs-validation" novalidate>
                             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                             <div class="modal-body text-start">
-                              <p class="text-secondary small">Cancel reservation for <strong><%= booking.guest ? booking.guest.username : 'guest' %></strong>?</p>
-                              <textarea class="form-control rounded-3" name="cancellationReason" rows="3" required minlength="5" maxlength="500" placeholder="Cancellation reason (min 5 characters)..."></textarea>
+                              <p class="text-secondary small mb-2">Cancel reservation for <strong><%= booking.guest ? booking.guest.username : 'guest' %></strong>?</p>
+                              <label for="dashCancelReason<%= booking._id %>" class="form-label fw-semibold small text-dark">Cancellation Reason</label>
+                              <textarea id="dashCancelReason<%= booking._id %>" class="form-control rounded-3" name="cancellationReason" rows="3" required minlength="5" maxlength="500" placeholder="Cancellation reason (min 5 characters)..."></textarea>
+                              <div class="invalid-feedback">Please provide at least 5 characters.</div>
                             </div>
                             <div class="modal-footer border-top-0 pt-0">
-                              <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Close</button>
-                              <button type="submit" class="btn btn-danger rounded-pill px-4">Confirm Cancellation</button>
+                              <button type="button" class="btn btn-light rounded-pill px-3" style="min-height: 44px;" data-bs-dismiss="modal">Close</button>
+                              <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold" style="min-height: 44px;">Confirm Cancellation</button>
                             </div>
                           </form>
                         </div>
@@ -134,34 +190,94 @@
           </tbody>
         </table>
       </div>
+      <div class="hd-empty-state mt-3 d-none" id="hdFilterEmpty">
+        <p class="fw-bold text-dark mb-2">No reservations match that status.</p>
+        <button type="button" class="hd-btn-secondary" id="hdFilterReset">Show all reservations</button>
+      </div>
     <% } %>
-  </div>
+  </section>
 
   <!-- Host Listings Grid -->
-  <h4 class="fw-bold mb-3"><i class="fa-solid fa-house-chimney text-danger me-2"></i>Your Properties</h4>
-  <% if (listings.length === 0) { %>
-    <div class="card border-0 shadow-sm p-4 rounded-4 bg-white text-center">
-      <p class="text-muted mb-3">You haven't listed any properties yet.</p>
-      <div><a href="/listings/new" class="btn btn-outline-danger rounded-pill px-4">Host Your First Stay</a></div>
+  <section aria-label="Your properties">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <h2 class="h4 fw-bold text-dark m-0">
+        <i class="fa-solid fa-house-chimney text-danger me-2" aria-hidden="true"></i>Your Properties
+      </h2>
+      <a href="/listings/new" class="hd-btn-secondary">
+        <i class="fa-solid fa-plus text-danger" aria-hidden="true"></i>
+        <span>Add Property</span>
+      </a>
     </div>
-  <% } else { %>
-    <div class="row row-cols-lg-3 row-cols-md-2 row-cols-1 g-4">
-      <% listings.forEach(function(listing) { %>
-        <div class="col">
-          <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white border border-light-subtle">
-            <img src="<%= (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60' %>" style="height: 180px; object-fit: cover;" alt="<%= listing.title %>">
-            <div class="card-body d-flex flex-column p-3">
-              <h5 class="fw-bold mb-1"><%= listing.title %></h5>
-              <p class="text-muted small mb-2"><%= listing.location %>, <%= listing.country %></p>
-              <div class="fw-bold text-dark mb-3">&#8377; <%= Number(listing.price || 0).toLocaleString("en-IN") %> / night</div>
-              <div class="mt-auto d-flex gap-2">
-                <a href="/listings/<%= listing._id %>" class="btn btn-outline-dark btn-sm rounded-pill px-3">View</a>
-                <a href="/listings/<%= listing._id %>/edit" class="btn btn-dark btn-sm rounded-pill px-3">Edit</a>
+
+    <% if (hostListings.length === 0) { %>
+      <div class="hd-empty-state">
+        <p class="text-secondary mb-3">You haven&rsquo;t listed any properties yet.</p>
+        <a href="/listings/new" class="hd-btn-primary">Host Your First Stay</a>
+      </div>
+    <% } else { %>
+      <div class="row row-cols-lg-3 row-cols-md-2 row-cols-1 g-4">
+        <% hostListings.forEach(function(listing) { %>
+          <div class="col">
+            <article class="hd-prop-card">
+              <div class="hd-prop-media">
+                <a href="/listings/<%= listing._id %>" class="d-block w-100 h-100">
+                  <img src="<%= (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60' %>" alt="<%= listing.title %>" loading="lazy">
+                </a>
+                <% if (listing.category) { %>
+                  <span class="hd-prop-badge"><%= listing.category %></span>
+                <% } %>
               </div>
-            </div>
+              <div class="p-3 d-flex flex-column flex-grow-1">
+                <h3 class="h6 fw-bold text-dark mb-1 text-truncate"><%= listing.title %></h3>
+                <p class="text-muted small mb-2 text-truncate">
+                  <i class="fa-solid fa-location-dot text-danger me-1" aria-hidden="true"></i><%= listing.location %>, <%= listing.country %>
+                </p>
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                  <div class="fw-bold text-dark" style="font-variant-numeric: tabular-nums;">
+                    &#8377;<%= Number(listing.price || 0).toLocaleString("en-IN") %> <span class="text-muted fw-normal small">/ night</span>
+                  </div>
+                  <% if (listing.allowRoomSharing) { %>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Room Share On</span>
+                  <% } %>
+                </div>
+                <div class="mt-auto d-flex gap-2">
+                  <a href="/listings/<%= listing._id %>" class="hd-btn-secondary flex-fill">View</a>
+                  <a href="/listings/<%= listing._id %>/edit" class="btn btn-dark rounded-pill fw-semibold flex-fill d-inline-flex align-items-center justify-content-center" style="min-height: 44px;">Edit</a>
+                </div>
+              </div>
+            </article>
           </div>
-        </div>
-      <% }); %>
-    </div>
-  <% } %>
+        <% }); %>
+      </div>
+    <% } %>
+  </section>
 </div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const btns = document.querySelectorAll("[data-hd-filter]");
+    const rows = document.querySelectorAll(".hd-booking-row");
+    const emptyEl = document.getElementById("hdFilterEmpty");
+    const resetBtn = document.getElementById("hdFilterReset");
+
+    function applyFilter(status) {
+      let visible = 0;
+      btns.forEach((b) => {
+        const active = b.dataset.hdFilter === status;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      rows.forEach((r) => {
+        const show = status === "all" || r.dataset.hdStatus === status;
+        r.classList.toggle("d-none", !show);
+        if (show) visible += 1;
+      });
+      if (emptyEl) {
+        emptyEl.classList.toggle("d-none", visible > 0 || rows.length === 0);
+      }
+    }
+
+    btns.forEach((b) => b.addEventListener("click", () => applyFilter(b.dataset.hdFilter)));
+    if (resetBtn) resetBtn.addEventListener("click", () => applyFilter("all"));
+  });
+</script>

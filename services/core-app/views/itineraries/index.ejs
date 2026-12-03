@@ -1,35 +1,126 @@
 <% layout('layouts/boilerplate') -%>
 <link rel="stylesheet" href="/css/itinerary.css">
-<div class="wl-itineraries-index mt-4 mb-5">
-  <div class="wl-itineraries-index__header">
-    <div>
-      <h1 class="wl-itineraries-index__title">Saved itineraries</h1>
-      <p class="wl-itineraries-index__subtitle">Revisit your day-by-day routes, leg distances, and scheduled stops</p>
-    </div>
-    <a href="/itineraries/new" class="btn btn-danger wl-planner-btn">
-      <i class="fa-solid fa-plus" aria-hidden="true"></i>
-      <span>Plan New Trip</span>
-    </a>
-  </div>
+<%
+  const itemsList = Array.isArray(itineraries) ? itineraries : [];
+  const totalTripDays = itemsList.reduce((acc, it) => acc + Number(it.days || 0), 0);
+%>
 
-  <% if (!itineraries || itineraries.length === 0) { %>
-    <div class="wl-itineraries-empty">
-      <i class="fa-regular fa-compass wl-itineraries-empty__icon" aria-hidden="true"></i>
-      <h2 class="wl-itineraries-empty__title">No saved itineraries</h2>
-      <p class="wl-itineraries-empty__desc">Create a day-by-day travel plan from any destination or booked stay</p>
-      <a href="/itineraries/new" class="btn btn-danger wl-planner-btn">Plan an itinerary</a>
+<div class="container wl-itineraries-index">
+  <!-- Editorial Hero -->
+  <header class="wl-itineraries-hero">
+    <div>
+      <p class="wl-itineraries-eyebrow">
+        <span class="wl-itineraries-eyebrow-dot" aria-hidden="true"></span>
+        <span>Trip library &middot; AI day-by-day routes</span>
+      </p>
+      <h1 class="wl-itineraries-index__title">Saved itineraries</h1>
+      <p class="wl-itineraries-index__subtitle">
+        Revisit your day-by-day routes, leg distances, curated recommendations, and scheduled stops across trips.
+      </p>
     </div>
+
+    <aside class="wl-itineraries-hero-action" aria-label="Itinerary summary">
+      <div class="wl-itineraries-hero-stats">
+        <div>
+          <strong><%= itemsList.length %></strong>
+          <span class="d-block">saved route<%= itemsList.length === 1 ? '' : 's' %></span>
+        </div>
+        <div class="text-end">
+          <strong><%= totalTripDays %></strong>
+          <span class="d-block">planned day<%= totalTripDays === 1 ? '' : 's' %></span>
+        </div>
+      </div>
+      <a href="/itineraries/new" class="btn btn-danger rounded-pill fw-semibold w-100 d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px; background-color: #c93640; border-color: #c93640;">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+        <span>Plan New Trip</span>
+      </a>
+    </aside>
+  </header>
+
+  <% if (!itemsList.length) { %>
+    <section class="wl-itineraries-empty" aria-label="No saved itineraries">
+      <div class="wl-itineraries-empty__icon">
+        <i class="fa-regular fa-compass" aria-hidden="true"></i>
+      </div>
+      <h2 class="wl-itineraries-empty__title">No saved itineraries</h2>
+      <p class="wl-itineraries-empty__desc">
+        Create a day-by-day travel plan from any destination or booked stay in seconds.
+      </p>
+      <a href="/itineraries/new" class="btn btn-danger rounded-pill px-4 fw-semibold d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px; background-color: #c93640; border-color: #c93640;">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+        <span>Plan an itinerary</span>
+      </a>
+    </section>
   <% } else { %>
-    <div class="wl-itineraries-grid">
-      <% itineraries.forEach(function(item) { %>
-        <article class="wl-itinerary-saved-card">
+    <!-- Search & Pace Filter Toolbar -->
+    <div class="wl-itineraries-toolbar">
+      <div class="wl-itineraries-search">
+        <label for="itinerariesSearchInput" class="visually-hidden">Search saved itineraries by destination</label>
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input
+          type="search"
+          id="itinerariesSearchInput"
+          class="form-control"
+          placeholder="Filter by destination or linked stay..."
+          autocomplete="off"
+        >
+      </div>
+
+      <div class="wl-itineraries-pace-pills" role="tablist" aria-label="Filter itineraries by pace">
+        <button type="button" class="wl-pace-pill is-active" data-pace-filter="all" role="tab" aria-selected="true">All</button>
+        <button type="button" class="wl-pace-pill" data-pace-filter="relaxed" role="tab" aria-selected="false">Relaxed</button>
+        <button type="button" class="wl-pace-pill" data-pace-filter="balanced" role="tab" aria-selected="false">Balanced</button>
+        <button type="button" class="wl-pace-pill" data-pace-filter="packed" role="tab" aria-selected="false">Packed</button>
+      </div>
+    </div>
+
+    <div class="wl-itineraries-grid" id="itinerariesGrid">
+      <% itemsList.forEach(function(item) { %>
+        <%
+          const stopCount = Array.isArray(item.dayPlans)
+            ? item.dayPlans.reduce((sum, d) => sum + (Array.isArray(d.stops) ? d.stops.length : 0), 0)
+            : 0;
+          const paceLabel = item.pace ? (item.pace.charAt(0).toUpperCase() + item.pace.slice(1)) : 'Balanced';
+          const linkedTitle = item.listing && item.listing.title ? item.listing.title : '';
+          const searchHay = `${item.destination || ''} ${linkedTitle}`.toLowerCase();
+        %>
+        <article
+          class="wl-itinerary-saved-card wl-itinerary-item"
+          data-pace="<%= (item.pace || 'balanced').toLowerCase() %>"
+          data-search="<%= searchHay %>"
+        >
           <div class="wl-itinerary-saved-card__top">
             <h2 class="wl-itinerary-saved-card__title"><%= item.destination %></h2>
             <span class="wl-itinerary-saved-card__days"><%= item.days %> <%= item.days === 1 ? 'day' : 'days' %></span>
           </div>
-          <p class="wl-itinerary-saved-card__meta">
-            <%= item.pace.charAt(0).toUpperCase() + item.pace.slice(1) %> pace &middot; <%= item.travelMode %><% if (item.totalDistanceKm > 0) { %> &middot; <%= item.totalDistanceKm %> km total<% } %>
-          </p>
+
+          <% if (linkedTitle) { %>
+            <p class="wl-itinerary-saved-card__stay">
+              <i class="fa-solid fa-bed text-danger" aria-hidden="true"></i>
+              <span class="text-truncate"><%= linkedTitle %></span>
+            </p>
+          <% } else { %>
+            <p class="wl-itinerary-saved-card__stay">
+              <i class="fa-solid fa-route text-danger" aria-hidden="true"></i>
+              <span>Custom multi-day route</span>
+            </p>
+          <% } %>
+
+          <div class="wl-itinerary-saved-card__meta-grid">
+            <div>
+              <span class="wl-itinerary-saved-card__meta-label">Pace</span>
+              <span class="wl-itinerary-saved-card__meta-val"><%= paceLabel %></span>
+            </div>
+            <div>
+              <span class="wl-itinerary-saved-card__meta-label">Stops</span>
+              <span class="wl-itinerary-saved-card__meta-val"><%= stopCount > 0 ? stopCount : 'Route' %></span>
+            </div>
+            <div>
+              <span class="wl-itinerary-saved-card__meta-label">Distance</span>
+              <span class="wl-itinerary-saved-card__meta-val"><%= item.totalDistanceKm > 0 ? `${item.totalDistanceKm} km` : (item.travelMode || 'Local') %></span>
+            </div>
+          </div>
+
           <% if (item.interests && item.interests.length > 0) { %>
             <div class="wl-itinerary-saved-card__tags">
               <% item.interests.slice(0, 4).forEach(function(tag) { %>
@@ -37,15 +128,86 @@
               <% }); %>
             </div>
           <% } %>
+
           <div class="wl-itinerary-saved-card__actions">
-            <a href="/itineraries/<%= item._id %>" class="btn btn-dark wl-planner-btn flex-grow-1">Open Route</a>
+            <a href="/itineraries/<%= item._id %>" class="btn btn-dark rounded-pill flex-grow-1 fw-semibold d-inline-flex align-items-center justify-content-center gap-2" style="min-height: 44px;">
+              <span>Open Route</span>
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
             <form action="/itineraries/<%= item._id %>?_method=DELETE" method="POST" class="m-0">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button type="submit" class="btn btn-outline-danger wl-planner-icon-btn" aria-label="Delete itinerary"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
+              <button
+                type="submit"
+                class="btn btn-outline-danger rounded-pill d-inline-flex align-items-center justify-content-center"
+                style="min-width: 44px; min-height: 44px;"
+                aria-label="Delete itinerary"
+                title="Delete itinerary"
+              >
+                <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+              </button>
             </form>
           </div>
         </article>
       <% }); %>
     </div>
+
+    <div class="wl-itineraries-empty d-none mt-3" id="itinerariesFilterEmpty">
+      <p class="fw-bold text-dark mb-2">No saved itineraries match your search.</p>
+      <button type="button" class="btn btn-outline-dark rounded-pill px-4 fw-semibold" style="min-height: 44px;" id="itinerariesFilterReset">Reset filters</button>
+    </div>
   <% } %>
 </div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const searchInput = document.getElementById("itinerariesSearchInput");
+    const paceBtns = document.querySelectorAll("[data-pace-filter]");
+    const cards = document.querySelectorAll(".wl-itinerary-item");
+    const emptyEl = document.getElementById("itinerariesFilterEmpty");
+    const resetBtn = document.getElementById("itinerariesFilterReset");
+    let activePace = "all";
+
+    function filterCards() {
+      const term = (searchInput ? searchInput.value : "").trim().toLowerCase();
+      let shown = 0;
+      cards.forEach((card) => {
+        const paceOk = activePace === "all" || card.dataset.pace === activePace;
+        const searchOk = !term || (card.dataset.search || "").includes(term);
+        const visible = paceOk && searchOk;
+        card.classList.toggle("d-none", !visible);
+        if (visible) shown += 1;
+      });
+      if (emptyEl) {
+        emptyEl.classList.toggle("d-none", shown > 0 || cards.length === 0);
+      }
+    }
+
+    paceBtns.forEach((btn) => {
+      btn.addEventListener("click", function () {
+        activePace = btn.dataset.paceFilter;
+        paceBtns.forEach((b) => {
+          const isCur = b === btn;
+          b.classList.toggle("is-active", isCur);
+          b.setAttribute("aria-selected", isCur ? "true" : "false");
+        });
+        filterCards();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener("input", filterCards);
+    }
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        activePace = "all";
+        if (searchInput) searchInput.value = "";
+        paceBtns.forEach((b) => {
+          const isAll = b.dataset.paceFilter === "all";
+          b.classList.toggle("is-active", isAll);
+          b.setAttribute("aria-selected", isAll ? "true" : "false");
+        });
+        filterCards();
+      });
+    }
+  });
+</script>

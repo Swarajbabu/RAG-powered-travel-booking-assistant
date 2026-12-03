@@ -1,164 +1,362 @@
 <% layout('layouts/boilerplate') -%>
 <link rel="stylesheet" href="/css/listing-form.css">
 
-<div class="listing-form-wrapper">
-  <div class="listing-form-card">
-    <div class="listing-form-header">
-      <i class="fa-solid fa-plus-circle d-block"></i>
-      <h3>Create a New Listing</h3>
-      <p>Share your space with travellers around the world</p>
+<div class="container lf-page">
+  <!-- Editorial Hero Header -->
+  <header class="lf-hero">
+    <div>
+      <p class="lf-eyebrow"><span class="lf-eyebrow-dot" aria-hidden="true"></span>Host studio &middot; Publish a stay</p>
+      <h1 class="lf-hero-title">List your space on Wanderlust</h1>
+      <p class="lf-hero-desc">
+        Share photos, set your nightly rate, highlight amenities, and enable optional solo room sharing in four quick steps.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="/host/dashboard" class="lf-btn-secondary">
+        <i class="fa-solid fa-chart-line text-danger" aria-hidden="true"></i>
+        <span>Host Dashboard</span>
+      </a>
+    </div>
+  </header>
+
+  <div class="row g-4 align-items-start">
+    <!-- Left Main Creation Form -->
+    <div class="col-lg-8">
+      <form
+        action="/listings?_csrf=<%= csrfToken %>"
+        method="post"
+        novalidate
+        class="needs-validation d-flex flex-column gap-4"
+        enctype="multipart/form-data"
+        id="newListingForm"
+      >
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="_amenitiesSubmitted" value="1">
+
+        <!-- Step 1: Story & Identity -->
+        <section class="lf-step-card" aria-label="Step 1: Basic stay details">
+          <div class="lf-step-head">
+            <div>
+              <span class="lf-step-kicker">Step 1 &middot; Story &amp; Identity</span>
+              <h2 class="h5 fw-bold mb-0 text-dark">Basic Details</h2>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label lf-label" for="title">
+              <i class="fa-solid fa-heading" aria-hidden="true"></i> Title
+            </label>
+            <input
+              type="text"
+              name="listing[title]"
+              id="title"
+              placeholder="e.g. Cozy Beachfront Cottage"
+              class="form-control lf-control"
+              maxlength="120"
+              required
+            >
+            <div class="invalid-feedback">Please enter a title for your stay.</div>
+          </div>
+
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label lf-label mb-0" for="description">
+                <i class="fa-solid fa-align-left" aria-hidden="true"></i> Description
+              </label>
+              <span class="lf-helper" id="descCharCount">0 chars</span>
+            </div>
+            <textarea
+              name="listing[description]"
+              id="description"
+              rows="4"
+              placeholder="Describe your place — what makes the neighbourhood, view, or atmosphere special?"
+              class="form-control lf-control"
+              required
+            ></textarea>
+            <div class="invalid-feedback">Please enter a short description.</div>
+          </div>
+        </section>
+
+        <!-- Step 2: Stay Gallery -->
+        <section class="lf-step-card" aria-label="Step 2: Stay photos">
+          <div class="lf-step-head">
+            <div>
+              <span class="lf-step-kicker">Step 2 &middot; Stay Gallery</span>
+              <h2 class="h5 fw-bold mb-0 text-dark">Photos</h2>
+            </div>
+            <span class="badge bg-light text-dark border rounded-pill px-3 py-2" id="photoCountBadge">0 / 10 selected</span>
+          </div>
+
+          <div class="lf-dropzone" id="photoDropzone">
+            <label class="form-label lf-label mb-2" for="images">
+              <i class="fa-solid fa-images" aria-hidden="true"></i> Upload Listing Photos
+            </label>
+            <input
+              type="file"
+              name="listing[images]"
+              id="images"
+              class="form-control lf-control"
+              accept="image/png,image/jpeg,image/jpg"
+              multiple
+              required
+            >
+            <div class="lf-helper mt-2">
+              Select 1 to 10 PNG/JPG photos (or drag &amp; drop here). Fewer than 3? We&rsquo;ll fill the rest of your gallery with default stay photos.
+            </div>
+            <div class="invalid-feedback">Please select at least 1 listing photo.</div>
+            <div id="imagePreviewGrid" class="image-preview-grid"></div>
+          </div>
+        </section>
+
+        <!-- Step 3: Pricing, Category & Location -->
+        <section class="lf-step-card" aria-label="Step 3: Pricing and location">
+          <div class="lf-step-head">
+            <div>
+              <span class="lf-step-kicker">Step 3 &middot; Rate &amp; Neighbourhood</span>
+              <h2 class="h5 fw-bold mb-0 text-dark">Pricing &amp; Location</h2>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-5">
+              <label class="form-label lf-label" for="price">
+                <i class="fa-solid fa-indian-rupee-sign" aria-hidden="true"></i> Price / Night
+              </label>
+              <div class="input-group">
+                <span class="input-group-text bg-light border-end-0 fw-semibold">&#8377;</span>
+                <input
+                  type="number"
+                  name="listing[price]"
+                  id="price"
+                  placeholder="e.g. 2500"
+                  min="0"
+                  class="form-control lf-control border-start-0"
+                  required
+                >
+                <div class="invalid-feedback">Price should be valid.</div>
+              </div>
+              <div class="lf-helper mt-1" id="gstEstimateHint">Guest total with 18% GST updates automatically.</div>
+            </div>
+
+            <div class="col-md-7">
+              <label class="form-label lf-label" for="category">
+                <i class="fa-solid fa-tag" aria-hidden="true"></i> Category
+              </label>
+              <select name="listing[category]" id="category" class="form-select lf-control" required>
+                <option value="" disabled selected>Select a property category</option>
+                <% (categories || []).forEach(function(cat) { %>
+                  <option value="<%= cat %>"><%= cat %></option>
+                <% }); %>
+              </select>
+              <div class="invalid-feedback">Please select a category.</div>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-7">
+              <label class="form-label lf-label" for="location">
+                <i class="fa-solid fa-location-dot" aria-hidden="true"></i> City / Area
+              </label>
+              <input
+                type="text"
+                name="listing[location]"
+                id="location"
+                placeholder="e.g. Hyderabad, Telangana"
+                class="form-control lf-control"
+                required
+              >
+              <div class="invalid-feedback">Location should be valid.</div>
+            </div>
+
+            <div class="col-md-5">
+              <label class="form-label lf-label" for="country">
+                <i class="fa-solid fa-globe" aria-hidden="true"></i> Country
+              </label>
+              <input
+                type="text"
+                name="listing[country]"
+                id="country"
+                placeholder="e.g. India"
+                class="form-control lf-control"
+                required
+              >
+              <div class="invalid-feedback">Country should be valid.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 4: Capacity, Amenities & Rules -->
+        <section class="lf-step-card" aria-label="Step 4: Capacity, amenities and rules">
+          <div class="lf-step-head">
+            <div>
+              <span class="lf-step-kicker">Step 4 &middot; Comfort &amp; Policies</span>
+              <h2 class="h5 fw-bold mb-0 text-dark">Capacity, Amenities &amp; Sharing</h2>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-4">
+            <div class="col-md-4 col-sm-4">
+              <label class="form-label lf-label" for="maxGuests">
+                <i class="fa-solid fa-users" aria-hidden="true"></i> Max Guests
+              </label>
+              <input type="number" name="listing[maxGuests]" id="maxGuests" value="4" min="1" max="20" class="form-control lf-control" required>
+            </div>
+            <div class="col-md-4 col-sm-4">
+              <label class="form-label lf-label" for="bedrooms">
+                <i class="fa-solid fa-bed" aria-hidden="true"></i> Bedrooms
+              </label>
+              <input type="number" name="listing[bedrooms]" id="bedrooms" value="1" min="0" max="20" class="form-control lf-control" required>
+            </div>
+            <div class="col-md-4 col-sm-4">
+              <label class="form-label lf-label" for="bathrooms">
+                <i class="fa-solid fa-bath" aria-hidden="true"></i> Bathrooms
+              </label>
+              <input type="number" name="listing[bathrooms]" id="bathrooms" value="1" min="0" max="20" class="form-control lf-control" required>
+            </div>
+          </div>
+
+          <fieldset class="border-0 p-0 m-0 mb-4">
+            <legend class="form-label lf-label mb-2">
+              <i class="fa-solid fa-list-check" aria-hidden="true"></i> Amenities
+            </legend>
+            <div class="lf-amenities-grid">
+              <% (amenitiesList || []).forEach(function(amenity, idx) { %>
+                <label class="lf-amenity-pill" for="amenity_<%= idx %>">
+                  <input
+                    type="checkbox"
+                    name="listing[amenities][]"
+                    value="<%= amenity %>"
+                    id="amenity_<%= idx %>"
+                    <%= idx < 2 ? 'checked' : '' %>
+                  >
+                  <span class="lf-amenity-chip">
+                    <i class="fa-solid fa-check small" aria-hidden="true"></i>
+                    <span><%= amenity %></span>
+                  </span>
+                </label>
+              <% }); %>
+            </div>
+          </fieldset>
+
+          <div class="mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label lf-label mb-0" for="houseRules">
+                <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> House Rules (Optional)
+              </label>
+              <span class="lf-helper" id="rulesCharCount">0 / 500</span>
+            </div>
+            <textarea
+              name="listing[houseRules]"
+              id="houseRules"
+              rows="2"
+              maxlength="500"
+              placeholder="e.g. Check-in after 2 PM, no smoking indoors, quiet hours after 10 PM."
+              class="form-control lf-control"
+            ></textarea>
+          </div>
+
+          <div class="lf-share-box mb-4">
+            <input type="hidden" name="_roomShareSubmitted" value="1">
+            <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+              <input
+                class="form-check-input mt-0"
+                type="checkbox"
+                role="switch"
+                id="allowRoomSharing"
+                name="listing[allowRoomSharing]"
+                value="true"
+                checked
+                style="width: 2.5rem; height: 1.35rem; cursor: pointer;"
+              >
+              <label class="form-check-label fw-semibold small text-dark ms-1" for="allowRoomSharing" style="cursor: pointer;">
+                Allow Solo Room Sharing &mdash; let verified solo travellers open cost-splitting pools up to Max Guests
+              </label>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 pt-2">
+            <a href="/listings" class="lf-btn-secondary">Cancel</a>
+            <button type="submit" class="lf-btn-primary px-4" id="submitNewListingBtn">
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+              <span>Add Your Listing</span>
+            </button>
+          </div>
+        </section>
+      </form>
     </div>
 
-    <form action="/listings?_csrf=<%= csrfToken %>" method="post" novalidate class="needs-validation" enctype="multipart/form-data">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <input type="hidden" name="_amenitiesSubmitted" value="1">
-
-      <!-- Basic Details -->
-      <div class="form-section-title">Basic Details</div>
-
-      <div class="mb-3">
-        <label class="form-label form-icon-label" for="title">
-          <i class="fa-solid fa-heading"></i> Title
-        </label>
-        <input type="text" name="listing[title]" id="title" placeholder="e.g. Cozy Beachfront Cottage" class="form-control" required>
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label form-icon-label" for="description">
-          <i class="fa-solid fa-align-left"></i> Description
-        </label>
-        <textarea name="listing[description]" id="description" placeholder="Describe your place — what makes it special?" class="form-control" required></textarea>
-        <div class="invalid-feedback">Please enter a short description.</div>
-      </div>
-
-      <!-- Image Upload -->
-      <div class="form-section-title">Photos</div>
-
-      <div class="mb-3 file-upload-area">
-        <label class="form-label form-icon-label" for="images">
-          <i class="fa-solid fa-images"></i> Upload Listing Photos
-        </label>
-        <input type="file" name="listing[images]" id="images" class="form-control" accept="image/png,image/jpeg,image/jpg" multiple required>
-        <div class="form-text">Select 1 to 10 photos. Fewer than 3? We'll fill the rest of your gallery with default stay photos.</div>
-        <div id="imagePreviewGrid" class="image-preview-grid"></div>
-      </div>
-
-      <!-- Pricing & Location -->
-      <div class="form-section-title">Pricing & Location</div>
-
-      <div class="row">
-        <div class="mb-3 col-md-4">
-          <label class="form-label form-icon-label" for="price">
-            <i class="fa-solid fa-indian-rupee-sign"></i> Price / Night
-          </label>
-          <input type="number" name="listing[price]" id="price" placeholder="e.g. 1200" min="0" class="form-control" required>
-          <div class="invalid-feedback">Price should be valid.</div>
+    <!-- Right Sticky Live Card Preview -->
+    <aside class="col-lg-4 lf-sticky-rail" aria-label="Live listing preview">
+      <div class="lf-preview-card mb-3">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <span class="lf-step-kicker mb-0">Live Card Preview</span>
+          <span class="badge bg-light text-dark border rounded-pill">What guests see</span>
         </div>
 
-        <div class="mb-3 col-md-8">
-          <label class="form-label form-icon-label" for="country">
-            <i class="fa-solid fa-globe"></i> Country
-          </label>
-          <input type="text" name="listing[country]" id="country" placeholder="e.g. India" class="form-control" required>
-          <div class="invalid-feedback">Country should be valid.</div>
+        <div class="lf-preview-media">
+          <img
+            id="previewCoverImg"
+            src="https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80"
+            alt="Cover photo preview"
+          >
+          <span class="lf-preview-badge" id="previewCategoryBadge">Category</span>
+        </div>
+
+        <h3 class="h6 fw-bold text-dark mb-1 text-truncate" id="previewTitle">Cozy Beachfront Cottage</h3>
+        <p class="text-muted small mb-2 text-truncate">
+          <i class="fa-solid fa-location-dot text-danger me-1" aria-hidden="true"></i>
+          <span id="previewLocation">Hyderabad, Telangana &middot; India</span>
+        </p>
+
+        <div class="d-flex align-items-baseline justify-content-between flex-wrap gap-2 py-2 border-top border-bottom mb-2">
+          <div>
+            <strong class="text-dark fs-6" id="previewPrice">&#8377;2,500</strong>
+            <span class="text-muted small">/ night</span>
+          </div>
+          <span class="text-muted small" id="previewCapacity">4 guests &middot; 1 bed &middot; 1 bath</span>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between small">
+          <span class="text-secondary">Room sharing</span>
+          <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" id="previewShareBadge">Enabled</span>
         </div>
       </div>
 
-      <div class="mb-3">
-        <label class="form-label form-icon-label" for="location">
-          <i class="fa-solid fa-location-dot"></i> Location
-        </label>
-        <input type="text" name="listing[location]" id="location" placeholder="e.g. Hyderabad, Telangana" class="form-control" required>
-        <div class="invalid-feedback">Location should be valid.</div>
+      <div class="lf-step-card p-3">
+        <h3 class="h6 fw-bold text-dark mb-2">Host Publishing Checklist</h3>
+        <ul class="lf-checklist">
+          <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Clear descriptive title &amp; neighbourhood</span></li>
+          <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Bright daylight photos of bedroom &amp; view</span></li>
+          <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Accurate guest capacity &amp; house rules</span></li>
+        </ul>
       </div>
-
-      <div class="mb-3">
-        <label class="form-label form-icon-label" for="category">
-          <i class="fa-solid fa-tag"></i> Category
-        </label>
-        <select name="listing[category]" id="category" class="form-select" required>
-          <option value="" disabled selected>Select a property category</option>
-          <% (categories || []).forEach(function(cat) { %>
-            <option value="<%= cat %>"><%= cat %></option>
-          <% }); %>
-        </select>
-        <div class="invalid-feedback">Please select a category.</div>
-      </div>
-
-      <!-- Capacity & Amenities -->
-      <div class="form-section-title mt-4">Capacity & Amenities</div>
-
-      <div class="row">
-        <div class="mb-3 col-md-4">
-          <label class="form-label form-icon-label" for="maxGuests">
-            <i class="fa-solid fa-users"></i> Max Guests
-          </label>
-          <input type="number" name="listing[maxGuests]" id="maxGuests" value="4" min="1" max="20" class="form-control" required>
-        </div>
-        <div class="mb-3 col-md-4">
-          <label class="form-label form-icon-label" for="bedrooms">
-            <i class="fa-solid fa-bed"></i> Bedrooms
-          </label>
-          <input type="number" name="listing[bedrooms]" id="bedrooms" value="1" min="0" max="20" class="form-control" required>
-        </div>
-        <div class="mb-3 col-md-4">
-          <label class="form-label form-icon-label" for="bathrooms">
-            <i class="fa-solid fa-bath"></i> Bathrooms
-          </label>
-          <input type="number" name="listing[bathrooms]" id="bathrooms" value="1" min="0" max="20" class="form-control" required>
-        </div>
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label form-icon-label">
-          <i class="fa-solid fa-list-check"></i> Amenities
-        </label>
-        <div class="row g-2">
-          <% (amenitiesList || []).forEach(function(amenity, idx) { %>
-            <div class="col-6 col-sm-4">
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" name="listing[amenities][]" value="<%= amenity %>" id="amenity_<%= idx %>" <%= idx < 2 ? 'checked' : '' %>>
-                <label class="form-check-label small" for="amenity_<%= idx %>"><%= amenity %></label>
-              </div>
-            </div>
-          <% }); %>
-        </div>
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label form-icon-label" for="houseRules">
-          <i class="fa-solid fa-clipboard-list"></i> House Rules (Optional)
-        </label>
-        <textarea name="listing[houseRules]" id="houseRules" rows="2" maxlength="500" placeholder="e.g. Check-in after 2 PM, no smoking indoors, quiet hours after 10 PM." class="form-control"></textarea>
-      </div>
-
-      <div class="mb-3">
-        <input type="hidden" name="_roomShareSubmitted" value="1">
-        <div class="form-check form-switch">
-          <input class="form-check-input" type="checkbox" role="switch" id="allowRoomSharing" name="listing[allowRoomSharing]" value="true" checked>
-          <label class="form-check-label fw-semibold small" for="allowRoomSharing">
-            Allow Solo Room Sharing (Let verified solo travellers open cost-splitting pools up to Max Guests)
-          </label>
-        </div>
-      </div>
-
-      <button class="btn btn-listing-submit mt-3">
-        <i class="fa-solid fa-paper-plane me-2"></i>Add Your Listing
-      </button>
-    </form>
+    </aside>
   </div>
 </div>
 
-<script src="/js/script.js"></script>
 <script>
   (() => {
     const input = document.getElementById("images");
     const grid = document.getElementById("imagePreviewGrid");
-    if (!input || !grid) return;
+    const countBadge = document.getElementById("photoCountBadge");
+    const dropzone = document.getElementById("photoDropzone");
+    const previewCoverImg = document.getElementById("previewCoverImg");
+    const defaultCoverUrl = previewCoverImg ? previewCoverImg.src : "";
 
-    input.addEventListener("change", () => {
+    function renderSelectedPhotos(filesList) {
+      if (!grid) return;
       grid.innerHTML = "";
-      const files = Array.from(input.files || []).slice(0, 10);
+      const files = Array.from(filesList || []).slice(0, 10);
+      if (countBadge) {
+        countBadge.textContent = `${files.length} / 10 selected`;
+      }
+      if (previewCoverImg) {
+        if (files[0]) {
+          previewCoverImg.src = URL.createObjectURL(files[0]);
+        } else {
+          previewCoverImg.src = defaultCoverUrl;
+        }
+      }
       files.forEach((file) => {
         const url = URL.createObjectURL(file);
         const thumb = document.createElement("div");
@@ -169,6 +367,123 @@
         thumb.appendChild(img);
         grid.appendChild(thumb);
       });
+    }
+
+    if (input) {
+      input.addEventListener("change", () => renderSelectedPhotos(input.files));
+    }
+
+    if (dropzone && input) {
+      ["dragenter", "dragover"].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove("is-dragover");
+        });
+      });
+      dropzone.addEventListener("drop", (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          input.files = e.dataTransfer.files;
+          renderSelectedPhotos(input.files);
+        }
+      });
+    }
+
+    // Live Preview & Helper Updates
+    const titleInput = document.getElementById("title");
+    const descInput = document.getElementById("description");
+    const descCount = document.getElementById("descCharCount");
+    const rulesInput = document.getElementById("houseRules");
+    const rulesCount = document.getElementById("rulesCharCount");
+    const priceInput = document.getElementById("price");
+    const gstHint = document.getElementById("gstEstimateHint");
+    const categoryInput = document.getElementById("category");
+    const locationInput = document.getElementById("location");
+    const countryInput = document.getElementById("country");
+    const guestsInput = document.getElementById("maxGuests");
+    const bedsInput = document.getElementById("bedrooms");
+    const bathsInput = document.getElementById("bathrooms");
+    const shareSwitch = document.getElementById("allowRoomSharing");
+
+    const prevTitle = document.getElementById("previewTitle");
+    const prevLocation = document.getElementById("previewLocation");
+    const prevPrice = document.getElementById("previewPrice");
+    const prevCategory = document.getElementById("previewCategoryBadge");
+    const prevCap = document.getElementById("previewCapacity");
+    const prevShare = document.getElementById("previewShareBadge");
+
+    function updatePreview() {
+      if (prevTitle && titleInput) {
+        prevTitle.textContent = titleInput.value.trim() || "Cozy Beachfront Cottage";
+      }
+      if (prevLocation && locationInput && countryInput) {
+        const loc = locationInput.value.trim() || "Hyderabad, Telangana";
+        const ctry = countryInput.value.trim() || "India";
+        prevLocation.textContent = `${loc} · ${ctry}`;
+      }
+      if (priceInput) {
+        const raw = Number(priceInput.value);
+        if (raw > 0) {
+          if (prevPrice) prevPrice.textContent = `₹${raw.toLocaleString("en-IN")}`;
+          if (gstHint) {
+            const withGst = Math.round(raw * 1.18);
+            gstHint.textContent = `Estimated nightly total incl. 18% GST: ₹${withGst.toLocaleString("en-IN")}`;
+          }
+        } else {
+          if (prevPrice) prevPrice.textContent = "₹2,500";
+          if (gstHint) gstHint.textContent = "Guest total with 18% GST updates automatically.";
+        }
+      }
+      if (prevCategory && categoryInput) {
+        prevCategory.textContent = categoryInput.value || "Category";
+      }
+      if (prevCap && guestsInput && bedsInput && bathsInput) {
+        const g = guestsInput.value || 4;
+        const b = bedsInput.value || 1;
+        const ba = bathsInput.value || 1;
+        prevCap.textContent = `${g} guest${Number(g) === 1 ? "" : "s"} · ${b} bed · ${ba} bath`;
+      }
+      if (prevShare && shareSwitch) {
+        const on = shareSwitch.checked;
+        prevShare.textContent = on ? "Enabled" : "Off";
+        prevShare.className = on
+          ? "badge bg-success-subtle text-success border border-success-subtle rounded-pill"
+          : "badge bg-secondary-subtle text-secondary border rounded-pill";
+      }
+    }
+
+    [titleInput, priceInput, categoryInput, locationInput, countryInput, guestsInput, bedsInput, bathsInput, shareSwitch].forEach((el) => {
+      if (el) {
+        el.addEventListener("input", updatePreview);
+        el.addEventListener("change", updatePreview);
+      }
     });
+
+    if (descInput && descCount) {
+      descInput.addEventListener("input", () => {
+        descCount.textContent = `${descInput.value.length} chars`;
+      });
+    }
+    if (rulesInput && rulesCount) {
+      rulesInput.addEventListener("input", () => {
+        rulesCount.textContent = `${rulesInput.value.length} / 500`;
+      });
+    }
+
+    const newListingForm = document.getElementById("newListingForm");
+    const submitBtn = document.getElementById("submitNewListingBtn");
+    if (newListingForm && submitBtn) {
+      newListingForm.addEventListener("submit", () => {
+        if (newListingForm.checkValidity()) {
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Publishing Listing...</span>';
+        }
+      });
+    }
   })();
 </script>

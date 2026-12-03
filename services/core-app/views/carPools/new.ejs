@@ -1,42 +1,101 @@
 <% layout('layouts/boilerplate') -%>
-<div class="container py-4" style="max-width: 760px;">
-  <h1 class="h2 fw-bold mb-2">Post a car-pool trip</h1>
-  <p class="text-muted mb-4">Share your route and available seats. Contact details stay private until both sides opt in.</p>
-  <form action="/car-pools" method="POST" class="card card-body border-0 shadow-sm">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <div class="row g-3">
-      <div class="col-md-6">
-        <label class="form-label" for="origin">From</label>
-        <input class="form-control" id="origin" name="trip[origin]" required maxlength="150">
-      </div>
-      <div class="col-md-6">
-        <label class="form-label" for="destination">To</label>
-        <input class="form-control" id="destination" name="trip[destination]" required maxlength="150">
-      </div>
-      <div class="col-md-6">
-        <label class="form-label" for="departureAt">Departure</label>
-        <input class="form-control" id="departureAt" name="trip[departureAt]" type="datetime-local" required>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label" for="availableSeats">Available seats</label>
-        <input class="form-control" id="availableSeats" name="trip[availableSeats]" type="number" min="1" max="8" value="1" required>
-      </div>
-      <div class="col-md-3">
-        <label class="form-label" for="pricePerSeat">Cost share / seat</label>
-        <input class="form-control" id="pricePerSeat" name="trip[pricePerSeat]" type="number" min="0" max="500000" value="0">
-      </div>
-      <div class="col-12">
-        <label class="form-label" for="vehicle">Vehicle (optional)</label>
-        <input class="form-control" id="vehicle" name="trip[vehicle]" maxlength="100">
-      </div>
-      <div class="col-12">
-        <label class="form-label" for="note">Trip note (optional)</label>
-        <textarea class="form-control" id="note" name="trip[note]" rows="3" maxlength="500"></textarea>
-      </div>
-      <div class="col-12 d-flex gap-2">
-        <button class="btn btn-primary rounded-pill px-4" type="submit">Post trip</button>
-        <a class="btn btn-outline-secondary rounded-pill px-4" href="/car-pools">Cancel</a>
-      </div>
+<link rel="stylesheet" href="/css/car-pools.css">
+
+<div class="container cp-page">
+  <div class="row justify-content-center">
+    <div class="col-lg-8 col-12">
+      <nav class="mb-3" aria-label="Breadcrumb">
+        <a class="cp-back-link" href="/car-pools">
+          <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+          <span>Back to Car Pools</span>
+        </a>
+      </nav>
+
+      <header class="cp-hero mb-4">
+        <div>
+          <p class="cp-eyebrow"><span class="cp-eyebrow-dot" aria-hidden="true"></span>Offer a ride &middot; Split fuel fairly</p>
+          <h1 class="cp-hero-title">Post a car-pool trip</h1>
+          <p class="cp-hero-desc">Share your route and available seats. Contact details stay private until both sides opt in.</p>
+        </div>
+      </header>
+
+      <form action="/car-pools" method="POST" class="cp-surface p-4 p-md-5 needs-validation" novalidate id="newCarPoolForm">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <div class="cp-form-step mb-4">
+          <span class="cp-section-kicker">Step 1 &middot; Route &amp; Timing</span>
+          <h2 class="h5 fw-bold text-dark mb-3">Where are you driving?</h2>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label cp-label" for="origin">From</label>
+              <input class="form-control cp-control" id="origin" name="trip[origin]" required maxlength="150" placeholder="e.g. Hyderabad">
+              <div class="invalid-feedback">Enter pickup city or starting point.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label cp-label" for="destination">To</label>
+              <input class="form-control cp-control" id="destination" name="trip[destination]" required maxlength="150" placeholder="e.g. Warangal">
+              <div class="invalid-feedback">Enter destination city or stop.</div>
+            </div>
+            <div class="col-md-12">
+              <label class="form-label cp-label" for="departureAt">Departure Date &amp; Time</label>
+              <input class="form-control cp-control" id="departureAt" name="trip[departureAt]" type="datetime-local" required>
+              <div class="invalid-feedback">Select departure date and time.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cp-form-step mb-4">
+          <span class="cp-section-kicker">Step 2 &middot; Seats, Share &amp; Vehicle</span>
+          <h2 class="h5 fw-bold text-dark mb-3">Seat capacity &amp; trip details</h2>
+          <div class="row g-3">
+            <div class="col-md-4 col-sm-6">
+              <label class="form-label cp-label" for="availableSeats">Available seats</label>
+              <input class="form-control cp-control" id="availableSeats" name="trip[availableSeats]" type="number" min="1" max="8" value="1" required>
+            </div>
+            <div class="col-md-4 col-sm-6">
+              <label class="form-label cp-label" for="pricePerSeat">Cost share / seat (&#8377;)</label>
+              <input class="form-control cp-control" id="pricePerSeat" name="trip[pricePerSeat]" type="number" min="0" max="500000" value="0">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label cp-label" for="vehicle">Vehicle (optional)</label>
+              <input class="form-control cp-control" id="vehicle" name="trip[vehicle]" maxlength="100" placeholder="e.g. Silver Sedan">
+            </div>
+            <div class="col-12">
+              <label class="form-label cp-label" for="note">Trip note (optional)</label>
+              <textarea class="form-control cp-control" id="note" name="trip[note]" rows="3" maxlength="500" placeholder="Luggage space, pickup landmarks, or stop preferences..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-end gap-2">
+          <a class="cp-btn-secondary" href="/car-pools">Cancel</a>
+          <button class="cp-btn-primary" type="submit" id="submitCarPoolBtn">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+            <span>Post trip</span>
+          </button>
+        </div>
+      </form>
     </div>
-  </form>
+  </div>
 </div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const depInput = document.getElementById("departureAt");
+    if (depInput && !depInput.min) {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      depInput.min = now.toISOString().slice(0, 16);
+    }
+    const form = document.getElementById("newCarPoolForm");
+    const submitBtn = document.getElementById("submitCarPoolBtn");
+    if (form && submitBtn) {
+      form.addEventListener("submit", function () {
+        if (form.checkValidity()) {
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span><span>Posting...</span>';
+        }
+      });
+    }
+  });
+</script>

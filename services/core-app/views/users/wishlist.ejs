@@ -1,52 +1,94 @@
 <% layout('layouts/boilerplate') -%>
-<div class="container mt-4 mb-5">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-    <div>
-      <h2 class="fw-bold m-0"><i class="fa-solid fa-heart text-danger me-2"></i>Saved Stays</h2>
-      <p class="text-muted small mb-0">Your curated collection of favorite destinations</p>
+<link rel="stylesheet" href="/css/index.css">
+<link rel="stylesheet" href="/css/wishlist.css">
+<% const savedCount = Array.isArray(savedListings) ? savedListings.length : 0; %>
+
+<div class="container wl-wish-page">
+  <!-- Editorial Hero -->
+  <header class="listings-hero">
+    <div class="listings-hero-copy">
+      <p class="listings-eyebrow"><span aria-hidden="true"></span>Curated collection &middot; Ready when you are</p>
+      <h1>Saved Stays</h1>
+      <p class="listings-hero-description">
+        Keep your favorite destinations together, compare nightly rates, and jump directly to booking whenever your dates align.
+      </p>
     </div>
-    <a href="/listings" class="btn btn-outline-dark rounded-pill px-4 py-2 fw-semibold">
-      <i class="fa-solid fa-compass me-1"></i>Explore Stays
-    </a>
-  </div>
+
+    <div class="listings-hero-action">
+      <div class="listings-count">
+        <strong id="savedStaysCount"><%= savedCount %></strong>
+        <span>saved stay<%= savedCount === 1 ? '' : 's' %></span>
+      </div>
+      <a class="btn listings-planner-link" href="/listings">
+        <i class="fa-solid fa-compass me-2" aria-hidden="true"></i>Explore Stays
+      </a>
+    </div>
+  </header>
 
   <% if (!savedListings || savedListings.length === 0) { %>
-    <div class="card border-0 shadow-sm p-5 text-center bg-white rounded-4 border border-light-subtle">
-      <div class="card-body">
-        <i class="fa-regular fa-heart text-muted mb-3" style="font-size: 3.5rem;"></i>
-        <h4 class="fw-bold text-secondary">No Saved Stays Yet</h4>
-        <p class="text-muted mb-4">Tap the heart icon on any listing to save it here for quick trip planning.</p>
-        <a href="/listings" class="btn btn-danger px-4 py-2 rounded-3 fw-bold shadow-sm">
-          <i class="fa-solid fa-compass me-2"></i>Browse Destinations
-        </a>
+    <section class="wl-wish-empty" aria-label="No saved stays">
+      <div class="wl-wish-empty-icon">
+        <i class="fa-regular fa-heart" aria-hidden="true"></i>
       </div>
-    </div>
+      <h2 class="h4 fw-bold text-dark mb-2">No Saved Stays Yet</h2>
+      <p class="text-secondary mb-4 mx-auto" style="max-width: 32rem;">
+        Tap the heart button on any listing across Wanderlust to collect your favorite stays here for easy trip planning.
+      </p>
+      <a href="/listings" class="wl-wish-reserve-btn px-4">
+        <i class="fa-solid fa-compass" aria-hidden="true"></i>
+        <span>Browse Destinations</span>
+      </a>
+    </section>
   <% } else { %>
-    <div class="row row-cols-lg-3 row-cols-md-2 row-cols-sm-1 g-4">
+    <div class="row row-cols-lg-3 row-cols-md-2 row-cols-1 g-4">
       <% savedListings.forEach(function(listing) { %>
+        <% const coverUrl = (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60'; %>
         <div class="col wishlist-card-col" data-listing-id="<%= listing._id %>">
-          <div class="card h-100 border-0 shadow-sm rounded-4 overflow-hidden bg-white border border-light-subtle">
-            <div class="position-relative" style="height: 220px;">
-              <a href="/listings/<%= listing._id %>">
-                <img src="<%= (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60' %>" class="w-100 h-100 object-fit-cover" alt="<%= listing.title %>">
-              </a>
-              <button type="button" class="btn btn-danger btn-sm rounded-circle position-absolute top-0 end-0 m-3 shadow wishlist-remove-btn" data-listing-id="<%= listing._id %>" title="Remove from Saved Stays" aria-label="Remove from Saved Stays">
-                <i class="fa-solid fa-heart"></i>
-              </button>
-            </div>
-            <div class="card-body d-flex flex-column p-3">
-              <a href="/listings/<%= listing._id %>" class="text-decoration-none text-dark">
-                <h5 class="fw-bold mb-1"><%= listing.title %></h5>
-              </a>
-              <p class="text-muted small mb-2">
-                <i class="fa-solid fa-location-dot text-danger me-1"></i><%= listing.location %>, <%= listing.country %>
-              </p>
-              <div class="mt-auto d-flex justify-content-between align-items-center pt-2">
-                <span class="fw-bold text-dark">&#8377; <%= Number(listing.price || 0).toLocaleString("en-IN") %> <span class="text-muted fw-normal small">/ night</span></span>
-                <a href="/listings/<%= listing._id %>/book" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold">Reserve</a>
+          <article class="wl-wish-card">
+            <div class="listing-card card border-0">
+              <div class="listing-card__media">
+                <a href="/listings/<%= listing._id %>" class="d-block w-100 h-100">
+                  <img src="<%= coverUrl %>" class="card-img-top" alt="<%= listing.title %>" loading="lazy">
+                </a>
+                <% if (listing.category) { %>
+                  <span class="listing-card__badge"><%= listing.category %></span>
+                <% } %>
+                <button
+                  type="button"
+                  class="btn card-wishlist-btn wl-wish-remove-btn wishlist-remove-btn"
+                  data-listing-id="<%= listing._id %>"
+                  title="Remove from Saved Stays"
+                  aria-label="Remove <%= listing.title %> from Saved Stays"
+                >
+                  <i class="fa-solid fa-heart" aria-hidden="true"></i>
+                </button>
+              </div>
+
+              <div class="card-body">
+                <a href="/listings/<%= listing._id %>" class="text-decoration-none text-dark">
+                  <h2 class="listing-title"><%= listing.title %></h2>
+                </a>
+                <p class="listing-location">
+                  <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                  <span><%= listing.location %>, <%= listing.country %></span>
+                </p>
+                <p class="listing-card-price">
+                  <span class="listing-price">&#8377;<%= Number(listing.price || 0).toLocaleString("en-IN") %></span>
+                  <span class="price-period">/ night &middot; +18% GST</span>
+                </p>
               </div>
             </div>
-          </div>
+
+            <div class="wl-wish-actions mt-auto">
+              <a href="/listings/<%= listing._id %>/book" class="wl-wish-reserve-btn">
+                <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+                <span>Reserve</span>
+              </a>
+              <a href="/listings/<%= listing._id %>" class="wl-wish-view-btn">
+                View Stay
+              </a>
+            </div>
+          </article>
         </div>
       <% }); %>
     </div>
@@ -57,6 +99,7 @@
   document.querySelectorAll(".wishlist-remove-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const listingId = btn.dataset.listingId;
+      btn.disabled = true;
       try {
         const res = await fetch(`/listings/${listingId}/wishlist`, {
           method: "POST",
@@ -65,16 +108,27 @@
             "x-csrf-token": "<%= csrfToken %>"
           }
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          btn.disabled = false;
+          return;
+        }
         const data = await res.json();
         if (!data.saved) {
           const card = btn.closest(".wishlist-card-col");
           if (card) card.remove();
-          if (document.querySelectorAll(".wishlist-card-col").length === 0) {
+          const remaining = document.querySelectorAll(".wishlist-card-col").length;
+          const countEl = document.getElementById("savedStaysCount");
+          if (countEl) {
+            countEl.textContent = String(typeof data.count === "number" ? data.count : remaining);
+          }
+          if (remaining === 0) {
             window.location.reload();
           }
+        } else {
+          btn.disabled = false;
         }
       } catch (err) {
+        btn.disabled = false;
         console.error("Failed to remove wishlist item:", err);
       }
     });
