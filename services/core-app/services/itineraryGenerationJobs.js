@@ -11,6 +11,7 @@ function serializeGenerationJob(job) {
         status: job.status,
         progressPercent: job.progressPercent,
         currentStage: job.currentStage,
+        orchestration: job.orchestration || null,
         stages: job.stages.map((stage) => ({
             key: stage.key,
             title: stage.title,
@@ -26,7 +27,7 @@ function serializeGenerationJob(job) {
 }
 
 async function updateGenerationProgress(jobId, progress) {
-    const { stage, status, progressPercent, message, durationMs } = progress;
+    const { stage, status, progressPercent, message, durationMs, orchestration } = progress;
     const job = await ItineraryGenerationJob.findById(jobId);
     if (!job) {
         throw new ExpressError(404, "Itinerary generation job not found.");
@@ -58,6 +59,9 @@ async function updateGenerationProgress(jobId, progress) {
     stageUpdate.message = message.trim();
     stageUpdate.durationMs = durationMs ?? null;
     stageUpdate.updatedAt = new Date();
+    if (orchestration && typeof orchestration === "object") {
+        job.orchestration = orchestration;
+    }
     await job.save();
     return serializeGenerationJob(job);
 }

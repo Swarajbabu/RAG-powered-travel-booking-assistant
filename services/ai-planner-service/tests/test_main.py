@@ -666,8 +666,8 @@ def test_invalid_agent_item_reports_role_and_missing_field(monkeypatch):
         anyio.run(planner.generate_itinerary, request)
 
     assert str(error.value) == (
-        "The attractions recommendation agent returned invalid item 1: "
-        "missing required field(s): estimatedCostRange, foods, photoSpots, shoppingItems."
+        "The discovery recommendation agent returned invalid item 1: "
+        "missing required field(s): estimatedCostRange."
     )
 
 
@@ -685,7 +685,7 @@ def test_generator_enriches_and_distributes_total_places(monkeypatch):
     progress_events = []
     monkeypatch.setattr(planner, "MAP_TOKEN", None)
 
-    async def fake_image(client, name, destination, semaphore, *_):
+    async def fake_image(client, name, destination, semaphore, *_, **_kwargs):
         return ({
             "imageUrl": "https://upload.wikimedia.org/example.jpg",
             "imageCredit": "Wikimedia Commons · Test Artist · CC BY-SA",
@@ -702,36 +702,56 @@ def test_generator_enriches_and_distributes_total_places(monkeypatch):
         assert '"startingArea": "Old City"' in request_data
         assert item_type
         roles.append(role)
-        if role == "attractions":
+        if role == "discovery":
             return [{
                 "name": f"Attraction {index}",
                 "category": "Sightseeing",
                 "description": "A suggested place.",
                 "bestTimeOfDay": "morning",
                 "durationMins": 60,
+                "nearbyArea": "Old City",
                 "tips": "Check current details.",
+                "estimatedCostRange": {"lowInr": 100, "highInr": 200},
+            } for index in range(expected_count)]
+        if role == "place_research":
+            payload_in = json.loads(request_data)
+            p_name = payload_in["placeName"]
+            idx_num = p_name.split()[-1]
+            return [{
+                "detailedDescription": f"Detailed guide for {p_name}.",
+                "address": f"Old City, {p_name}",
+                "openingHours": "Verify locally",
+                "facilities": ["Restrooms"],
+                "nearbyAttractions": ["City Palace"],
                 "whyForYou": "A good match for the selected interests.",
                 "whatToCarry": ["Water"],
+                "tips": "Check current details.",
                 "foods": [
                     {
-                        "name": f"Food idea {index}-{food_index}",
+                        "name": f"Food idea {idx_num}-{food_index}",
                         "description": "A local food suggestion.",
                         "locationName": "Old Market",
                     }
                     for food_index in range(2)
                 ],
                 "photoSpots": [{
-                    "name": f"Photo spot {index}",
+                    "name": f"Photo spot {idx_num}",
                     "description": "A respectful photo opportunity.",
                     "locationName": "Historic district",
                 }],
                 "shoppingItems": [{
-                    "name": f"Local item {index}",
+                    "name": f"Local item {idx_num}",
                     "description": "A locally associated item.",
                     "locationName": "Local market",
                 }],
+                "activities": [{
+                    "name": f"Walk tour {idx_num}",
+                    "description": "Guided cultural walk.",
+                    "locationName": "Old City",
+                }],
+                "extraCategories": [],
                 "estimatedCostRange": {"lowInr": 100, "highInr": 200},
-            } for index in range(expected_count)]
+            }]
         if role == "meals":
             periods = ["breakfast", "lunch", "dinner"]
             return [{
@@ -758,7 +778,7 @@ def test_generator_enriches_and_distributes_total_places(monkeypatch):
 
     result = anyio.run(planner.generate_itinerary, request, record_progress)
 
-    assert set(roles) == {"attractions", "meals"}
+    assert set(roles) == {"discovery", "meals", "place_research"}
     assert [len(day["stops"]) for day in result["dayPlans"]] == [2, 2, 1]
     assert result["paceSelection"] == "auto"
     assert result["pace"] == "relaxed"
@@ -789,45 +809,33 @@ def test_generator_enriches_and_distributes_total_places(monkeypatch):
     assert result["dayPlans"][0]["estimatedCostRange"]["highInr"] == 2 * 200 + 3 * 180
     assert result["itineraryCheck"]["duplicatePlaceCount"] == 0
     assert result["itineraryCheck"]["allDaysWithinWindow"] is True
-    assert [event["stage"] for event in progress_events] == [
-        "request_validation",
-        "place_meal_recommendations",
-        "place_meal_recommendations",
-        "map_route_estimates",
-        "map_route_estimates",
-        "image_enrichment",
-        "image_enrichment",
-        "schedule_and_estimate_costs",
-        "schedule_and_estimate_costs",
-    ]
+    assert progress_events[0]["stage"] == "request_validation"
+    assert "place_meal_recommendations" in [e["stage"] for e in progress_events]
+    assert "map_route_estimates" in [e["stage"] for e in progress_events]
+    assert "image_enrichment" in [e["stage"] for e in progress_events]
+    assert progress_events[-1]["stage"] == "schedule_and_estimate_costs"
     assert [event["progressPercent"] for event in progress_events] == sorted(
         event["progressPercent"] for event in progress_events
     )
-    assert progress_events[3]["status"] == "running"
-    assert progress_events[4]["status"] == "unavailable"
     assert {stage["stage"] for stage in result["agentTrace"]} >= {
+        "destination_discovery",
         "attraction_recommendations",
         "meal_recommendations",
         "weather_and_opening_days",
     }
-    assert any("lookup limit was reached" in warning for warning in result["warnings"])
+    assert result["orchestrationMeta"]["researchTasks"]["completedPlaces"] == 5
 
 
 def test_generator_rejects_duplicate_attraction_names(monkeypatch):
+    monkeypatch.setattr(planner, "MAP_TOKEN", None)
+
     async def fake_agent(client, role, instructions, request_data, expected_count, item_type):
-        if role == "attractions":
-            attraction = {
+        if role == "discovery":
+            return [{
                 "name": "Repeated place",
                 "category": "Heritage",
-                "foods": [
-                    {"name": "Food one"},
-                    {"name": "Food two"},
-                ],
-                "photoSpots": [{"name": "Photo opportunity"}],
-                "shoppingItems": [{"name": "Local craft"}],
                 "estimatedCostRange": {"lowInr": 0, "highInr": 100},
-            }
-            return [attraction.copy() for _ in range(expected_count)]
+            } for _ in range(expected_count)]
         return [{
             "dayNumber": 1,
             "mealPeriod": period,
@@ -844,7 +852,7 @@ def test_generator_rejects_duplicate_attraction_names(monkeypatch):
         "totalPlaces": 2,
     })
 
-    with pytest.raises(PlannerOutputError, match="duplicate places"):
+    with pytest.raises(PlannerOutputError, match="fewer unique places"):
         anyio.run(planner.generate_itinerary, request)
 
 
@@ -1073,3 +1081,279 @@ def test_agent_switches_to_json_object_on_retry_and_unwraps_named_list(monkeypat
 
     assert attempts == 2
     assert items[0]["name"] == "Ramen alley"
+
+
+
+def _build_multi_agent_mock(monkeypatch, *, fail_place=None, duplicate_food_once=False, img_counter_start=0):
+    monkeypatch.setattr(planner, "MAP_TOKEN", None)
+    research_calls = {}
+    img_counter = img_counter_start
+
+    async def fake_image(client, name, destination, semaphore, *_args, **_kwargs):
+        nonlocal img_counter
+        img_counter += 1
+        return ({
+            "imageUrl": f"https://images.example.org/item-{img_counter}.jpg",
+            "imageCredit": "Openverse · Tester · CC BY",
+            "imageCreditUrl": f"https://openverse.org/item-{img_counter}",
+        }, False)
+
+    monkeypatch.setattr(planner, "resolve_image", fake_image)
+
+    async def fake_agent(client, role, instructions, request_data, expected_count, item_type):
+        if role == "discovery":
+            return [{
+                "name": f"Place {index + 1}",
+                "category": ["Heritage", "Nature", "Shopping", "Food", "Culture"][index % 5],
+                "description": f"Authentic highlight {index + 1}.",
+                "bestTimeOfDay": ["morning", "afternoon", "evening"][index % 3],
+                "durationMins": 60,
+                "nearbyArea": f"District {index + 1}",
+                "openingHoursHint": "Verify locally",
+                "tips": "Check current schedule.",
+                "estimatedCostRange": {"lowInr": 100, "highInr": 250},
+            } for index in range(expected_count)]
+
+        if role == "meals":
+            data = json.loads(request_data)
+            days = data["days"]
+            periods = ["breakfast", "lunch", "dinner"]
+            out = []
+            for d in range(1, days + 1):
+                for p in periods:
+                    out.append({
+                        "dayNumber": d,
+                        "mealPeriod": p,
+                        "name": f"Day {d} {p.title()} Kitchen",
+                        "description": "Local meal option.",
+                        "locationName": f"Quarter {d}",
+                        "estimatedCostRange": {"lowInr": 150, "highInr": 350},
+                    })
+            return out
+
+        if role == "place_research":
+            payload = json.loads(request_data)
+            p_name = payload["placeName"]
+            research_calls[p_name] = research_calls.get(p_name, 0) + 1
+            call_num = research_calls[p_name]
+            excluded = set(payload.get("excludeAlreadyRecommendedNames") or [])
+
+            if fail_place and p_name == fail_place:
+                raise PlannerOutputError(f"Simulated worker timeout on {p_name}")
+
+            food_name = f"{p_name} Signature Dish"
+            if duplicate_food_once and call_num == 1:
+                food_name = "Shared Duplicate Curry"
+            if excluded and ("Shared Duplicate Curry" in excluded or food_name in excluded):
+                food_name = f"{p_name} Replaced Dish {call_num}"
+
+            return [{
+                "detailedDescription": f"Verified guide for {p_name}.",
+                "address": f"Main Rd, {p_name}",
+                "openingHours": "Verify hours locally",
+                "facilities": ["Restrooms", "Water"],
+                "nearbyAttractions": ["Neighboring Landmark"],
+                "whyForYou": "Matches trip interests cleanly.",
+                "whatToCarry": ["Water"],
+                "tips": "Arrive early.",
+                "foods": [
+                    {"name": food_name, "description": "Local delicacy", "locationName": p_name},
+                    {"name": f"{p_name} Dessert", "description": "Sweet treat", "locationName": p_name},
+                ],
+                "photoSpots": [{"name": f"{p_name} Terrace View", "description": "Panoramic angle", "locationName": p_name}],
+                "shoppingItems": [{"name": f"{p_name} Craft Shop", "description": "Artisan keepsake", "locationName": p_name}],
+                "activities": [{"name": f"{p_name} Heritage Walk", "description": "Guided tour", "locationName": p_name}],
+                "extraCategories": [{"title": "Local customs", "items": [{"name": f"{p_name} Dress Etiquette", "description": "Modest attire recommended", "locationName": p_name}]}],
+                "estimatedCostRange": {"lowInr": 120, "highInr": 260},
+            }]
+        raise AssertionError(f"Unexpected role {role}")
+
+    monkeypatch.setattr(planner, "_call_agent", fake_agent)
+    return research_calls
+
+
+@pytest.mark.parametrize("days", [1, 3, 7])
+def test_1_different_trip_durations_with_dates(monkeypatch, days):
+    _build_multi_agent_mock(monkeypatch)
+    req = main.PlanRequest.model_validate({
+        **VALID_REQUEST,
+        "days": days,
+        "startDate": "2026-06-01",
+    })
+    result = anyio.run(planner.generate_itinerary, req)
+    assert len(result["dayPlans"]) == days
+    assert result["dayPlans"][0]["dateLabel"] == "2026-06-01"
+    if days > 1:
+        assert result["dayPlans"][-1]["dateLabel"] == f"2026-06-0{days}"
+
+
+@pytest.mark.parametrize("pace", ["relaxed", "balanced", "packed"])
+def test_2_different_exploration_paces(monkeypatch, pace):
+    _build_multi_agent_mock(monkeypatch)
+    req = main.PlanRequest.model_validate({**VALID_REQUEST, "days": 2, "hoursPerDay": 8, "pace": pace})
+    result = anyio.run(planner.generate_itinerary, req)
+    assert result["pace"] == pace
+    assert result["orchestrationMeta"]["researchTasks"]["totalPlaces"] > 0
+
+
+@pytest.mark.parametrize(
+    ("mode_fields", "expected_total"),
+    [
+        ({"countMode": "auto"}, 4),
+        ({"countMode": "per_day", "placesPerDay": 3}, 6),
+        ({"countMode": "total", "totalPlaces": 5}, 5),
+        # Fixed mode conflict exceeds hoursPerDay/1.5 without silently hiding stops
+        ({"countMode": "per_day", "placesPerDay": 6}, 12),
+    ],
+)
+def test_3_selection_modes_and_conflict_flagging(monkeypatch, mode_fields, expected_total):
+    _build_multi_agent_mock(monkeypatch)
+    req = main.PlanRequest.model_validate({**VALID_REQUEST, "days": 2, "hoursPerDay": 4, **mode_fields})
+    result = anyio.run(planner.generate_itinerary, req)
+    all_stops = [s for d in result["dayPlans"] for s in d["stops"]]
+    assert len(all_stops) == expected_total
+    if mode_fields.get("placesPerDay") == 6:
+        assert result["itineraryCheck"]["optionalStopCount"] > 0
+        assert result["itineraryCheck"]["status"] == "warnings"
+
+
+@pytest.mark.parametrize("travel_mode", ["driving", "transit", "walking"])
+def test_4_different_transportation_modes(monkeypatch, travel_mode):
+    _build_multi_agent_mock(monkeypatch)
+    req = main.PlanRequest.model_validate({**VALID_REQUEST, "days": 1, "travelMode": travel_mode})
+    result = anyio.run(planner.generate_itinerary, req)
+    assert result["travelMode"] == travel_mode
+    assert f"travelmode={travel_mode}" in result["dayPlans"][0]["stops"][0]["directionsUrl"]
+
+
+@pytest.mark.parametrize("total_places", [5, 10, 15])
+def test_5_dynamic_workers_research_every_selected_place(monkeypatch, total_places):
+    research_calls = _build_multi_agent_mock(monkeypatch)
+    days = 3 if total_places <= 10 else 5
+    req = main.PlanRequest.model_validate({
+        **VALID_REQUEST,
+        "days": days,
+        "hoursPerDay": 10,
+        "countMode": "total",
+        "totalPlaces": total_places,
+    })
+    result = anyio.run(planner.generate_itinerary, req)
+    all_stops = [s for d in result["dayPlans"] for s in d["stops"]]
+    assert len(all_stops) == total_places
+    assert len(research_calls) == total_places
+    assert result["orchestrationMeta"]["researchTasks"]["completedPlaces"] == total_places
+    assert len({s["researchTaskId"] for s in all_stops}) == total_places
+
+
+def test_6_and_9_duplicate_detection_triggers_backward_and_forward_correction(monkeypatch):
+    research_calls = _build_multi_agent_mock(monkeypatch, duplicate_food_once=True)
+    req = main.PlanRequest.model_validate({
+        **VALID_REQUEST,
+        "days": 1,
+        "hoursPerDay": 6,
+        "countMode": "total",
+        "totalPlaces": 2,
+    })
+    result = anyio.run(planner.generate_itinerary, req)
+    assert result["orchestrationMeta"]["backtrackCount"] >= 1
+    assert result["orchestrationMeta"]["duplicateCorrections"] >= 1
+    # Affected place was sent back to research while sibling stop completed in 1 pass
+    assert sorted(research_calls.values()) == [1, 2]
+    all_foods = [
+        f["name"]
+        for d in result["dayPlans"]
+        for s in d["stops"]
+        for f in s["foods"]
+    ]
+    assert len(all_foods) == len(set(all_foods))
+
+
+def test_7_image_research_openverse_wikipedia_uniqueness_and_accessibility():
+    from app.media import resolve_image, verify_image_accessible
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "api.openverse.org" in url:
+            return httpx.Response(200, json={
+                "results": [
+                    {"title": "Icon SVG", "thumbnail": "https://cdn.example.org/badge.svg"},
+                    {"title": "Signature dish 1", "thumbnail": "https://cdn.example.org/dish-1.jpg", "creator": "Chef", "license": "cc0", "tags": [{"name": "dish"}]},
+                    {"title": "Signature dish 2", "thumbnail": "https://cdn.example.org/dish-2.jpg", "creator": "Chef", "license": "cc0", "tags": [{"name": "dish"}]},
+                ]
+            })
+        if request.method == "HEAD":
+            if "broken" in url:
+                return httpx.Response(404)
+            return httpx.Response(200, headers={"content-type": "image/jpeg"})
+        return httpx.Response(200, json={})
+
+    async def run():
+        reserved = set()
+        sem = asyncio.Semaphore(4)
+        lock = asyncio.Lock()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            img1, ph1 = await resolve_image(c, "Signature dish", "Tokyo", sem, reserved, lock, item_kind="food")
+            img2, ph2 = await resolve_image(c, "Signature dish", "Tokyo", sem, reserved, lock, item_kind="food")
+            ok = await verify_image_accessible(c, img1["imageUrl"])
+            bad = await verify_image_accessible(c, "https://cdn.example.org/broken.jpg")
+            return img1, ph1, img2, ph2, ok, bad
+
+    img1, ph1, img2, ph2, ok, bad = anyio.run(run)
+    assert ph1 is False and ph2 is False
+    assert img1["imageUrl"] != img2["imageUrl"]
+    assert ok is True and bad is False
+
+
+def test_8_worker_failure_preserves_successful_sibling_tasks(monkeypatch):
+    _build_multi_agent_mock(monkeypatch, fail_place="Place 1")
+    req = main.PlanRequest.model_validate({
+        **VALID_REQUEST,
+        "days": 1,
+        "hoursPerDay": 8,
+        "countMode": "total",
+        "totalPlaces": 3,
+    })
+    result = anyio.run(planner.generate_itinerary, req)
+    tasks_summary = result["orchestrationMeta"]["researchTasks"]
+    assert tasks_summary["completedPlaces"] == 2
+    assert tasks_summary["failedPlaces"] == 1
+    stops_by_name = {s["name"]: s for s in result["dayPlans"][0]["stops"]}
+    assert stops_by_name["Place 1"]["researchStatus"] == "failed"
+    assert sum(1 for s in stops_by_name.values() if s["researchStatus"] == "completed") == 2
+    assert any("incomplete for: Place 1" in w for w in result["warnings"])
+
+
+def test_10_incomplete_research_category_reprocesses_only_affected_task(monkeypatch):
+    monkeypatch.setattr(planner, "MAP_TOKEN", None)
+    calls = {"Place 1": 0, "Place 2": 0}
+
+    async def fake_image(*_a, **_kw):
+        return ({"imageUrl": "https://cdn.example.org/unique.jpg", "imageCredit": "Openverse", "imageCreditUrl": "https://openverse.org"}, False)
+
+    monkeypatch.setattr(planner, "resolve_image", fake_image)
+
+    async def fake_agent(client, role, instructions, request_data, expected_count, item_type):
+        if role == "discovery":
+            return [{"name": f"Place {i}", "category": "Heritage", "estimatedCostRange": {"lowInr": 0, "highInr": 100}} for i in range(1, expected_count + 1)]
+        if role == "meals":
+            return [{"dayNumber": 1, "mealPeriod": p, "name": f"Meal {p}", "estimatedCostRange": {"lowInr": 50, "highInr": 100}} for p in ["breakfast", "lunch", "dinner"]]
+        p_name = json.loads(request_data)["placeName"]
+        calls[p_name] += 1
+        # Simulate Place 1 succeeding on first pass; Place 2 returning incomplete/empty category initially
+        if p_name == "Place 2" and calls[p_name] == 1:
+            return [{"detailedDescription": "Incomplete", "foods": [{"name": "A"}, {"name": "B"}], "photoSpots": [], "shoppingItems": [{"name": "Shop"}], "estimatedCostRange": {"lowInr": 0, "highInr": 100}}]
+        return [{
+            "detailedDescription": "Complete",
+            "foods": [{"name": f"{p_name} Dish 1"}, {"name": f"{p_name} Dish 2"}],
+            "photoSpots": [{"name": f"{p_name} View"}],
+            "shoppingItems": [{"name": f"{p_name} Craft"}],
+            "activities": [{"name": f"{p_name} Walk"}],
+            "estimatedCostRange": {"lowInr": 0, "highInr": 100},
+        }]
+
+    monkeypatch.setattr(planner, "_call_agent", fake_agent)
+    req = main.PlanRequest.model_validate({**VALID_REQUEST, "days": 1, "hoursPerDay": 6, "countMode": "total", "totalPlaces": 2})
+    result = anyio.run(planner.generate_itinerary, req)
+    assert calls["Place 1"] == 1
+    assert calls["Place 2"] >= 2
+    assert result["orchestrationMeta"]["researchTasks"]["completedPlaces"] == 2

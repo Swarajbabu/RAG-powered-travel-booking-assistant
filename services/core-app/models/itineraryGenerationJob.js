@@ -53,6 +53,20 @@ const itineraryGenerationJobSchema = new Schema({
     },
     progressPercent: { type: Number, min: 0, max: 100, default: 0 },
     currentStage: { type: String, default: "request_validation" },
+    orchestration: {
+        type: Schema.Types.Mixed,
+        default: () => ({
+            phaseLabel: "Preparing multi-agent planner",
+            totalPlaces: 0,
+            completedPlaces: 0,
+            runningPlaces: 0,
+            pendingPlaces: 0,
+            failedPlaces: 0,
+            activePlaceNames: [],
+            duplicateCorrections: 0,
+            backtrackCount: 0
+        })
+    },
     stages: {
         type: [generationStageSchema],
         default: () => generationStageDefinitions.map((stage) => ({

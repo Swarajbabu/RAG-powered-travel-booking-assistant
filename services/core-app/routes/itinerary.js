@@ -26,6 +26,7 @@ router.post("/itineraries/generate", isLoggedIn, itineraryLimiter, validateItine
 router.get("/itineraries/generation/:jobId", isLoggedIn, wrapAsync(itineraryController.showGenerationProgress));
 router.get("/itineraries/generation/:jobId/status", isLoggedIn, wrapAsync(itineraryController.getGenerationStatus));
 router.get("/itineraries/generation/:jobId/events", isLoggedIn, wrapAsync(itineraryController.streamGenerationProgress));
+router.get("/itineraries/resolve-image", isLoggedIn, wrapAsync(itineraryController.resolveCardImage));
 router.get("/itineraries/:id", isLoggedIn, wrapAsync(itineraryController.showItinerary));
 router.get("/itineraries/:id/days/:dayNumber/stops/:order", isLoggedIn, wrapAsync(itineraryController.showPlaceDetails));
 router.post(

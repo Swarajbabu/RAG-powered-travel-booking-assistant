@@ -37,6 +37,14 @@
       <span style="width: <%= job.progressPercent %>%"></span>
     </div>
     <p class="wl-generation-progress__percent"><span data-progress-percent><%= job.progressPercent %></span>% complete</p>
+    <% const orch = job.orchestration || {}; %>
+    <div class="d-flex flex-wrap gap-2 small text-muted mb-3" data-worker-telemetry aria-live="polite">
+      <span class="badge text-bg-light border" data-orch-phase><%= orch.phaseLabel || "Initializing agents" %></span>
+      <span class="badge text-bg-light border">Places researched: <strong data-orch-completed><%= orch.completedPlaces || 0 %></strong> / <strong data-orch-total><%= orch.totalPlaces || 0 %></strong></span>
+      <span class="badge text-bg-light border">Pending: <strong data-orch-pending><%= orch.pendingPlaces || 0 %></strong></span>
+      <span class="badge text-bg-light border" data-orch-failed-wrap <%= (orch.failedPlaces || 0) ? '' : 'hidden' %>>Failed: <strong data-orch-failed><%= orch.failedPlaces || 0 %></strong></span>
+      <span class="badge text-bg-light border" data-orch-fixes-wrap <%= (orch.duplicateCorrections || 0) ? '' : 'hidden' %>>Duplicate corrections: <strong data-orch-fixes><%= orch.duplicateCorrections || 0 %></strong></span>
+    </div>
 
     <ol class="wl-generation-stages" data-generation-stages>
       <% job.stages.forEach(function(stage) { %>

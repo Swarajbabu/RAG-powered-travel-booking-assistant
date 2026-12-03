@@ -161,11 +161,14 @@
           <details class="itinerary-day-section wl-day-card" id="day-<%= day.dayNumber %>" aria-label="Day <%= day.dayNumber %>: <%= day.theme || ('Day ' + day.dayNumber) %>" <%= dayIndex === 0 ? 'open' : '' %>>
             <summary class="wl-day-summary">
               <span class="wl-day-timeline-mark" aria-hidden="true"></span>
-              <% if (previewStop) { %>
-                <img class="wl-day-thumb" src="<%= previewStop.imageUrl || '/images/itinerary/scenery.jpg' %>" alt="" loading="lazy" data-itinerary-photo="scenery">
+              <% if (previewStop) {
+                const previewPhotoUrl = String(previewStop.imageUrl || '').trim();
+                const previewPhotoUsable = Boolean(previewPhotoUrl) && !/itinerary-placeholder\.svg|\/images\/itinerary\//i.test(previewPhotoUrl);
+              %>
+                <img class="wl-day-thumb" <% if (previewPhotoUsable) { %>src="<%= previewPhotoUrl %>"<% } %> alt="" loading="lazy" data-itinerary-photo="scenery" data-itinerary-kind="scenery" data-itinerary-query="<%= previewStop.name %>" data-itinerary-location="<%= previewStop.name %>" data-itinerary-destination="<%= itinerary.destination || '' %>">
                 <span class="wl-day-thumb-placeholder" aria-hidden="true"><i class="fa-solid fa-mountain-sun"></i></span>
               <% } %>
-              <span class="wl-day-badge">Day <%= day.dayNumber %></span>
+              <span class="wl-day-badge">Day <%= day.dayNumber %><% if (day.dateLabel) { %> &middot; <%= new Date(day.dateLabel + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) %><% } %></span>
               <span class="wl-day-summary-copy">
                 <strong id="dayHeading-<%= day.dayNumber %>"><%= day.theme || ('Day ' + day.dayNumber) %></strong>
                 <span><%= dayDescription %></span>
@@ -217,19 +220,17 @@
                       : stopCategory.includes('adventure') ? 'fa-mountain-sun'
                       : stopCategory.includes('shop') ? 'fa-bag-shopping'
                       : 'fa-location-dot';
-                    const stopPhotoUrl = String(stop.imageUrl || '');
+                    const stopPhotoUrl = String(stop.imageUrl || '').trim();
                     const stopPhotoKey = stopPhotoUrl.split(/[?#]/, 1)[0].trim().toLowerCase();
                     const stopHasSpecificPhoto = Boolean(stopPhotoUrl)
                       && itineraryPhotoUsage.get(stopPhotoKey) === 1
                       && !/^representative\s/i.test(String(stop.imageCredit || ''))
                       && !/placeholder/i.test(String(stop.imageCredit || ''))
-                      && !/itinerary-placeholder\.svg/i.test(stopPhotoUrl);
+                      && !/itinerary-placeholder\.svg|\/images\/itinerary\//i.test(stopPhotoUrl);
                   %>
                     <article class="itinerary-stop-card wl-stop-preview">
                       <div class="wl-stop-preview__image <%= stopHasSpecificPhoto ? '' : 'wl-stop-preview__image--placeholder' %>" data-itinerary-photo-card>
-                        <% if (stopHasSpecificPhoto) { %>
-                          <img src="<%= stop.imageUrl %>" alt="<%= stop.imageCredit?.startsWith('Representative ') ? 'Representative scenery photo' : 'Photo of ' + stop.name %>" loading="lazy" data-itinerary-photo="scenery">
-                        <% } %>
+                        <img <% if (stopHasSpecificPhoto) { %>src="<%= stop.imageUrl %>"<% } else { %>hidden<% } %> alt="<%= stop.imageCredit?.startsWith('Representative ') ? 'Representative scenery photo' : 'Photo of ' + stop.name %>" loading="lazy" data-itinerary-photo="scenery" data-itinerary-kind="attraction" data-itinerary-query="<%= stop.name %>" data-itinerary-location="<%= stop.name %>" data-itinerary-destination="<%= itinerary.destination || '' %>">
                         <span class="wl-stop-image-placeholder" aria-hidden="true"><i class="fa-solid <%= stopPhotoIcon %>"></i><span>Place preview</span></span>
                       </div>
                       <div class="wl-stop-preview__body">
@@ -331,14 +332,22 @@
           <% if (itinerary.generatedContentNotice) { %><p class="wl-sidebar-provider-note"><%= itinerary.generatedContentNotice %></p><% } %>
           <% if (reviewWarnings.length) { %><ul class="wl-sidebar-warning-list"><% reviewWarnings.forEach(function(warning) { %><li><%= warning %></li><% }); %></ul><% } %>
         </details>
-        <% const localPickItems = dayPlans.flatMap(day => (day.stops || []).flatMap(stop => [...(stop.foods || []), ...(stop.shoppingItems?.length ? stop.shoppingItems : (stop.localFavorites || []))])).filter((item, index, items) => items.findIndex(candidate => String(candidate.name || '').toLocaleLowerCase() === String(item.name || '').toLocaleLowerCase()) === index); %>
+        <% const localPickItems = dayPlans.flatMap(day => (day.stops || []).flatMap(stop => [
+          ...(stop.foods || []).map(item => ({ item, kind: 'food', stopName: stop.name })),
+          ...((stop.shoppingItems?.length ? stop.shoppingItems : (stop.localFavorites || []))).map(item => ({ item, kind: 'shopping', stopName: stop.name })),
+          ...(stop.activities || []).map(item => ({ item, kind: 'activity', stopName: stop.name }))
+        ])).filter((entry, index, items) => items.findIndex(candidate => String(candidate.item.name || '').toLocaleLowerCase() === String(entry.item.name || '').toLocaleLowerCase()) === index); %>
         <% if (localPickItems.length) { %>
           <section class="wl-local-picks" aria-labelledby="localPicksHeading">
             <h2 class="h5 mb-3" id="localPicksHeading">Local picks</h2>
             <div class="wl-local-picks-grid">
-              <% localPickItems.slice(0, 3).forEach(function(item) { %>
+              <% localPickItems.slice(0, 3).forEach(function(entry) {
+                const item = entry.item;
+                const itemPhotoUrl = String(item.imageUrl || '').trim();
+                const itemPhotoUsable = Boolean(itemPhotoUrl) && !/itinerary-placeholder\.svg|\/images\/itinerary\//i.test(itemPhotoUrl);
+              %>
                 <article data-itinerary-photo-card>
-                  <img src="<%= item.imageUrl || '/images/itinerary/food.jpg' %>" alt="Photo for <%= item.name %>" loading="lazy" data-itinerary-photo="food">
+                  <img <% if (itemPhotoUsable) { %>src="<%= itemPhotoUrl %>"<% } %> alt="Photo for <%= item.name %>" loading="lazy" data-itinerary-photo="<%= entry.kind %>" data-itinerary-kind="<%= entry.kind %>" data-itinerary-query="<%= item.name %>" data-itinerary-location="<%= entry.stopName %>" data-itinerary-destination="<%= itinerary.destination || '' %>">
                   <span><%= item.name %></span>
                 </article>
               <% }); %>

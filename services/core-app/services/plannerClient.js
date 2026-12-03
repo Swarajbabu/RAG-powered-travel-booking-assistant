@@ -8,7 +8,7 @@ async function generate(request, { jobId } = {}) {
         };
     }
 
-    const timeoutMs = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS || "60000", 10);
+    const timeoutMs = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS || "120000", 10);
     if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
         throw new Error("PLANNER_REQUEST_TIMEOUT_MS must be a positive integer.");
     }

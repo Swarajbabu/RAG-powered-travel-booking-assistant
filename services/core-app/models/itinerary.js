@@ -42,7 +42,7 @@ const costRangeSchema = new Schema({
 const recommendationItemSchema = new Schema({
     type: {
         type: String,
-        enum: ["place", "food", "photo_spot", "shopping", "local_favorite", "meal"],
+        enum: ["place", "food", "photo_spot", "shopping", "local_favorite", "meal", "activity"],
         required: true
     },
     name: { type: String, required: true, trim: true },
@@ -96,11 +96,27 @@ const stopSchema = new Schema({
     foods: { type: [recommendationItemSchema], default: [] },
     photoSpots: { type: [recommendationItemSchema], default: [] },
     shoppingItems: { type: [recommendationItemSchema], default: [] },
-    localFavorites: { type: [recommendationItemSchema], default: [] }
+    localFavorites: { type: [recommendationItemSchema], default: [] },
+    activities: { type: [recommendationItemSchema], default: [] },
+    extraCategories: {
+        type: [{
+            title: { type: String, default: "" },
+            items: { type: [recommendationItemSchema], default: [] }
+        }],
+        default: []
+    },
+    placeId: { type: String, default: "" },
+    researchTaskId: { type: String, default: "" },
+    researchStatus: { type: String, default: "" },
+    address: { type: String, default: "" },
+    openingHours: { type: String, default: "" },
+    facilities: { type: [String], default: [] },
+    nearbyAttractions: { type: [String], default: [] }
 }, { _id: false });
 
 const dayPlanSchema = new Schema({
     dayNumber: { type: Number, required: true },
+    dateLabel: { type: String, default: "" },
     theme: { type: String, default: "" },
     pace: { type: String, enum: ["relaxed", "balanced", "packed"], default: "relaxed" },
     visitTimeMins: { type: Number, default: 0, min: 0 },
@@ -237,10 +253,14 @@ const itinerarySchema = new Schema({
     agentTrace: [{
         stage: { type: String, required: true },
         status: { type: String, enum: ["completed", "partial", "unavailable"], required: true },
-        source: { type: String, enum: ["core", "groq", "gemini", "mapbox", "wikimedia_commons", "photo_providers"], required: true },
+        source: { type: String, enum: ["core", "groq", "gemini", "mapbox", "wikimedia_commons", "photo_providers", "orchestrator"], required: true },
         durationMs: { type: Number, min: 0, required: true },
         message: { type: String, required: true }
     }],
+    orchestrationMeta: {
+        type: Schema.Types.Mixed,
+        default: null
+    },
     generatedContentNotice: {
         type: String,
         default: ""

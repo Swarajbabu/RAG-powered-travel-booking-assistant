@@ -86,7 +86,7 @@ class CostRangeResponse(BaseModel):
 class RecommendationItemResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    type: Literal["place", "food", "photo_spot", "shopping", "local_favorite", "meal"]
+    type: Literal["place", "food", "photo_spot", "shopping", "local_favorite", "meal", "activity"]
     name: str
     description: str = ""
     locationName: str = ""
@@ -100,12 +100,19 @@ class RecommendationItemResponse(BaseModel):
     estimatedCostRange: CostRangeResponse | None = None
 
 
+class ExtraCategoryGroupResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    items: list[RecommendationItemResponse] = Field(default_factory=list)
+
+
 class AgentTraceResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     stage: str
     status: Literal["completed", "partial", "unavailable"]
-    source: Literal["core", "groq", "mapbox", "wikimedia_commons"]
+    source: Literal["core", "groq", "mapbox", "wikimedia_commons", "photo_providers", "orchestrator"]
     durationMs: int = Field(ge=0)
     message: str
 
@@ -151,10 +158,19 @@ class StopResponse(BaseModel):
     imageCreditUrl: str = ""
     directionsUrl: str = ""
     estimatedCostRange: CostRangeResponse
+    placeId: str = ""
+    researchTaskId: str = ""
+    researchStatus: str = ""
+    address: str = ""
+    openingHours: str = ""
+    facilities: list[str] = Field(default_factory=list)
+    nearbyAttractions: list[str] = Field(default_factory=list)
     foods: list[RecommendationItemResponse] = Field(default_factory=list)
     photoSpots: list[RecommendationItemResponse] = Field(default_factory=list)
     shoppingItems: list[RecommendationItemResponse] = Field(default_factory=list)
     localFavorites: list[RecommendationItemResponse] = Field(default_factory=list)
+    activities: list[RecommendationItemResponse] = Field(default_factory=list)
+    extraCategories: list[ExtraCategoryGroupResponse] = Field(default_factory=list)
 
 
 class FoodRecommendationResponse(BaseModel):
@@ -185,6 +201,7 @@ class DayResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     dayNumber: int
+    dateLabel: str = ""
     theme: str
     pace: Literal["relaxed", "balanced", "packed"]
     visitTimeMins: int
@@ -229,6 +246,7 @@ class PlanResponse(BaseModel):
     weatherStatus: Literal["unavailable", "not_checked", "checked"] = "unavailable"
     itineraryCheck: ItineraryCheckResponse
     agentTrace: list[AgentTraceResponse] = Field(default_factory=list)
+    orchestrationMeta: dict | None = None
     warnings: list[str]
     totalDistanceKm: float
     totalTravelMins: int

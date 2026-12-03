@@ -21,7 +21,16 @@
   const recommendationGroups = [
     { key: "food", title: "Food nearby", shortLabel: "Food", items: dedupeItems(stop.foods), icon: "fa-utensils", photoKind: "food" },
     { key: "photo", title: "Photo ideas", shortLabel: "Photo spot", items: dedupeItems(stop.photoSpots), icon: "fa-camera", photoKind: "scenery" },
-    { key: "shopping", title: "Shopping & favorites", shortLabel: "Shopping", items: dedupeItems([...(stop.shoppingItems || []), ...(stop.localFavorites || [])]), icon: "fa-bag-shopping", photoKind: "shopping" }
+    { key: "shopping", title: "Shopping & favorites", shortLabel: "Shopping", items: dedupeItems([...(stop.shoppingItems || []), ...(stop.localFavorites || [])]), icon: "fa-bag-shopping", photoKind: "shopping" },
+    { key: "activities", title: "Activities & experiences", shortLabel: "Activity", items: dedupeItems(stop.activities), icon: "fa-person-hiking", photoKind: "activity" },
+    ...((stop.extraCategories || []).map((grp, idx) => ({
+      key: `extra_${idx}`,
+      title: grp.title || "Local insights",
+      shortLabel: grp.title || "Highlight",
+      items: dedupeItems(grp.items),
+      icon: "fa-compass",
+      photoKind: "activity"
+    })))
   ];
   const visibleGroups = recommendationGroups.filter((group) => group.items.length > 0);
   const unifiedRecommendations = [];
@@ -59,11 +68,17 @@
   <section class="itinerary-place-hero card border-0 overflow-hidden mb-4" aria-label="Place overview">
     <div class="itinerary-place-hero__grid">
       <div class="itinerary-place-hero__media" data-itinerary-photo-card>
+        <% const heroPhotoUrl = String(stop.imageUrl || '').trim();
+           const heroPhotoUsable = Boolean(heroPhotoUrl) && !/itinerary-placeholder\.svg|\/images\/itinerary\//i.test(heroPhotoUrl); %>
         <img
-          src="<%= stop.imageUrl || '/images/itinerary/scenery.jpg' %>"
+          <% if (heroPhotoUsable) { %>src="<%= heroPhotoUrl %>"<% } %>
           alt="<%= stop.imageCredit?.startsWith('Representative ') ? 'Representative scenery photo' : 'Photo of ' + stop.name %>"
           class="itinerary-place-hero__image"
           data-itinerary-photo="scenery"
+          data-itinerary-kind="attraction"
+          data-itinerary-query="<%= stop.name %>"
+          data-itinerary-location="<%= stop.name %>"
+          data-itinerary-destination="<%= itinerary.destination || '' %>"
           loading="lazy">
         <% if (stop.imageCreditUrl) { %>
           <a class="itinerary-place-hero__credit" href="<%= stop.imageCreditUrl %>" target="_blank" rel="noopener noreferrer" data-itinerary-photo-credit><%= stop.imageCredit || "Image source" %></a>
@@ -105,6 +120,24 @@
             <p class="itinerary-place-hero__meta">
               <i class="fa-regular fa-lightbulb" aria-hidden="true"></i>
               <span><strong>Tip:</strong> <%= stop.tips %></span>
+            </p>
+          <% } %>
+          <% if (stop.openingHours) { %>
+            <p class="itinerary-place-hero__meta">
+              <i class="fa-regular fa-clock" aria-hidden="true"></i>
+              <span><strong>Hours note:</strong> <%= stop.openingHours %></span>
+            </p>
+          <% } %>
+          <% if (stop.facilities && stop.facilities.length) { %>
+            <p class="itinerary-place-hero__meta">
+              <i class="fa-solid fa-concierge-bell" aria-hidden="true"></i>
+              <span><strong>Facilities:</strong> <%= stop.facilities.join(", ") %></span>
+            </p>
+          <% } %>
+          <% if (stop.nearbyAttractions && stop.nearbyAttractions.length) { %>
+            <p class="itinerary-place-hero__meta">
+              <i class="fa-solid fa-signs-post" aria-hidden="true"></i>
+              <span><strong>Nearby:</strong> <%= stop.nearbyAttractions.join(", ") %></span>
             </p>
           <% } %>
         </div>
@@ -233,12 +266,18 @@
             data-rec-pos="<%= index + 1 %>"
             data-itinerary-photo-card>
             <div class="itinerary-place-rec-card__media">
+              <% const recPhotoUrl = String(item.imageUrl || '').trim();
+                 const recPhotoUsable = Boolean(recPhotoUrl) && !/itinerary-placeholder\.svg|\/images\/itinerary\//i.test(recPhotoUrl); %>
               <img
-                src="<%= item.imageUrl || '/images/itinerary/' + entry.photoKind + '.jpg' %>"
+                <% if (recPhotoUsable) { %>src="<%= recPhotoUrl %>"<% } %>
                 alt="Photo for <%= item.name %>"
                 class="itinerary-place-rec-card__image"
                 loading="lazy"
-                data-itinerary-photo="<%= entry.photoKind %>">
+                data-itinerary-photo="<%= entry.photoKind %>"
+                data-itinerary-kind="<%= entry.key === 'photo' ? 'photo_spot' : entry.photoKind %>"
+                data-itinerary-query="<%= item.name %>"
+                data-itinerary-location="<%= stop.name %>"
+                data-itinerary-destination="<%= itinerary.destination || '' %>">
               <span class="itinerary-place-rec-card__badge">
                 <i class="fa-solid <%= entry.categoryIcon %>" aria-hidden="true"></i>
                 <span><%= entry.categoryBadge %></span>

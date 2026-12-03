@@ -22,6 +22,24 @@
         progressElement.querySelector("span").style.width = `${progress}%`;
         percentElement.textContent = String(progress);
 
+        if (status.orchestration) {
+            const orch = status.orchestration;
+            const setText = (sel, val) => {
+                const el = root.querySelector(sel);
+                if (el) el.textContent = String(val);
+            };
+            if (orch.phaseLabel) setText("[data-orch-phase]", orch.phaseLabel);
+            setText("[data-orch-completed]", orch.completedPlaces || 0);
+            setText("[data-orch-total]", orch.totalPlaces || 0);
+            setText("[data-orch-pending]", (orch.pendingPlaces || 0) + (orch.runningPlaces || 0));
+            setText("[data-orch-failed]", orch.failedPlaces || 0);
+            setText("[data-orch-fixes]", orch.duplicateCorrections || 0);
+            const failedWrap = root.querySelector("[data-orch-failed-wrap]");
+            if (failedWrap) failedWrap.hidden = !(orch.failedPlaces > 0);
+            const fixesWrap = root.querySelector("[data-orch-fixes-wrap]");
+            if (fixesWrap) fixesWrap.hidden = !(orch.duplicateCorrections > 0);
+        }
+
         for (const stage of status.stages || []) {
             const row = root.querySelector(`[data-stage-key="${stage.key}"]`);
             if (!row) continue;

@@ -7,6 +7,7 @@ const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
 const ExpressError = require("../utils/ExpressError");
 const plannerClient = require("../services/plannerClient");
 const { fillItineraryPhotos } = require("../services/itineraryPhotos");
+const { enrichItineraryOnlineImages, findOnlineImage, normalizeImageKey } = require("../services/onlineImageLookup");
 const { swapScheduledStopWithOptional } = require("../services/itineraryDaySwap");
 const {
     JOB_RETENTION_MS,
@@ -76,6 +77,7 @@ function getItineraryDocument(job, plan) {
         weatherStatus: plan.weatherStatus,
         itineraryCheck: plan.itineraryCheck,
         agentTrace: plan.agentTrace,
+        orchestrationMeta: plan.orchestrationMeta || null,
         sourceProvider: plan.sourceProvider,
         generatedContentNotice: plan.generatedContentNotice,
         warnings: plan.warnings,
@@ -181,6 +183,7 @@ async function processGenerationJob(jobId) {
             return;
         }
         fillItineraryPhotos(plannerResult.plan);
+        await enrichItineraryOnlineImages(plannerResult.plan, { maxLookups: 12, timeoutMs: 4500 });
         await applyPlannerTraceFallback(job, plannerResult.plan);
         job = await ItineraryGenerationJob.findById(jobId);
         if (!job) {
@@ -234,10 +237,10 @@ async function findOwnedGenerationJob(req) {
         return null;
     }
 
-    const configuredTimeoutMs = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS || "60000", 10);
+    const configuredTimeoutMs = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS || "120000", 10);
     const requestTimeoutMs = Number.isInteger(configuredTimeoutMs) && configuredTimeoutMs > 0
         ? configuredTimeoutMs
-        : 60000;
+        : 120000;
     const staleAfterMs = Math.max(requestTimeoutMs + 60000, 120000);
     if (
         ["queued", "running"].includes(job.status) &&
@@ -620,6 +623,37 @@ module.exports.receivePlannerProgress = async (req, res) => {
     return res.status(202).json({ received: true });
 };
 
+module.exports.resolveCardImage = async (req, res) => {
+    const query = String(req.query.q || "").trim();
+    if (!query) {
+        return res.status(400).json({ found: false, error: "Query parameter q is required" });
+    }
+    const rawExcludes = Array.isArray(req.query.exclude)
+        ? req.query.exclude
+        : String(req.query.exclude || "").split(",");
+    const excludeUrls = new Set(
+        rawExcludes
+            .map((entry) => normalizeImageKey(entry))
+            .filter(Boolean)
+    );
+    const result = await findOnlineImage({
+        query,
+        locationName: String(req.query.location || "").trim(),
+        destination: String(req.query.destination || "").trim(),
+        kind: String(req.query.kind || "").trim(),
+        excludeUrls
+    });
+    if (!result || !result.imageUrl) {
+        return res.json({ found: false });
+    }
+    return res.json({
+        found: true,
+        imageUrl: result.imageUrl,
+        imageCredit: result.imageCredit || "Online source",
+        imageCreditUrl: result.imageCreditUrl || result.imageUrl
+    });
+};
+
 module.exports.listItineraries = async (req, res) => {
     const itineraries = await TripItinerary.find({ user: req.user._id })
         .sort({ createdAt: -1 })
@@ -640,8 +674,14 @@ module.exports.showItinerary = async (req, res) => {
         return res.redirect("/itineraries");
     }
 
+    fillItineraryPhotos(itinerary);
+    const enriched = await enrichItineraryOnlineImages(itinerary, { maxLookups: 12, timeoutMs: 4000 });
+    if (enriched && typeof itinerary.save === "function" && process.env.NODE_ENV !== "test") {
+        if (typeof itinerary.markModified === "function") itinerary.markModified("dayPlans");
+        await itinerary.save().catch(() => {});
+    }
     res.render("itineraries/show.ejs", {
-        itinerary: fillItineraryPhotos(itinerary),
+        itinerary,
         title: `${itinerary.destination} (${itinerary.days}-Day Itinerary)`
     });
 };
@@ -690,6 +730,11 @@ module.exports.showPlaceDetails = async (req, res) => {
         : [];
 
     fillItineraryPhotos(itinerary);
+    const enriched = await enrichItineraryOnlineImages(itinerary, { targetStop: stop, maxLookups: 18, timeoutMs: 4500 });
+    if (enriched && typeof itinerary.save === "function" && process.env.NODE_ENV !== "test") {
+        if (typeof itinerary.markModified === "function") itinerary.markModified("dayPlans");
+        await itinerary.save().catch(() => {});
+    }
     res.render("itineraries/place.ejs", {
         itinerary,
         day,

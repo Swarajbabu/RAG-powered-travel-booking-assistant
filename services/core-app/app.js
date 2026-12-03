@@ -83,7 +83,7 @@ app.use(helmet({
             childSrc: ["'self'", "blob:", "https://api.razorpay.com"],
             frameSrc: ["'self'", "https://api.razorpay.com"],
             objectSrc: [],
-            imgSrc: ["'self'", "blob:", "data:", "https://res.cloudinary.com", "https://images.unsplash.com", "https://upload.wikimedia.org", "https://thumb.wikimedia.org", "https://api.mapbox.com", "https://*.tiles.mapbox.com"],
+            imgSrc: ["'self'", "blob:", "data:", "https:"],
             fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com"],
         },
     },
