@@ -9,9 +9,9 @@
   <%- include("partials/_step-header.ejs", { activeStep: 2 }) %>
 
   <header class="wl-planner-intro">
-    <p class="wl-planner-eyebrow">YOUR ITINERARY IS TAKING SHAPE</p>
-    <h1>Building your <%= job.destination %> trip.</h1>
-    <p>We’re checking recommendations, routes, images, and your daily schedule. You can keep this page open while we work.</p>
+    <p class="wl-planner-eyebrow">Generating route</p>
+    <h1>Building your <%= job.destination %> itinerary</h1>
+    <p>Checking recommendations, routes, images, and your daily schedule. Keep this page open while generation completes.</p>
   </header>
 
   <section class="wl-generation-card" aria-labelledby="generationStatusHeading">
@@ -54,7 +54,7 @@
     </ol>
 
     <div class="wl-generation-error" data-generation-error role="alert" hidden>
-      <h2>We couldn’t finish this itinerary.</h2>
+      <h2>Could not finish this itinerary</h2>
       <p data-generation-error-message></p>
       <a href="/itineraries/new">Try again</a>
     </div>

@@ -3,9 +3,9 @@
   <%- include("partials/_step-header.ejs", { activeStep: 1 }) %>
 
   <header class="wl-planner-intro">
-    <p class="wl-planner-eyebrow">YOUR JOURNEY STARTS HERE</p>
-    <h1>Plan a trip that feels like you.</h1>
-    <p>Tell us what matters. We’ll shape a day-by-day itinerary around your time, interests, and starting point.</p>
+    <p class="wl-planner-eyebrow">Trip planner</p>
+    <h1>Plan a multi-day itinerary</h1>
+    <p>Set your destination, daily hours, and pace to build a day-by-day route with scheduled stops and nearby recommendations.</p>
   </header>
 
   <form action="/itineraries/generate" method="POST" class="wl-itinerary-form" id="itineraryGeneratorForm" novalidate>
@@ -19,16 +19,16 @@
 
     <section class="wl-planner-form-card" aria-labelledby="tripBasicsHeading">
       <div class="wl-planner-form-card__heading">
-        <span class="wl-planner-form-card__number" aria-hidden="true">01</span>
+        <span class="wl-planner-form-card__number" aria-hidden="true">1</span>
         <div>
           <h2 id="tripBasicsHeading">Trip basics</h2>
-          <p>Where are you going, and how long do you have?</p>
+          <p>Where you are going and for how many days</p>
         </div>
       </div>
       <div class="wl-planner-form-grid">
         <div class="wl-planner-field wl-planner-field--wide">
           <label for="destination">Destination</label>
-          <input type="text" id="destination" name="itinerary[destination]" class="form-control" placeholder="e.g. Varanasi, Uttar Pradesh" value="<%= prefill.destination %>" minlength="2" maxlength="150" autocomplete="address-level2" required aria-describedby="destinationHint destinationError">
+          <input type="text" id="destination" name="itinerary[destination]" class="form-control" placeholder="Varanasi, Uttar Pradesh" value="<%= prefill.destination %>" minlength="2" maxlength="150" autocomplete="address-level2" required aria-describedby="destinationHint destinationError">
           <small id="destinationHint" class="wl-planner-hint">City or region for your trip</small>
           <div id="destinationError" class="invalid-feedback">Enter a destination with at least 2 characters.</div>
         </div>
@@ -38,23 +38,23 @@
             <input type="number" id="days" name="itinerary[days]" class="form-control" min="1" max="7" step="1" value="<%= prefill.days || 3 %>" required aria-describedby="daysHint daysError">
             <span>days</span>
           </div>
-          <small id="daysHint" class="wl-planner-hint">Choose 1 to 7 days</small>
+          <small id="daysHint" class="wl-planner-hint">1 to 7 days</small>
           <div id="daysError" class="invalid-feedback">Trip duration must be from 1 to 7 days.</div>
         </div>
         <div class="wl-planner-field">
           <label for="startingArea">Starting area <span class="wl-planner-optional">Optional</span></label>
-          <input type="text" id="startingArea" name="itinerary[startingArea]" class="form-control" maxlength="150" placeholder="e.g. Assi Ghat or your hotel" value="<%= prefill.startingArea || '' %>" aria-describedby="startingAreaHint">
-          <small id="startingAreaHint" class="wl-planner-hint">Helps us choose a practical first stop</small>
+          <input type="text" id="startingArea" name="itinerary[startingArea]" class="form-control" maxlength="150" placeholder="Assi Ghat or hotel" value="<%= prefill.startingArea || '' %>" aria-describedby="startingAreaHint">
+          <small id="startingAreaHint" class="wl-planner-hint">Helps anchor the first stop</small>
         </div>
       </div>
     </section>
 
     <section class="wl-planner-form-card" aria-labelledby="dailyScheduleHeading">
       <div class="wl-planner-form-card__heading">
-        <span class="wl-planner-form-card__number" aria-hidden="true">02</span>
+        <span class="wl-planner-form-card__number" aria-hidden="true">2</span>
         <div>
-          <h2 id="dailyScheduleHeading">Your daily schedule</h2>
-          <p>Set a realistic window. We won’t schedule activities past midnight.</p>
+          <h2 id="dailyScheduleHeading">Daily schedule</h2>
+          <p>Stops are scheduled within your waking window</p>
         </div>
       </div>
       <div class="wl-planner-form-grid wl-planner-form-grid--three">
@@ -70,7 +70,7 @@
             <input type="number" id="dailyHours" name="itinerary[dailyHours]" class="form-control" min="3" max="14" step="0.5" value="<%= prefill.dailyHours || 8 %>" required aria-describedby="dailyHoursHint dailyHoursError">
             <span>hours</span>
           </div>
-          <small id="dailyHoursHint" class="wl-planner-hint">Choose 3 to 14 hours</small>
+          <small id="dailyHoursHint" class="wl-planner-hint">3 to 14 hours</small>
           <div id="dailyHoursError" class="invalid-feedback">Exploration time must be from 3 to 14 hours.</div>
         </div>
         <div class="wl-planner-field">
@@ -90,7 +90,7 @@
             <option value="balanced" <%= prefill.pace === 'balanced' ? 'selected' : '' %>>Balanced</option>
             <option value="packed" <%= prefill.pace === 'packed' ? 'selected' : '' %>>Packed</option>
           </select>
-          <small id="paceHint" class="wl-planner-hint">Auto adapts to your available hours</small>
+          <small id="paceHint" class="wl-planner-hint">Auto adapts to available hours</small>
         </div>
         <div class="wl-planner-field">
           <label for="startDate">Trip start date <span class="wl-planner-optional">Optional</span></label>
@@ -100,7 +100,7 @@
           <label for="dailyBudget">Daily budget <span class="wl-planner-optional">Optional</span></label>
           <div class="wl-planner-input-prefix">
             <span aria-hidden="true">INR</span>
-            <input type="number" id="dailyBudget" name="itinerary[dailyBudget]" class="form-control" min="0" max="10000000" step="100" value="<%= prefill.dailyBudget || '' %>" placeholder="e.g. 3000" aria-label="Daily budget per person in Indian rupees">
+            <input type="number" id="dailyBudget" name="itinerary[dailyBudget]" class="form-control" min="0" max="10000000" step="100" value="<%= prefill.dailyBudget || '' %>" placeholder="3000" aria-label="Daily budget per person in Indian rupees">
           </div>
           <small class="wl-planner-hint">Per person, per day</small>
         </div>
@@ -109,21 +109,21 @@
 
     <section class="wl-planner-form-card" aria-labelledby="recommendationsHeading">
       <div class="wl-planner-form-card__heading">
-        <span class="wl-planner-form-card__number" aria-hidden="true">03</span>
+        <span class="wl-planner-form-card__number" aria-hidden="true">3</span>
         <div>
-          <h2 id="recommendationsHeading">Make it yours</h2>
-          <p>These preferences are optional. No interests selected means a balanced mix.</p>
+          <h2 id="recommendationsHeading">Preferences and stop count</h2>
+          <p>Optional selections refine stop choices</p>
         </div>
       </div>
       <div class="wl-planner-form-grid">
         <div class="wl-planner-field wl-planner-field--wide">
           <label for="foodPreference">Food preference <span class="wl-planner-optional">Optional</span></label>
-          <input type="text" id="foodPreference" name="itinerary[foodPreference]" class="form-control" maxlength="160" placeholder="e.g. Vegetarian, regional dishes, mild spice" value="<%= prefill.foodPreference || '' %>" aria-describedby="foodPreferenceHint">
-          <small id="foodPreferenceHint" class="wl-planner-hint">Suggestions are not allergy or dietary-safety verified.</small>
+          <input type="text" id="foodPreference" name="itinerary[foodPreference]" class="form-control" maxlength="160" placeholder="Vegetarian, regional dishes, mild spice" value="<%= prefill.foodPreference || '' %>" aria-describedby="foodPreferenceHint">
+          <small id="foodPreferenceHint" class="wl-planner-hint">Suggestions are not allergy or dietary-safety verified</small>
         </div>
         <fieldset class="wl-planner-field wl-planner-field--wide wl-planner-interests">
           <legend>Interests <span class="wl-planner-optional">Optional</span></legend>
-          <p class="wl-planner-hint">Choose any that sound good, or leave all unselected for a balanced mix.</p>
+          <p class="wl-planner-hint">Leave unselected for a balanced mix</p>
           <% const selectedInterests = Array.isArray(prefill.interests) ? prefill.interests : []; %>
           <div class="wl-planner-interest-list">
             <% (interestsList || []).forEach(function(interest, idx) { %>
@@ -137,16 +137,16 @@
         <div class="wl-planner-field wl-planner-field--wide">
           <label for="countMode">Number of places</label>
           <select id="countMode" name="itinerary[countMode]" class="form-select" aria-describedby="countModeHint">
-            <option value="auto" <%= !prefill.countMode || prefill.countMode === 'auto' ? 'selected' : '' %>>Automatic — based on your hours and pace</option>
+            <option value="auto" <%= !prefill.countMode || prefill.countMode === 'auto' ? 'selected' : '' %>>Automatic — based on hours and pace</option>
             <option value="per_day" <%= prefill.countMode === 'per_day' ? 'selected' : '' %>>Fixed places per day</option>
             <option value="total" <%= prefill.countMode === 'total' ? 'selected' : '' %>>Fixed total for the trip</option>
           </select>
-          <small id="countModeHint" class="wl-planner-hint">Each day is scheduled within your available time.</small>
+          <small id="countModeHint" class="wl-planner-hint">Each day fits within your available time</small>
         </div>
         <div class="wl-planner-field" id="placesPerDayGroup" hidden>
           <label for="placesPerDay">Places per day</label>
           <input type="number" id="placesPerDay" name="itinerary[placesPerDay]" class="form-control" min="2" max="8" step="1" value="<%= prefill.placesPerDay || 3 %>" aria-describedby="placesPerDayHint placesPerDayError">
-          <small id="placesPerDayHint" class="wl-planner-hint">Choose 2 to 8 places per day</small>
+          <small id="placesPerDayHint" class="wl-planner-hint">2 to 8 places per day</small>
           <div id="placesPerDayError" class="invalid-feedback">Choose between 2 and 8 places per day.</div>
         </div>
         <div class="wl-planner-field" id="totalPlacesGroup" hidden>
@@ -158,7 +158,7 @@
       </div>
     </section>
 
-    <p class="wl-planner-disclaimer">Recommendations, costs, and visit durations are estimates, not verified listings. Confirm opening hours, prices, dietary requirements, and local guidance before you travel.</p>
+    <p class="wl-planner-disclaimer">Recommendations, costs, and visit durations are estimates rather than verified listings. Confirm opening hours, prices, dietary requirements, and local guidance before you travel.</p>
     <button type="submit" class="wl-planner-submit" id="generateItineraryBtn">
       <span>Build my itinerary</span>
       <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>

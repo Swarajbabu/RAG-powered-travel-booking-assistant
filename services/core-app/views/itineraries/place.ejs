@@ -51,12 +51,12 @@
   </nav>
 
   <header class="itinerary-place-header mb-4">
-    <p class="itinerary-review-eyebrow mb-1">DAY <%= day.dayNumber %> · STOP <%= stop.order %></p>
+    <p class="itinerary-review-eyebrow mb-1">Day <%= day.dayNumber %> &middot; Stop <%= stop.order %></p>
     <h1 class="itinerary-place-title mb-1"><%= stop.name %></h1>
-    <p class="itinerary-place-subtitle mb-0">Everything to know before your visit.</p>
+    <p class="itinerary-place-subtitle mb-0">Schedule, visit notes, and nearby stops</p>
   </header>
 
-  <section class="itinerary-place-hero card border-0 shadow-sm overflow-hidden mb-4" aria-label="Place overview">
+  <section class="itinerary-place-hero card border-0 overflow-hidden mb-4" aria-label="Place overview">
     <div class="itinerary-place-hero__grid">
       <div class="itinerary-place-hero__media" data-itinerary-photo-card>
         <img
@@ -70,9 +70,9 @@
         <% } %>
       </div>
       <div class="itinerary-place-hero__body">
-        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-          <span class="badge rounded-pill text-bg-danger"><%= stop.optional ? "Optional stop" : `Stop ${stop.order}` %></span>
-          <span class="badge rounded-pill itinerary-place-category-badge"><%= stop.category || "Sightseeing" %></span>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+          <span class="badge itinerary-place-stop-badge"><%= stop.optional ? "Optional stop" : `Stop ${stop.order}` %></span>
+          <span class="badge itinerary-place-category-badge"><%= stop.category || "Sightseeing" %></span>
           <% if (stop.arrivalTime && !stop.optional) { %>
             <span class="itinerary-place-timing">
               <i class="fa-regular fa-clock me-1" aria-hidden="true"></i><%= stop.arrivalTime %><% if (stop.endTime) { %>–<%= stop.endTime %><% } %>
@@ -98,17 +98,18 @@
         <% } %>
 
         <p class="itinerary-place-hero__note mb-1">
-          Estimated visit: <%= stop.durationMins %> minutes. Place details and availability are AI-generated suggestions; verify before travel.
+          Estimated visit: <%= stop.durationMins %> minutes. Place details and availability are unverified suggestions; check locally before travel.
         </p>
         <% if (stop.estimatedCostRange) { %>
-          <p class="itinerary-place-hero__note mb-1">
+          <p class="itinerary-place-hero__note mb-2">
             Estimated entry cost per person: <%= entryCostSummary %>
           </p>
         <% } %>
 
         <div class="itinerary-place-hero__actions">
-          <a href="<%= placeDirectionsUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-danger rounded-pill px-4 fw-semibold">
-            <i class="fa-solid fa-location-arrow me-1" aria-hidden="true"></i>Get directions
+          <a href="<%= placeDirectionsUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-danger wl-planner-btn">
+            <i class="fa-solid fa-location-arrow" aria-hidden="true"></i>
+            <span>Get directions</span>
           </a>
         </div>
       </div>
@@ -117,7 +118,7 @@
 
   <div class="itinerary-place-secondary <%= stop.optional ? 'itinerary-place-secondary--single' : '' %> mb-4">
     <% if (!stop.optional) { %>
-      <section class="itinerary-place-swap card border-0 shadow-sm" aria-labelledby="swapHeading">
+      <section class="itinerary-place-swap card border-0" aria-labelledby="swapHeading">
         <h2 class="itinerary-place-swap__title" id="swapHeading">Swap with an optional place from Day <%= day.dayNumber %></h2>
         <p class="itinerary-place-swap__desc">Only this day's scheduled stop changes. Other days remain untouched. Route, travel-time, and cost estimates for this day will be cleared because they are not recalculated.</p>
         <% if (swapOptions.length) { %>
@@ -129,7 +130,7 @@
                 <option value="<%= option.order %>">#<%= option.order %> · <%= option.name %> (<%= option.durationMins %> min)</option>
               <% }); %>
             </select>
-            <button type="submit" class="btn btn-outline-danger rounded-pill px-4 fw-semibold itinerary-place-swap__submit">Swap this place</button>
+            <button type="submit" class="btn btn-outline-danger wl-planner-btn itinerary-place-swap__submit">Swap this place</button>
           </form>
         <% } else { %>
           <p class="small text-secondary mb-0">There are no unused optional places available to swap into this day.</p>
@@ -137,7 +138,7 @@
       </section>
     <% } %>
 
-    <section class="itinerary-place-facts-card card border-0 shadow-sm" aria-label="Destination quick details">
+    <section class="itinerary-place-facts-card card border-0" aria-label="Destination quick details">
       <div class="itinerary-place-facts-grid">
         <div class="itinerary-place-fact">
           <span class="itinerary-place-fact__icon" aria-hidden="true">
@@ -184,8 +185,8 @@
 
   <section class="itinerary-place-recommendations" aria-labelledby="recommendationsHeading">
     <div class="itinerary-place-recommendations__header">
-      <h2 class="h4 fw-bold mb-0" id="recommendationsHeading">Recommended around this stop</h2>
-      <span class="itinerary-place-recommendations__hint">Suggestions only; check availability and local guidance.</span>
+      <h2 class="h4 mb-0" id="recommendationsHeading">Recommended around this stop</h2>
+      <span class="itinerary-place-recommendations__hint">Suggestions only; confirm hours locally</span>
     </div>
 
     <% if (hasRecommendations) { %>
@@ -244,7 +245,7 @@
                   href="<%= item.directionsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.locationName || item.name)}` %>"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="btn btn-outline-danger btn-sm rounded-pill itinerary-place-rec-card__btn">
+                  class="btn btn-outline-danger btn-sm itinerary-place-rec-card__btn">
                   <i class="fa-solid fa-location-arrow me-1" aria-hidden="true"></i>Get directions
                 </a>
               </div>

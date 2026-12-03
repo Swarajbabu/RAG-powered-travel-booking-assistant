@@ -29,29 +29,31 @@
 <div class="container mt-4 mb-5 itinerary-results wl-itinerary-review">
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
-      <p class="itinerary-review-eyebrow mb-1">YOUR TRIP, THOUGHTFULLY PLANNED</p>
-      <h1 class="h2 fw-bold mb-1">Your <%= itinerary.destination %> escape</h1>
-      <p class="text-muted mb-2">A thoughtfully paced <%= itinerary.days %>-day itinerary.</p>
+      <p class="itinerary-review-eyebrow mb-1">Saved itinerary</p>
+      <h1 class="mb-1"><%= itinerary.destination %></h1>
+      <p class="wl-itinerary-review__subhead mb-2"><%= itinerary.days %> <%= itinerary.days === 1 ? 'day' : 'days' %> &middot; <%= itinerary.pace %> pace &middot; <%= itinerary.travelMode %></p>
       <div class="d-flex flex-wrap gap-2 small text-muted align-items-center wl-trip-pills">
-        <span class="wl-trip-pill"><i class="fa-regular fa-calendar me-2"></i><%= itinerary.days %> <%= itinerary.days === 1 ? 'day' : 'days' %></span>
-        <span class="wl-trip-pill"><i class="fa-regular fa-clock me-2"></i><%= itinerary.dailyHours %> hrs/day</span>
-        <span class="wl-trip-pill"><i class="fa-solid fa-chart-simple me-2"></i><%= itinerary.pace %> pace</span>
-        <span class="wl-trip-pill"><i class="fa-solid fa-car-side me-2"></i><%= itinerary.travelMode %></span>
-        <span class="wl-trip-pill wl-saved-pill"><i class="fa-solid fa-bookmark me-2"></i>Saved itinerary</span>
+        <span class="wl-trip-pill"><i class="fa-regular fa-calendar" aria-hidden="true"></i><span><%= itinerary.days %> <%= itinerary.days === 1 ? 'day' : 'days' %></span></span>
+        <span class="wl-trip-pill"><i class="fa-regular fa-clock" aria-hidden="true"></i><span><%= itinerary.dailyHours %> hrs/day</span></span>
+        <span class="wl-trip-pill"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><span><%= itinerary.pace %> pace</span></span>
+        <span class="wl-trip-pill"><i class="fa-solid fa-car-side" aria-hidden="true"></i><span><%= itinerary.travelMode %></span></span>
+        <span class="wl-trip-pill wl-saved-pill"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><span>Saved</span></span>
         <% if (itinerary.startDate) { %>
-          <span><strong>Starts:</strong> <%= new Date(itinerary.startDate).toLocaleDateString() %></span>
+          <span class="wl-trip-meta">Starts <%= new Date(itinerary.startDate).toLocaleDateString() %></span>
         <% } %>
         <% if (itinerary.dailyBudget !== null && itinerary.dailyBudget !== undefined) { %>
-          <span><strong>Daily budget:</strong> INR <%= itinerary.dailyBudget %> / person</span>
+          <span class="wl-trip-meta">Budget INR <%= itinerary.dailyBudget %>/day</span>
         <% } %>
       </div>
     </div>
     <div class="d-flex flex-wrap gap-2 itinerary-no-print">
-      <button type="button" class="btn btn-outline-dark rounded-pill px-3 fw-semibold" id="printItineraryButton">
-        <i class="fa-solid fa-print me-1"></i>Print itinerary
+      <button type="button" class="btn btn-outline-dark wl-planner-btn" id="printItineraryButton">
+        <i class="fa-solid fa-print" aria-hidden="true"></i>
+        <span>Print itinerary</span>
       </button>
-      <a href="/itineraries/new?editId=<%= itinerary._id %>" class="btn btn-outline-dark rounded-pill px-3 fw-semibold">
-        <i class="fa-regular fa-pen-to-square me-1"></i>Edit trip
+      <a href="/itineraries/new?editId=<%= itinerary._id %>" class="btn btn-outline-dark wl-planner-btn">
+        <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+        <span>Edit trip</span>
       </a>
     </div>
   </div>
@@ -59,15 +61,15 @@
   <section class="itinerary-review-checks mb-4" aria-labelledby="itineraryChecksHeading">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
       <div>
-      <p class="itinerary-review-eyebrow mb-1">YOUR TRIP, THOUGHTFULLY PLANNED</p>
-        <h2 class="h5 fw-bold mb-0" id="itineraryChecksHeading">Itinerary checks and estimates</h2>
+        <p class="itinerary-review-eyebrow mb-1">Schedule verification</p>
+        <h2 class="h5 mb-0" id="itineraryChecksHeading">Itinerary checks and estimates</h2>
       </div>
       <% if (itineraryCheck && itineraryCheck.status) { %>
-        <span class="badge rounded-pill <%= itineraryCheck.status === 'passed' ? 'text-bg-success' : 'text-bg-warning' %>">
+        <span class="badge <%= itineraryCheck.status === 'passed' ? 'text-bg-success' : 'text-bg-warning' %>">
           <%= itineraryCheck.status === 'passed' ? 'Schedule checks passed' : 'Review schedule notes' %>
         </span>
       <% } else { %>
-        <span class="badge rounded-pill text-bg-secondary">Checks unavailable</span>
+        <span class="badge text-bg-secondary">Checks unavailable</span>
       <% } %>
     </div>
 
@@ -179,8 +181,9 @@
                   <% } else { %><i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>Route estimate unavailable<% } %>
                 </div>
                 <% if (day.stops && day.stops.length) { %>
-                  <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold wl-day-route-btn itinerary-no-print" data-day-number="<%= day.dayNumber %>">
-                    <i class="fa-solid fa-diamond-turn-right me-1"></i>Open in Maps
+                  <button type="button" class="btn btn-outline-danger btn-sm wl-planner-btn wl-planner-btn--sm wl-day-route-btn itinerary-no-print" data-day-number="<%= day.dayNumber %>">
+                    <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i>
+                    <span>Open in Maps</span>
                   </button>
                 <% } %>
               </div>
@@ -262,19 +265,19 @@
                   <summary>More local ideas</summary>
                   <% if (day.foodRecommendations && day.foodRecommendations.length) { %>
                     <section class="mt-3" aria-labelledby="dayFoodIdeas-<%= day.dayNumber %>">
-                      <h3 class="h6 fw-bold" id="dayFoodIdeas-<%= day.dayNumber %>">Local food ideas</h3>
-                      <% day.foodRecommendations.forEach(function(food) { %><p class="small mb-2"><strong><%= food.name %></strong><% if (food.dish) { %> ? <%= food.dish %><% } %> <%= food.description %></p><% }); %>
+                      <h3 class="h6 fw-semibold" id="dayFoodIdeas-<%= day.dayNumber %>">Local food ideas</h3>
+                      <% day.foodRecommendations.forEach(function(food) { %><p class="small mb-2"><strong><%= food.name %></strong><% if (food.dish) { %> &middot; <%= food.dish %><% } %> <%= food.description %></p><% }); %>
                     </section>
                   <% } %>
                   <% if (day.shoppingRecommendations && day.shoppingRecommendations.length) { %>
                     <section class="mt-3" aria-labelledby="dayShoppingIdeas-<%= day.dayNumber %>">
-                      <h3 class="h6 fw-bold" id="dayShoppingIdeas-<%= day.dayNumber %>">Shopping ideas</h3>
+                      <h3 class="h6 fw-semibold" id="dayShoppingIdeas-<%= day.dayNumber %>">Shopping ideas</h3>
                       <% day.shoppingRecommendations.forEach(function(item) { %><p class="small mb-2"><strong><%= item.item %></strong><% if (item.where) { %> around <%= item.where %><% } %> <%= item.description %></p><% }); %>
                     </section>
                   <% } %>
                   <% if (day.photoSpots && day.photoSpots.length) { %>
                     <section class="mt-3" aria-labelledby="dayPhotoIdeas-<%= day.dayNumber %>">
-                      <h3 class="h6 fw-bold" id="dayPhotoIdeas-<%= day.dayNumber %>">Photo opportunities</h3>
+                      <h3 class="h6 fw-semibold" id="dayPhotoIdeas-<%= day.dayNumber %>">Photo opportunities</h3>
                       <% day.photoSpots.forEach(function(photo) { %><p class="small mb-2"><strong><%= photo.name %></strong> <%= photo.tip %> <span class="text-muted">Suggested time: <%= photo.bestTimeOfDay %></span></p><% }); %>
                     </section>
                   <% } %>
@@ -288,11 +291,11 @@
 
     <!-- Interactive Mapbox Route Map -->
     <aside class="col-lg-4 itinerary-map-panel itinerary-no-print" aria-labelledby="allTripStopsHeading">
-      <div class="card border-0 shadow-sm rounded-4 p-3 bg-white border border-light-subtle wl-side-card wl-route-card">
+      <div class="card border-0 p-3 bg-white wl-side-card wl-route-card">
         <div class="wl-map-heading">
-          <h2 class="h5 fw-bold mb-0" id="allTripStopsHeading"><i class="fa-solid fa-location-dot text-danger me-2" aria-hidden="true"></i><span id="routeMapTitle"><%= dayPlans[0] ? 'Day ' + dayPlans[0].dayNumber + ' route' : 'Trip route' %></span></h2>
+          <h2 class="h5 mb-0" id="allTripStopsHeading"><span id="routeMapTitle"><%= dayPlans[0] ? 'Day ' + dayPlans[0].dayNumber + ' route' : 'Trip route' %></span></h2>
           <% if (dayPlans.some(day => (day.stops || []).length)) { %>
-            <button type="button" class="wl-map-link wl-day-route-btn" id="routeMapOpenMaps" data-day-number="<%= dayPlans[0].dayNumber %>">Open full map <i class="fa-solid fa-arrow-up-right-from-square ms-1"></i></button>
+            <button type="button" class="wl-map-link wl-day-route-btn" id="routeMapOpenMaps" data-day-number="<%= dayPlans[0].dayNumber %>">Open full map <i class="fa-solid fa-arrow-up-right-from-square ms-1" aria-hidden="true"></i></button>
           <% } %>
         </div>
         <% if (dayPlans.length > 1) { %>
@@ -301,19 +304,19 @@
             <% dayPlans.forEach(function(day, index) { %><option value="<%= index %>">Day <%= day.dayNumber %> route</option><% }); %>
           </select>
         <% } %>
-        <div id="itineraryMap" style="height: 300px; width: 100%; border-radius: 14px;">
+        <div id="itineraryMap" style="height: 300px; width: 100%; border-radius: 12px;">
           <div id="routeMapNoCoordinates" class="wl-map-empty" hidden>Route coordinates are unavailable for this day.</div>
         </div>
         <div class="wl-route-stats" data-route-day-index="0">
-          <div><i class="fa-solid fa-route"></i><strong id="routeDistanceValue"><%= dayPlans[0]?.estimatedDistanceKm > 0 ? '\u2248 ' + dayPlans[0].estimatedDistanceKm + ' km' : '\u2014' %></strong><span>Total distance</span></div>
-          <div><i class="fa-regular fa-clock"></i><strong id="routeTravelValue"><%= dayPlans[0]?.estimatedTravelMins > 0 ? (dayPlans[0].estimatedTravelMins < 60 ? dayPlans[0].estimatedTravelMins + ' min' : '\u2248 ' + (Math.round(dayPlans[0].estimatedTravelMins / 6) / 10).toString().replace(/\.0$/, '') + ' hrs') : '\u2014' %></strong><span>Total time</span></div>
-          <div><i class="fa-solid fa-location-dot"></i><strong id="routeStopsValue"><%= dayPlans[0] ? (dayPlans[0].stops || []).filter(stop => !stop.optional).length : 0 %> stops</strong><span>Planned</span></div>
+          <div><i class="fa-solid fa-route" aria-hidden="true"></i><strong id="routeDistanceValue"><%= dayPlans[0]?.estimatedDistanceKm > 0 ? '\u2248 ' + dayPlans[0].estimatedDistanceKm + ' km' : '\u2014' %></strong><span>Distance</span></div>
+          <div><i class="fa-regular fa-clock" aria-hidden="true"></i><strong id="routeTravelValue"><%= dayPlans[0]?.estimatedTravelMins > 0 ? (dayPlans[0].estimatedTravelMins < 60 ? dayPlans[0].estimatedTravelMins + ' min' : '\u2248 ' + (Math.round(dayPlans[0].estimatedTravelMins / 6) / 10).toString().replace(/\.0$/, '') + ' hrs') : '\u2014' %></strong><span>Travel time</span></div>
+          <div><i class="fa-solid fa-location-dot" aria-hidden="true"></i><strong id="routeStopsValue"><%= dayPlans[0] ? (dayPlans[0].stops || []).filter(stop => !stop.optional).length : 0 %> stops</strong><span>Planned</span></div>
         </div>
       </div>
       <section class="wl-side-card mt-3" aria-labelledby="goodToKnowHeading">
-        <h2 class="h5 fw-bold mb-3" id="goodToKnowHeading"><i class="fa-solid fa-circle-info text-danger me-2"></i>Good to know</h2>
+        <h2 class="h5 mb-3" id="goodToKnowHeading">Good to know</h2>
         <% const knowTips = [...new Set([...dayPlans.flatMap(day => (day.stops || []).map(stop => stop.tips).filter(Boolean)), ...reviewWarnings])].slice(0, 3); %>
-        <% if (knowTips.length) { knowTips.forEach(function(tip) { %><p class="wl-tip"><i class="fa-solid fa-lightbulb text-danger"></i><span><%= tip %></span></p><% }); } else { %><p class="wl-tip"><i class="fa-solid fa-circle-info text-danger"></i><span>Times, routes and prices are estimates. Check local conditions before you go.</span></p><% } %>
+        <% if (knowTips.length) { knowTips.forEach(function(tip) { %><p class="wl-tip"><i class="fa-regular fa-lightbulb" aria-hidden="true"></i><span><%= tip %></span></p><% }); } else { %><p class="wl-tip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Times, routes, and prices are estimates; check local hours before travel.</span></p><% } %>
         <details class="wl-review-details"><summary>Itinerary checks and estimates</summary>
           <div class="itinerary-review-grid mt-3">
             <div class="itinerary-review-metric"><span>Scheduled places</span><strong><%= itineraryCheck && itineraryCheck.scheduledStopCount !== undefined ? itineraryCheck.scheduledStopCount : 'Not checked' %></strong></div>
@@ -329,7 +332,7 @@
         <% const localPickItems = dayPlans.flatMap(day => (day.stops || []).flatMap(stop => [...(stop.foods || []), ...(stop.shoppingItems?.length ? stop.shoppingItems : (stop.localFavorites || []))])).filter((item, index, items) => items.findIndex(candidate => String(candidate.name || '').toLocaleLowerCase() === String(item.name || '').toLocaleLowerCase()) === index); %>
         <% if (localPickItems.length) { %>
           <section class="wl-local-picks" aria-labelledby="localPicksHeading">
-            <h2 class="h5 fw-bold mb-3" id="localPicksHeading"><i class="fa-regular fa-star text-danger me-2"></i>Local picks</h2>
+            <h2 class="h5 mb-3" id="localPicksHeading">Local picks</h2>
             <div class="wl-local-picks-grid">
               <% localPickItems.slice(0, 3).forEach(function(item) { %>
                 <article data-itinerary-photo-card>
@@ -364,7 +367,7 @@
     function createDirectionsBtn(coords, labelText) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn btn-danger btn-sm rounded-pill mt-2 w-100 fw-semibold";
+      btn.className = "btn btn-danger btn-sm wl-planner-btn wl-planner-btn--sm mt-2 w-100";
       btn.textContent = labelText || "Directions from My Location";
       btn.addEventListener("click", function () {
         if (typeof window.wlOpenMapsDirections === "function") {
