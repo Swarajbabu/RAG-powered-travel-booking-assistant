@@ -3,9 +3,20 @@
   <%- include("partials/_step-header.ejs", { activeStep: 1 }) %>
 
   <header class="wl-planner-intro">
-    <p class="wl-planner-eyebrow">Trip planner</p>
-    <h1>Plan a multi-day itinerary</h1>
-    <p>Set your destination, daily hours, and pace to build a day-by-day route with scheduled stops and nearby recommendations.</p>
+    <div class="wl-planner-intro__copy">
+      <p class="wl-planner-eyebrow">Trip planner</p>
+      <h1>Plan a multi-day itinerary</h1>
+      <p class="wl-planner-intro__desc">Set your destination, daily hours, and pace to build a day-by-day route with scheduled stops and nearby recommendations.</p>
+    </div>
+    <div class="wl-planner-intro__actions">
+      <a href="/itineraries" class="wl-planner-saved-btn">
+        <i class="fa-solid fa-route" aria-hidden="true"></i>
+        <span>Saved itineraries</span>
+        <% if (typeof savedCount === "number" && savedCount > 0) { %>
+          <span class="wl-planner-saved-btn__count" aria-label="<%= savedCount %> saved"><%= savedCount %></span>
+        <% } %>
+      </a>
+    </div>
   </header>
 
   <form action="/itineraries/generate" method="POST" class="wl-itinerary-form" id="itineraryGeneratorForm" novalidate>

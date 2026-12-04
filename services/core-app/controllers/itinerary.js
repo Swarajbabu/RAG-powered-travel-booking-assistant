@@ -449,9 +449,12 @@ module.exports.renderPlanner = async (req, res) => {
         }
     }
 
+    const savedCount = await TripItinerary.countDocuments({ user: req.user._id });
+
     res.render("itineraries/new.ejs", {
         prefill,
         interestsList: ITINERARY_INTERESTS,
+        savedCount,
         title: "AI Trip Itinerary Planner"
     });
 };

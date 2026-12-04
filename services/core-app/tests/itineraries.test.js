@@ -571,4 +571,35 @@ describe("Saved itineraries and planner routes", () => {
         expect(formRes.text).toContain('<option value="driving" selected>Cab / Car</option>');
         expect(formRes.text).toContain('value="auto" selected');
     });
+
+    test("Planner page includes a Saved itineraries button linking to /itineraries with user saved count", async () => {
+        const emptyRes = await request(app)
+            .get("/itineraries/new")
+            .set("Cookie", travellerCookie);
+
+        expect(emptyRes.status).toBe(200);
+        expect(emptyRes.text).toContain('href="/itineraries"');
+        expect(emptyRes.text).toContain("Saved itineraries");
+        expect(emptyRes.text).not.toContain("wl-planner-saved-btn__count");
+
+        await TripItinerary.create({
+            user: travellerUser._id,
+            destination: "Manali, India",
+            days: 2,
+            dailyStartTime: "09:00",
+            dailyHours: 8,
+            pace: "balanced",
+            travelMode: "driving",
+            dayPlans: []
+        });
+
+        const withSavedRes = await request(app)
+            .get("/itineraries/new")
+            .set("Cookie", travellerCookie);
+
+        expect(withSavedRes.status).toBe(200);
+        expect(withSavedRes.text).toContain('href="/itineraries"');
+        expect(withSavedRes.text).toContain('class="wl-planner-saved-btn__count"');
+        expect(withSavedRes.text).toContain('aria-label="1 saved">1</span>');
+    });
 });
