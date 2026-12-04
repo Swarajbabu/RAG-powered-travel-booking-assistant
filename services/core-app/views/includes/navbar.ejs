@@ -1,13 +1,15 @@
 <%
   const activePath = typeof currentPath !== "undefined" ? currentPath : "";
-  const isExploreActive = activePath === "/" || activePath.startsWith("/listings");
+  const isHomeActive = activePath === "/";
+  const isDashboardActive = activePath === "/dashboard";
+  const isExploreActive = activePath.startsWith("/listings");
   const isRoomSharesActive = activePath.startsWith("/room-shares");
   const isCarPoolsActive = activePath.startsWith("/car-pools");
   const isPlannerActive = activePath.startsWith("/itineraries");
 %>
 <nav class="navbar navbar-expand-xl sticky-top main-navbar wl-editorial-navbar">
     <div class="container-fluid px-xl-4 px-3 wl-header-inner">
-        <a class="navbar-brand d-flex align-items-center" href="/listings" aria-label="Wanderlust home">
+        <a class="navbar-brand d-flex align-items-center" href="/" aria-label="Wanderlust home">
             <i class="fa-solid fa-compass brand-icon me-2" aria-hidden="true"></i>
             <span class="brand-text">wanderlust</span>
         </a>
@@ -24,10 +26,14 @@
 
         <div class="wl-navbar-desktop d-none d-xl-flex" id="navbarNavAltMarkup">
             <nav class="wl-primary-links" aria-label="Primary navigation">
+                <a class="wl-editorial-link <%= isHomeActive ? 'is-active' : '' %>" href="/"<%= isHomeActive ? ' aria-current="page"' : '' %>>Home</a>
                 <a class="wl-editorial-link <%= isExploreActive ? 'is-active' : '' %>" href="/listings"<%= isExploreActive ? ' aria-current="page"' : '' %>>Explore</a>
                 <a class="wl-editorial-link <%= isRoomSharesActive ? 'is-active' : '' %>" href="/room-shares" title="Find roommates and shared stays"<%= isRoomSharesActive ? ' aria-current="page"' : '' %>>Room shares</a>
                 <a class="wl-editorial-link <%= isCarPoolsActive ? 'is-active' : '' %>" href="/car-pools" title="Find or post a shared ride"<%= isCarPoolsActive ? ' aria-current="page"' : '' %>>Car pools</a>
                 <a class="wl-editorial-link <%= isPlannerActive ? 'is-active' : '' %>" id="wl-nav-ai-planner" href="/itineraries/new" title="Plan multi-day itinerary"<%= isPlannerActive ? ' aria-current="page"' : '' %>>Trip planner</a>
+                <% if (typeof currUser !== 'undefined' && currUser) { %>
+                    <a class="wl-editorial-link <%= isDashboardActive ? 'is-active' : '' %>" href="/dashboard"<%= isDashboardActive ? ' aria-current="page"' : '' %>>Dashboard</a>
+                <% } %>
             </nav>
 
             <div class="wl-nav-right d-flex align-items-center gap-2">
@@ -73,6 +79,7 @@
                             </li>
                             <li><hr class="dropdown-divider"></li>
                             <li><span class="dropdown-header wl-dropdown-section">Travel &amp; account</span></li>
+                            <li><a class="dropdown-item fw-medium" href="/dashboard"><i class="fa-solid fa-gauge-high me-2 text-muted" aria-hidden="true"></i>My dashboard</a></li>
                             <li><a class="dropdown-item" href="/bookings"><i class="fa-regular fa-calendar-check me-2 text-muted" aria-hidden="true"></i>My bookings</a></li>
                             <li><a class="dropdown-item" href="/wishlist"><i class="fa-regular fa-heart me-2 text-muted" aria-hidden="true"></i>Saved stays</a></li>
                             <li><a class="dropdown-item" href="/itineraries"><i class="fa-solid fa-route me-2 text-muted" aria-hidden="true"></i>My trips</a></li>
@@ -98,7 +105,7 @@
 <!-- Mobile Navigation Drawer (< 1200px) -->
 <div class="offcanvas offcanvas-end mobile-nav-drawer d-xl-none" tabindex="-1" id="mobileNavOffcanvas" aria-labelledby="mobileNavOffcanvasLabel">
     <div class="offcanvas-header border-bottom py-3 px-3">
-        <a class="d-flex align-items-center text-decoration-none" href="/listings" id="mobileNavOffcanvasLabel">
+        <a class="d-flex align-items-center text-decoration-none" href="/" id="mobileNavOffcanvasLabel">
             <i class="fa-solid fa-compass brand-icon me-2" aria-hidden="true"></i>
             <span class="brand-text">wanderlust</span>
         </a>
@@ -154,6 +161,14 @@
         <!-- Categorized Mobile Navigation Links -->
         <div class="mobile-drawer-nav px-3 pb-4">
             <div class="drawer-section-label">Explore</div>
+            <a href="/" class="mobile-drawer-item">
+                <div class="drawer-item-left">
+                    <i class="fa-solid fa-house drawer-item-icon text-secondary" aria-hidden="true"></i>
+                    <span>Home dashboard</span>
+                </div>
+                <i class="fa-solid fa-chevron-right drawer-item-chevron" aria-hidden="true"></i>
+            </a>
+
             <a href="/listings" class="mobile-drawer-item">
                 <div class="drawer-item-left">
                     <i class="fa-solid fa-compass drawer-item-icon text-secondary" aria-hidden="true"></i>
@@ -188,6 +203,14 @@
 
             <% if (typeof currUser !== 'undefined' && currUser) { %>
                 <div class="drawer-section-label mt-3">Account</div>
+                <a href="/dashboard" class="mobile-drawer-item">
+                    <div class="drawer-item-left">
+                        <i class="fa-solid fa-gauge-high drawer-item-icon text-secondary" aria-hidden="true"></i>
+                        <span>My dashboard</span>
+                    </div>
+                    <i class="fa-solid fa-chevron-right drawer-item-chevron" aria-hidden="true"></i>
+                </a>
+
                 <a href="/bookings" class="mobile-drawer-item">
                     <div class="drawer-item-left">
                         <i class="fa-regular fa-calendar-check drawer-item-icon text-secondary" aria-hidden="true"></i>

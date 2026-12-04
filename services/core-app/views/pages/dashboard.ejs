@@ -1,0 +1,678 @@
+<% layout('layouts/boilerplate') -%>
+<link rel="stylesheet" href="/css/dashboard.css?v=1">
+
+<%
+  const userObj = profileUser || currUser || {};
+  const bStats = bookingStats || { total: 0, confirmed: 0, pending: 0, cancelled: 0, totalConfirmedSpend: 0, totalBaseSpend: 0, totalGstPaid: 0 };
+  const iStats = itineraryStats || { count: 0, totalPlannedDays: 0, totalRouteKm: 0 };
+  const sStats = socialStats || { roomSharesCount: 0, carPoolsCount: 0, pendingApprovalsCount: 0 };
+  const upcomingList = Array.isArray(upcomingBookings) ? upcomingBookings : [];
+  const pastList = Array.isArray(pastOrCancelledBookings) ? pastOrCancelledBookings : [];
+  const savedList = Array.isArray(savedStays) ? savedStays : [];
+  const itinList = Array.isArray(myItineraries) ? myItineraries : [];
+  const jobsList = Array.isArray(recentJobs) ? recentJobs : [];
+  const poolsList = Array.isArray(myRoomShares) ? myRoomShares : [];
+  const ridesList = Array.isArray(myCarPools) ? myCarPools : [];
+  const alerts = Array.isArray(notifications) ? notifications : [];
+  const timeline = Array.isArray(recentActivity) ? recentActivity : [];
+  const checks = Array.isArray(profileChecks) ? profileChecks : [];
+
+  const formatShortDate = (dt) => {
+    if (!dt) return "";
+    const d = new Date(dt);
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  };
+
+  // SVG Ring math (radius = 19, circumference ~= 119.38)
+  const ringCircumference = 119.38;
+  const pct = Math.max(0, Math.min(100, Number(profilePercent || 0)));
+  const ringOffset = ringCircumference - (ringCircumference * pct) / 100;
+
+  // SVG Donut math for Booking Status (radius = 52, circumference ~= 326.73)
+  const donutC = 326.73;
+  const bTotal = Math.max(0, Number(bStats.total || 0));
+  const confLen = bTotal > 0 ? (bStats.confirmed / bTotal) * donutC : 0;
+  const pendLen = bTotal > 0 ? (bStats.pending / bTotal) * donutC : 0;
+  const cancLen = bTotal > 0 ? (bStats.cancelled / bTotal) * donutC : 0;
+
+  const basePct = bStats.totalConfirmedSpend > 0 ? Math.round((bStats.totalBaseSpend / bStats.totalConfirmedSpend) * 100) : 0;
+  const gstPct = bStats.totalConfirmedSpend > 0 ? Math.max(0, 100 - basePct) : 0;
+
+  const maxBarCount = Math.max(
+    1,
+    bStats.confirmed,
+    Number(totalSavedCount || 0),
+    iStats.count,
+    sStats.roomSharesCount,
+    sStats.carPoolsCount
+  );
+%>
+
+<div class="wl-dash-page">
+  <!-- 1. Welcome & Identity Header -->
+  <header class="wl-dash-hero">
+    <div class="wl-dash-hero__identity">
+      <div class="wl-dash-avatar" aria-hidden="true">
+        <%= (userObj.username || "U").charAt(0).toUpperCase() %>
+      </div>
+      <div>
+        <p class="wl-dash-eyebrow">
+          <i class="fa-solid fa-gauge-high" aria-hidden="true"></i>
+          <span>Traveler command dashboard</span>
+        </p>
+        <h1 class="wl-dash-title">Welcome back, <%= userObj.username %></h1>
+        <div class="wl-dash-meta">
+          <span><%= userObj.email %></span>
+          <% if (userObj.emailVerified) { %>
+            <span class="wl-dash-badge wl-dash-badge--success">
+              <i class="fa-solid fa-circle-check" aria-hidden="true"></i>Email verified
+            </span>
+          <% } else { %>
+            <a href="/login/otp/request" class="wl-dash-badge wl-dash-badge--warning">
+              <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>Verify email
+            </a>
+          <% } %>
+          <span class="wl-dash-badge wl-dash-badge--neutral">Role: <%= userObj.role || 'user' %></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="wl-dash-hero__right">
+      <div class="wl-dash-gauge" aria-label="Profile completeness <%= pct %> percent">
+        <svg class="wl-dash-gauge__ring" viewBox="0 0 48 48" aria-hidden="true">
+          <circle class="wl-dash-gauge__track" cx="24" cy="24" r="19"></circle>
+          <circle
+            class="wl-dash-gauge__fill"
+            cx="24"
+            cy="24"
+            r="19"
+            stroke-dasharray="<%= ringCircumference %>"
+            stroke-dashoffset="<%= ringOffset %>"
+          ></circle>
+        </svg>
+        <div class="wl-dash-gauge__text">
+          <strong><%= pct %>%</strong>
+          <span>Profile ready</span>
+        </div>
+      </div>
+
+      <div class="wl-dash-hero__actions">
+        <a href="/listings" class="wl-dash-btn wl-dash-btn--primary">
+          <i class="fa-solid fa-compass" aria-hidden="true"></i>
+          <span>Explore stays</span>
+        </a>
+        <a href="/itineraries/new" class="wl-dash-btn wl-dash-btn--secondary">
+          <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+          <span>Plan AI trip</span>
+        </a>
+        <a href="/profile" class="wl-dash-btn wl-dash-btn--secondary">
+          <i class="fa-regular fa-user" aria-hidden="true"></i>
+          <span>Settings</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2. KPI Summary Row -->
+  <section class="wl-dash-kpis" aria-label="Account summary metrics">
+    <a href="/bookings" class="wl-dash-kpi-card">
+      <div class="wl-dash-kpi-card__top">
+        <span class="wl-dash-kpi-card__label">Bookings &amp; Spend</span>
+        <span class="wl-dash-kpi-card__icon" aria-hidden="true"><i class="fa-regular fa-calendar-check"></i></span>
+      </div>
+      <div class="wl-dash-kpi-card__value"><%= bStats.total %></div>
+      <div class="wl-dash-kpi-card__sub">
+        <%= bStats.confirmed %> confirmed &middot; &#8377;<%= Number(bStats.totalConfirmedSpend || 0).toLocaleString("en-IN") %>
+      </div>
+    </a>
+
+    <a href="/wishlist" class="wl-dash-kpi-card">
+      <div class="wl-dash-kpi-card__top">
+        <span class="wl-dash-kpi-card__label">Saved Stays</span>
+        <span class="wl-dash-kpi-card__icon" aria-hidden="true"><i class="fa-regular fa-heart"></i></span>
+      </div>
+      <div class="wl-dash-kpi-card__value"><%= totalSavedCount || 0 %></div>
+      <div class="wl-dash-kpi-card__sub">Properties in your wishlist</div>
+    </a>
+
+    <a href="/itineraries" class="wl-dash-kpi-card">
+      <div class="wl-dash-kpi-card__top">
+        <span class="wl-dash-kpi-card__label">AI Travel Plans</span>
+        <span class="wl-dash-kpi-card__icon" aria-hidden="true"><i class="fa-solid fa-route"></i></span>
+      </div>
+      <div class="wl-dash-kpi-card__value"><%= iStats.count %></div>
+      <div class="wl-dash-kpi-card__sub">
+        <%= iStats.totalPlannedDays %> planned day<%= iStats.totalPlannedDays === 1 ? '' : 's' %> &middot; <%= iStats.totalRouteKm %> km
+      </div>
+    </a>
+
+    <a href="/room-shares" class="wl-dash-kpi-card">
+      <div class="wl-dash-kpi-card__top">
+        <span class="wl-dash-kpi-card__label">Social Travel</span>
+        <span class="wl-dash-kpi-card__icon" aria-hidden="true"><i class="fa-solid fa-user-group"></i></span>
+      </div>
+      <div class="wl-dash-kpi-card__value"><%= sStats.roomSharesCount + sStats.carPoolsCount %></div>
+      <div class="wl-dash-kpi-card__sub">
+        <%= sStats.roomSharesCount %> room share<%= sStats.roomSharesCount === 1 ? '' : 's' %> &middot; <%= sStats.carPoolsCount %> car pool<%= sStats.carPoolsCount === 1 ? '' : 's' %>
+      </div>
+    </a>
+  </section>
+
+  <!-- 3. Next Upcoming Trip & Actionable Notifications -->
+  <section class="wl-dash-grid" aria-label="Next trip and notifications">
+    <article class="wl-dash-card wl-dash-span-7" aria-labelledby="nextTripHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="nextTripHeading">Next upcoming trip</h2>
+          <p class="wl-dash-card__sub">Quick access to check-in dates, payment checkout, GST receipts, and AI planning.</p>
+        </div>
+        <a href="/bookings" class="wl-dash-link">All bookings &rarr;</a>
+      </header>
+
+      <% if (nextTrip) { %>
+        <div class="wl-dash-next-trip">
+          <div class="wl-dash-next-trip__img">
+            <img src="<%= nextTrip.coverUrl %>" alt="<%= nextTrip.listing ? nextTrip.listing.title : 'Upcoming stay' %>" loading="lazy">
+          </div>
+          <div>
+            <span class="wl-dash-pill wl-dash-pill--<%= nextTrip.status %>">
+              <%= nextTrip.status %>
+              <% if (nextTrip.daysUntilCheckIn === 0) { %> &middot; Starts today<% } else { %> &middot; In <%= nextTrip.daysUntilCheckIn %> day<%= nextTrip.daysUntilCheckIn === 1 ? '' : 's' %><% } %>
+            </span>
+            <h3 class="wl-dash-next-trip__title"><%= nextTrip.listing ? nextTrip.listing.title : 'Reserved stay' %></h3>
+            <p class="wl-dash-next-trip__meta">
+              <% if (nextTrip.listing) { %>
+                <i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i><%= nextTrip.listing.location %>, <%= nextTrip.listing.country %> &middot;
+              <% } %>
+              <%= formatShortDate(nextTrip.checkIn) %> &ndash; <%= formatShortDate(nextTrip.checkOut) %>
+              &middot; &#8377;<%= Number(nextTrip.totalPrice || 0).toLocaleString("en-IN") %>
+            </p>
+            <div class="wl-dash-next-trip__actions">
+              <% if (nextTrip.status === "pending") { %>
+                <a href="/bookings/<%= nextTrip._id %>/checkout" class="wl-dash-btn wl-dash-btn--primary">Complete checkout</a>
+              <% } else { %>
+                <a href="/bookings/<%= nextTrip._id %>/receipt" class="wl-dash-btn wl-dash-btn--secondary">GST receipt</a>
+              <% } %>
+              <a href="/itineraries/new?bookingId=<%= nextTrip._id %>" class="wl-dash-btn wl-dash-btn--dark">
+                <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                <span>Plan AI itinerary</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      <% } else { %>
+        <p class="wl-dash-empty mb-3">
+          You don&rsquo;t have an upcoming reservation yet. Browse approved stays or join an open room-share pool to plan your next trip.
+        </p>
+        <div class="wl-dash-next-trip__actions mt-auto">
+          <a href="/listings" class="wl-dash-btn wl-dash-btn--primary">Browse stays</a>
+          <a href="/room-shares" class="wl-dash-btn wl-dash-btn--secondary">Explore room shares</a>
+        </div>
+      <% } %>
+    </article>
+
+    <article class="wl-dash-card wl-dash-span-5" aria-labelledby="notificationsHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="notificationsHeading">Notifications &amp; alerts</h2>
+          <p class="wl-dash-card__sub">Live action items from your bookings, pools, and account.</p>
+        </div>
+      </header>
+
+      <% if (alerts.length > 0) { %>
+        <ul class="wl-dash-alerts">
+          <% alerts.forEach(function(alert) { %>
+            <li class="wl-dash-alert wl-dash-alert--<%= alert.tone %>">
+              <div>
+                <span class="wl-dash-alert__title">
+                  <i class="fa-solid <%= alert.icon %> me-1" aria-hidden="true"></i><%= alert.title %>
+                </span>
+                <span class="wl-dash-alert__desc"><%= alert.detail %></span>
+              </div>
+              <a href="<%= alert.href %>" class="wl-dash-alert__cta"><%= alert.actionLabel %></a>
+            </li>
+          <% }); %>
+        </ul>
+      <% } else { %>
+        <p class="wl-dash-empty">
+          <i class="fa-solid fa-circle-check text-success me-1" aria-hidden="true"></i>
+          All caught up! No pending checkout holds, unverified email alerts, or awaiting pool approvals.
+        </p>
+      <% } %>
+    </article>
+  </section>
+
+  <!-- 4. Data Visualizations Row (Booking Spend Donut + Activity & Profile Readiness) -->
+  <section class="wl-dash-grid" aria-label="Travel statistics and visualizations">
+    <article class="wl-dash-card wl-dash-span-6" aria-labelledby="bookingAnalyticsHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="bookingAnalyticsHeading">Booking &amp; spend breakdown</h2>
+          <p class="wl-dash-card__sub">Real reservation status mix and Base vs. 18% GST distribution.</p>
+        </div>
+      </header>
+
+      <div class="wl-dash-analytics-wrap">
+        <div class="wl-dash-donut-box">
+          <svg class="wl-dash-donut" viewBox="0 0 130 130" role="img" aria-label="Bookings breakdown: <%= bStats.confirmed %> confirmed, <%= bStats.pending %> pending, <%= bStats.cancelled %> cancelled">
+            <circle cx="65" cy="65" r="52" fill="none" stroke="#ebe6e0" stroke-width="14"></circle>
+            <% if (bTotal > 0) { %>
+              <circle
+                cx="65" cy="65" r="52" fill="none"
+                stroke="#15803d" stroke-width="14"
+                stroke-dasharray="<%= confLen %> <%= donutC %>"
+                stroke-dashoffset="0"
+              ></circle>
+              <circle
+                cx="65" cy="65" r="52" fill="none"
+                stroke="#d97706" stroke-width="14"
+                stroke-dasharray="<%= pendLen %> <%= donutC %>"
+                stroke-dashoffset="-<%= confLen %>"
+              ></circle>
+              <circle
+                cx="65" cy="65" r="52" fill="none"
+                stroke="#c93640" stroke-width="14"
+                stroke-dasharray="<%= cancLen %> <%= donutC %>"
+                stroke-dashoffset="-<%= confLen + pendLen %>"
+              ></circle>
+            <% } %>
+          </svg>
+          <div class="wl-dash-donut__center">
+            <strong><%= bTotal %></strong>
+            <span>Booking<%= bTotal === 1 ? '' : 's' %></span>
+          </div>
+        </div>
+
+        <div>
+          <ul class="wl-dash-legend">
+            <li>
+              <span class="wl-dash-legend__key"><span class="wl-dash-swatch" style="background:#15803d;"></span>Confirmed</span>
+              <strong><%= bStats.confirmed %></strong>
+            </li>
+            <li>
+              <span class="wl-dash-legend__key"><span class="wl-dash-swatch" style="background:#d97706;"></span>Pending hold</span>
+              <strong><%= bStats.pending %></strong>
+            </li>
+            <li>
+              <span class="wl-dash-legend__key"><span class="wl-dash-swatch" style="background:#c93640;"></span>Cancelled</span>
+              <strong><%= bStats.cancelled %></strong>
+            </li>
+          </ul>
+
+          <div class="wl-dash-spend-bar">
+            <div class="d-flex justify-content-between small fw-semibold">
+              <span>Confirmed spend (Base vs. 18% GST)</span>
+              <span>&#8377;<%= Number(bStats.totalConfirmedSpend || 0).toLocaleString("en-IN") %></span>
+            </div>
+            <div class="wl-dash-spend-track" role="img" aria-label="Base fare <%= basePct %>% and 18% GST <%= gstPct %>%">
+              <div class="wl-dash-spend-base" style="width: <%= basePct %>%"></div>
+              <div class="wl-dash-spend-gst" style="width: <%= gstPct %>%"></div>
+            </div>
+            <div class="d-flex justify-content-between small text-muted">
+              <span>Base: &#8377;<%= Number(bStats.totalBaseSpend || 0).toLocaleString("en-IN") %></span>
+              <span>GST: &#8377;<%= Number(bStats.totalGstPaid || 0).toLocaleString("en-IN") %></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="wl-dash-card wl-dash-span-6" aria-labelledby="activityVizHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="activityVizHeading">Platform engagement &amp; profile readiness</h2>
+          <p class="wl-dash-card__sub">Activity across stays, AI itineraries, social pools, and account setup.</p>
+        </div>
+        <a href="/profile" class="wl-dash-link">Edit profile &rarr;</a>
+      </header>
+
+      <div class="wl-dash-bars">
+        <%
+          const activitySeries = [
+            { label: "Confirmed bookings", value: bStats.confirmed, color: "#15803d" },
+            { label: "Saved stays (Wishlist)", value: Number(totalSavedCount || 0), color: "#c93640" },
+            { label: "AI trip itineraries", value: iStats.count, color: "#1c1917" },
+            { label: "Room shares & car pools", value: sStats.roomSharesCount + sStats.carPoolsCount, color: "#0369a1" }
+          ];
+        %>
+        <% activitySeries.forEach(function(row) { %>
+          <% const widthPct = row.value > 0 ? Math.max(8, Math.round((row.value / maxBarCount) * 100)) : 0; %>
+          <div>
+            <div class="wl-dash-bar-row__head">
+              <span><%= row.label %></span>
+              <span><%= row.value %></span>
+            </div>
+            <div class="wl-dash-bar-track">
+              <div class="wl-dash-bar-fill" style="width: <%= widthPct %>%; background: <%= row.color %>;"></div>
+            </div>
+          </div>
+        <% }); %>
+      </div>
+
+      <ul class="wl-dash-checklist" aria-label="Profile completeness checklist">
+        <% checks.forEach(function(item) { %>
+          <li>
+            <a href="<%= item.href %>">
+              <span>
+                <i class="fa-solid <%= item.done ? 'fa-circle-check text-success' : 'fa-circle-dot text-muted' %> me-2" aria-hidden="true"></i>
+                <%= item.label %>
+              </span>
+              <span class="small fw-semibold"><%= item.done ? 'Complete' : 'Add' %></span>
+            </a>
+          </li>
+        <% }); %>
+      </ul>
+    </article>
+  </section>
+
+  <!-- 5. Bookings Hub & Recent Activity Timeline -->
+  <section class="wl-dash-grid" aria-label="Bookings and recent activity">
+    <article class="wl-dash-card wl-dash-span-7" aria-labelledby="myBookingsHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="myBookingsHeading">Your reservations</h2>
+          <p class="wl-dash-card__sub">Switch between upcoming stays and past or cancelled bookings.</p>
+        </div>
+
+        <div class="wl-dash-tabs" role="tablist" aria-label="Filter bookings">
+          <button type="button" class="wl-dash-tab is-active" id="tabUpcomingBookings" role="tab" aria-selected="true" aria-controls="panelUpcomingBookings" data-booking-tab="panelUpcomingBookings">
+            Upcoming (<%= upcomingList.length %>)
+          </button>
+          <button type="button" class="wl-dash-tab" id="tabPastBookings" role="tab" aria-selected="false" aria-controls="panelPastBookings" data-booking-tab="panelPastBookings">
+            Past &amp; Cancelled (<%= pastList.length %>)
+          </button>
+        </div>
+      </header>
+
+      <div id="panelUpcomingBookings" role="tabpanel" aria-labelledby="tabUpcomingBookings" data-booking-panel>
+        <% if (upcomingList.length > 0) { %>
+          <ul class="wl-dash-list">
+            <% upcomingList.forEach(function(bk) { %>
+              <li>
+                <a href="<%= bk.status === 'pending' ? '/bookings/' + bk._id + '/checkout' : '/bookings' %>" class="wl-dash-item-row">
+                  <div class="wl-dash-item-row__main">
+                    <span class="wl-dash-item-row__name"><%= bk.listing ? bk.listing.title : 'Stay reservation' %></span>
+                    <span class="wl-dash-item-row__meta">
+                      <%= formatShortDate(bk.checkIn) %> &ndash; <%= formatShortDate(bk.checkOut) %>
+                      &middot; &#8377;<%= Number(bk.totalPrice || 0).toLocaleString("en-IN") %>
+                    </span>
+                  </div>
+                  <span class="wl-dash-pill wl-dash-pill--<%= bk.status %>"><%= bk.status %></span>
+                </a>
+              </li>
+            <% }); %>
+          </ul>
+        <% } else { %>
+          <p class="wl-dash-empty">No upcoming reservations found.</p>
+        <% } %>
+      </div>
+
+      <div id="panelPastBookings" role="tabpanel" aria-labelledby="tabPastBookings" data-booking-panel hidden>
+        <% if (pastList.length > 0) { %>
+          <ul class="wl-dash-list">
+            <% pastList.forEach(function(bk) { %>
+              <li>
+                <a href="/bookings" class="wl-dash-item-row">
+                  <div class="wl-dash-item-row__main">
+                    <span class="wl-dash-item-row__name"><%= bk.listing ? bk.listing.title : 'Past stay' %></span>
+                    <span class="wl-dash-item-row__meta">
+                      <%= formatShortDate(bk.checkIn) %> &ndash; <%= formatShortDate(bk.checkOut) %>
+                      &middot; &#8377;<%= Number(bk.totalPrice || 0).toLocaleString("en-IN") %>
+                    </span>
+                  </div>
+                  <span class="wl-dash-pill wl-dash-pill--<%= bk.status %>"><%= bk.status %></span>
+                </a>
+              </li>
+            <% }); %>
+          </ul>
+        <% } else { %>
+          <p class="wl-dash-empty">No past or cancelled bookings yet.</p>
+        <% } %>
+      </div>
+    </article>
+
+    <article class="wl-dash-card wl-dash-span-5" aria-labelledby="recentActivityHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="recentActivityHeading">Recent activity</h2>
+          <p class="wl-dash-card__sub">Chronological updates across bookings, trips, and pools.</p>
+        </div>
+      </header>
+
+      <% if (timeline.length > 0) { %>
+        <ul class="wl-dash-list">
+          <% timeline.forEach(function(act) { %>
+            <li>
+              <a href="<%= act.href %>" class="wl-dash-item-row">
+                <div class="wl-dash-item-row__main">
+                  <span class="wl-dash-item-row__name">
+                    <i class="fa-solid <%= act.icon %> me-2 text-danger" aria-hidden="true"></i><%= act.title %>
+                  </span>
+                  <span class="wl-dash-item-row__meta"><%= act.meta %> &middot; <%= formatShortDate(act.date) %></span>
+                </div>
+                <i class="fa-solid fa-chevron-right text-muted" aria-hidden="true"></i>
+              </a>
+            </li>
+          <% }); %>
+        </ul>
+      <% } else { %>
+        <p class="wl-dash-empty">Your activity timeline will populate as you book stays, build itineraries, or join pools.</p>
+      <% } %>
+    </article>
+  </section>
+
+  <!-- 6. Saved Stays & AI Travel Plans -->
+  <section class="wl-dash-grid" aria-label="Saved stays and AI itineraries">
+    <article class="wl-dash-card wl-dash-span-6" aria-labelledby="savedStaysHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="savedStaysHeading">Saved stays (Wishlist)</h2>
+          <p class="wl-dash-card__sub"><%= totalSavedCount || 0 %> saved propert<%= totalSavedCount === 1 ? 'y' : 'ies' %> for quick comparison.</p>
+        </div>
+        <a href="/wishlist" class="wl-dash-link">Manage wishlist &rarr;</a>
+      </header>
+
+      <% if (savedList.length > 0) { %>
+        <div class="wl-dash-saved-grid">
+          <% savedList.forEach(function(stay) { %>
+            <a href="/listings/<%= stay._id %>" class="wl-dash-saved-tile">
+              <div class="wl-dash-saved-tile__img">
+                <img src="<%= stay.coverUrl %>" alt="<%= stay.title %>" loading="lazy">
+              </div>
+              <div class="wl-dash-saved-tile__body">
+                <span class="wl-dash-saved-tile__title"><%= stay.title %></span>
+                <span class="wl-dash-saved-tile__meta"><%= stay.location %> &middot; &#8377;<%= stay.basePrice.toLocaleString("en-IN") %>/night</span>
+              </div>
+            </a>
+          <% }); %>
+        </div>
+      <% } else { %>
+        <p class="wl-dash-empty mb-3">You haven&rsquo;t saved any stays yet. Tap the heart icon on any listing to save it here.</p>
+        <div class="mt-auto">
+          <a href="/listings" class="wl-dash-btn wl-dash-btn--secondary">Browse stays</a>
+        </div>
+      <% } %>
+    </article>
+
+    <article class="wl-dash-card wl-dash-span-6" aria-labelledby="aiTripsHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="aiTripsHeading">AI travel plans &amp; itineraries</h2>
+          <p class="wl-dash-card__sub">Saved multi-day routes and active planner generations.</p>
+        </div>
+        <a href="/itineraries" class="wl-dash-link">Saved trips &rarr;</a>
+      </header>
+
+      <% if (itinList.length > 0) { %>
+        <ul class="wl-dash-list mb-3">
+          <% itinList.forEach(function(it) { %>
+            <li>
+              <a href="/itineraries/<%= it._id %>" class="wl-dash-item-row">
+                <div class="wl-dash-item-row__main">
+                  <span class="wl-dash-item-row__name"><%= it.destination %></span>
+                  <span class="wl-dash-item-row__meta">
+                    <%= it.days %> day<%= it.days === 1 ? '' : 's' %> &middot; <%= it.pace %> pace
+                    <% if (it.totalDistanceKm) { %> &middot; <%= it.totalDistanceKm %> km<% } %>
+                  </span>
+                </div>
+                <i class="fa-solid fa-chevron-right text-muted" aria-hidden="true"></i>
+              </a>
+            </li>
+          <% }); %>
+        </ul>
+      <% } else { %>
+        <p class="wl-dash-empty mb-3">No AI itineraries saved yet. Generate a 1&ndash;7 day Mapbox-geocoded route in seconds.</p>
+      <% } %>
+
+      <% if (jobsList.length > 0) { %>
+        <div class="mt-auto pt-2 border-top">
+          <p class="small fw-bold text-muted mb-2">Recent planner runs</p>
+          <ul class="wl-dash-list">
+            <% jobsList.slice(0, 2).forEach(function(job) { %>
+              <li>
+                <a href="<%= job.itinerary ? '/itineraries/' + job.itinerary : '/itineraries/generation/' + job._id %>" class="wl-dash-item-row">
+                  <div class="wl-dash-item-row__main">
+                    <span class="wl-dash-item-row__name"><%= job.destination %></span>
+                    <span class="wl-dash-item-row__meta"><%= job.progressPercent || 0 %>% complete</span>
+                  </div>
+                  <span class="wl-dash-pill wl-dash-pill--<%= job.status %>"><%= job.status %></span>
+                </a>
+              </li>
+            <% }); %>
+          </ul>
+        </div>
+      <% } %>
+    </article>
+  </section>
+
+  <!-- 7. Social Travel & Quick Actions / Account -->
+  <section class="wl-dash-grid" aria-label="Social travel and quick actions">
+    <article class="wl-dash-card wl-dash-span-6" aria-labelledby="socialHubHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="socialHubHeading">Your room shares &amp; car pools</h2>
+          <p class="wl-dash-card__sub">Shared stays and intercity rides you initiated or joined.</p>
+        </div>
+        <a href="/room-shares" class="wl-dash-link">Open hubs &rarr;</a>
+      </header>
+
+      <% if (poolsList.length === 0 && ridesList.length === 0) { %>
+        <p class="wl-dash-empty mb-3">You haven&rsquo;t joined any room-share pools or car pools yet.</p>
+      <% } else { %>
+        <ul class="wl-dash-list mb-3">
+          <% poolsList.forEach(function(pool) { %>
+            <li>
+              <a href="/room-shares/<%= pool._id %>" class="wl-dash-item-row">
+                <div class="wl-dash-item-row__main">
+                  <span class="wl-dash-item-row__name">
+                    <i class="fa-solid fa-user-group me-2 text-danger" aria-hidden="true"></i>
+                    <%= pool.listing ? pool.listing.title : (pool.destination || 'Room share pool') %>
+                  </span>
+                  <span class="wl-dash-item-row__meta"><%= formatShortDate(pool.checkIn) %> &ndash; <%= formatShortDate(pool.checkOut) %></span>
+                </div>
+                <span class="wl-dash-pill wl-dash-pill--<%= pool.status %>"><%= pool.status.replace('_', ' ') %></span>
+              </a>
+            </li>
+          <% }); %>
+          <% ridesList.forEach(function(ride) { %>
+            <li>
+              <a href="/car-pools/<%= ride._id %>" class="wl-dash-item-row">
+                <div class="wl-dash-item-row__main">
+                  <span class="wl-dash-item-row__name">
+                    <i class="fa-solid fa-car-side me-2 text-danger" aria-hidden="true"></i>
+                    <%= ride.origin %> &rarr; <%= ride.destination %>
+                  </span>
+                  <span class="wl-dash-item-row__meta"><%= formatShortDate(ride.departureAt) %> &middot; <%= ride.availableSeats %> seats</span>
+                </div>
+                <span class="wl-dash-pill wl-dash-pill--<%= ride.status %>"><%= ride.status %></span>
+              </a>
+            </li>
+          <% }); %>
+        </ul>
+      <% } %>
+
+      <div class="d-flex flex-wrap gap-2 mt-auto">
+        <a href="/room-shares/new" class="wl-dash-btn wl-dash-btn--secondary">Start room share</a>
+        <a href="/car-pools/new" class="wl-dash-btn wl-dash-btn--secondary">Post car pool</a>
+      </div>
+    </article>
+
+    <article class="wl-dash-card wl-dash-span-6" aria-labelledby="quickActionsHeading">
+      <header class="wl-dash-card__head">
+        <div>
+          <h2 class="wl-dash-card__title" id="quickActionsHeading">Quick actions &amp; workspace</h2>
+          <p class="wl-dash-card__sub">Direct shortcuts to every Wanderlust module and your account settings.</p>
+        </div>
+      </header>
+
+      <div class="wl-dash-quick-grid">
+        <a href="/listings" class="wl-dash-quick-tile">
+          <i class="fa-solid fa-magnifying-glass text-danger" aria-hidden="true"></i>
+          <span>Browse stays</span>
+        </a>
+        <a href="/itineraries/new" class="wl-dash-quick-tile">
+          <i class="fa-solid fa-wand-magic-sparkles text-danger" aria-hidden="true"></i>
+          <span>Build AI plan</span>
+        </a>
+        <a href="/profile" class="wl-dash-quick-tile">
+          <i class="fa-regular fa-id-card text-danger" aria-hidden="true"></i>
+          <span>Travel profile</span>
+        </a>
+        <a href="/host/dashboard" class="wl-dash-quick-tile">
+          <i class="fa-solid fa-chart-line text-danger" aria-hidden="true"></i>
+          <span>Host console (<%= myListingsCount %>)</span>
+        </a>
+        <a href="/help" class="wl-dash-quick-tile">
+          <i class="fa-regular fa-circle-question text-danger" aria-hidden="true"></i>
+          <span>Help &amp; policies</span>
+        </a>
+        <% if (userObj.role === "admin") { %>
+          <a href="/admin" class="wl-dash-quick-tile">
+            <i class="fa-solid fa-shield-halved text-danger" aria-hidden="true"></i>
+            <span>Admin console</span>
+          </a>
+        <% } else { %>
+          <button type="button" class="wl-dash-quick-tile" id="dashOpenGuideBtn">
+            <i class="fa-regular fa-compass text-danger" aria-hidden="true"></i>
+            <span>Ask AI guide</span>
+          </button>
+        <% } %>
+      </div>
+    </article>
+  </section>
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    // Booking tabs
+    var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-booking-tab]"));
+    var panels = Array.prototype.slice.call(document.querySelectorAll("[data-booking-panel]"));
+
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        var targetId = tab.getAttribute("data-booking-tab");
+        tabs.forEach(function (t) {
+          var selected = t === tab;
+          t.classList.toggle("is-active", selected);
+          t.setAttribute("aria-selected", selected ? "true" : "false");
+        });
+        panels.forEach(function (p) {
+          if (p.id === targetId) {
+            p.removeAttribute("hidden");
+          } else {
+            p.setAttribute("hidden", "");
+          }
+        });
+      });
+    });
+
+    // Travel guide shortcut
+    var guideBtn = document.getElementById("dashOpenGuideBtn");
+    if (guideBtn) {
+      guideBtn.addEventListener("click", function () {
+        var floatingBtn = document.getElementById("travel-guide-button");
+        if (floatingBtn) floatingBtn.click();
+      });
+    }
+  });
+</script>

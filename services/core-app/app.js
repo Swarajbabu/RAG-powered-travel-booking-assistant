@@ -32,9 +32,11 @@ if (require.main === module) {
 const sessionMiddleware = require("./config/session");
 const configurePassport = require("./config/passport");
 
-// Custom Error Class
+// Custom Error Class & Controller Helpers
 const ExpressError = require("./utils/ExpressError.js");
-const { hasAdminOrDemoPrivilege, isActiveAccount } = require("./middleware.js");
+const wrapAsync = require("./utils/wrapAsync.js");
+const homeController = require("./controllers/home.js");
+const { hasAdminOrDemoPrivilege, isActiveAccount, isLoggedIn } = require("./middleware.js");
 
 // Router requires
 const router_listing = require("./routes/listing.js");
@@ -146,10 +148,9 @@ app.get(["/health", "/api/health"], (req, res) => {
     res.status(200).json({ status: "healthy", timestamp: new Date().toISOString() });
 });
 
-// Root route redirect
-app.get("/", (req, res) => {
-    res.redirect("/listings");
-});
+// Home Page & User Dashboard routes
+app.get("/", wrapAsync(homeController.renderHomeDashboard));
+app.get("/dashboard", isLoggedIn, wrapAsync(homeController.renderUserDashboard));
 
 // Route mountings
 app.use("/listings", router_listing);

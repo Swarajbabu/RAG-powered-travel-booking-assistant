@@ -395,7 +395,7 @@ function buildPlannerPrefill({ booking = null, listing = null, user = null, quer
 }
 
 module.exports.renderPlanner = async (req, res) => {
-    const { bookingId = "", listingId = "", days: queryDays = "", editId = "" } = req.query;
+    const { bookingId = "", listingId = "", days: queryDays = "", destination: queryDestination = "", editId = "" } = req.query;
     let matchedBooking = null;
     let matchedListing = null;
 
@@ -425,6 +425,9 @@ module.exports.renderPlanner = async (req, res) => {
         user: req.user,
         queryDays
     });
+    if (!prefill.destination && typeof queryDestination === "string" && queryDestination.trim()) {
+        prefill.destination = queryDestination.trim().slice(0, 150);
+    }
     if (editId && mongoose.isValidObjectId(editId)) {
         const existing = await TripItinerary.findOne({ _id: editId, user: req.user._id }).lean();
         if (existing) {
