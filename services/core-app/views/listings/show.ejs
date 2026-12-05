@@ -244,12 +244,6 @@
                     </td>
                     <td>
                       <div class="d-flex gap-2">
-                        <% if (booking.status === "pending") { %>
-                          <form action="/bookings/<%= booking._id %>/confirm?_method=PATCH" method="POST" class="m-0">
-                            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                            <button class="btn btn-sm btn-success rounded-pill px-3">Confirm</button>
-                          </form>
-                        <% } %>
                         <% if (booking.status !== "cancelled") { %>
                           <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#hostCancelModal<%= booking._id %>">
                             Cancel

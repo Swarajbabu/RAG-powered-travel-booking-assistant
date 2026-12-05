@@ -33,7 +33,9 @@ const DEMO_PRIVILEGED_USERNAMES = new Set(["guest_user", "wanderlust_admin", "Wo
 function hasAdminOrDemoPrivilege(user) {
     if (!user) return false;
     if (user.role === "admin") return true;
-    return process.env.ENABLE_DEMO_MODE === "true" && DEMO_PRIVILEGED_USERNAMES.has(user.username);
+    return process.env.NODE_ENV !== "production"
+        && process.env.ENABLE_DEMO_MODE === "true"
+        && DEMO_PRIVILEGED_USERNAMES.has(user.username);
 }
 
 module.exports.hasAdminOrDemoPrivilege = hasAdminOrDemoPrivilege;
@@ -211,7 +213,8 @@ module.exports.isBookingGuest = async (req, res, next) => {
 
 // Middleware to restrict the "skip payment" quick-confirm route to the demo guest evaluation account.
 module.exports.isGuestDemoUser = (req, res, next) => {
-    if (!res.locals.currUser || res.locals.currUser.username !== "guest_user") {
+    if (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_MODE !== "true"
+        || !res.locals.currUser || res.locals.currUser.username !== "guest_user") {
         req.flash("error", "This quick-confirm option is only available on the guest evaluation account.");
         return res.redirect("/bookings");
     }

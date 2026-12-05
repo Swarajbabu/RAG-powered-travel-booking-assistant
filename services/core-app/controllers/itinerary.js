@@ -11,6 +11,8 @@ const { enrichItineraryOnlineImages, findOnlineImage, normalizeImageKey } = requ
 const { swapScheduledStopWithOptional } = require("../services/itineraryDaySwap");
 const {
     JOB_RETENTION_MS,
+    claimGenerationJob,
+    closeExhaustedGenerationJobs,
     markGenerationJobFailed,
     serializeGenerationJob,
     updateGenerationProgress
@@ -145,16 +147,18 @@ async function applyPlannerTraceFallback(job, plan) {
             progressPercent: stage.progressPercent,
             message: stageTraces.length === 1 ? stageTraces[0].message || stage.title : stage.title,
             durationMs
-        });
+        }, job.attemptId);
     }
 }
 
-async function processGenerationJob(jobId) {
+async function processGenerationJob(requestedJobId) {
+    const claimed = await claimGenerationJob(requestedJobId);
+    if (!claimed) return;
+    const jobId = claimed._id.toString();
+    const attemptId = claimed.attemptId;
+    const activeAttempt = { _id: jobId, attemptId, status: "running" };
+    let job = claimed;
     try {
-        let job = await ItineraryGenerationJob.findById(jobId);
-        if (!job || ["completed", "failed"].includes(job.status)) {
-            return;
-        }
 
         await updateGenerationProgress(jobId, {
             stage: "request_validation",
@@ -170,7 +174,7 @@ async function processGenerationJob(jobId) {
                     status: "completed"
                 }]
             }
-        });
+        }, attemptId);
         await updateGenerationProgress(jobId, {
             stage: "place_meal_recommendations",
             status: "running",
@@ -193,30 +197,23 @@ async function processGenerationJob(jobId) {
                     }
                 ]
             }
-        });
+        }, attemptId);
 
-        const plannerResult = await plannerClient.generate(job.plannerRequest, { jobId });
+        const plannerResult = await plannerClient.generate(job.plannerRequest, { jobId, attemptId });
         if (plannerResult.status !== 200) {
             logger.warn(`Planner service returned HTTP ${plannerResult.status}: ${plannerResult.error}`);
-            job = await ItineraryGenerationJob.findById(jobId);
+            job = await ItineraryGenerationJob.findOne(activeAttempt);
             if (job) {
                 await markGenerationJobFailed(job, plannerResult.error);
             }
             return;
         }
 
-        job = await ItineraryGenerationJob.findById(jobId);
-        if (!job || ["completed", "failed"].includes(job.status)) {
-            return;
-        }
+        job = await ItineraryGenerationJob.findOne(activeAttempt);
+        if (!job) return;
         fillItineraryPhotos(plannerResult.plan);
         await enrichItineraryOnlineImages(plannerResult.plan, { maxLookups: 12, timeoutMs: 4500 });
         await applyPlannerTraceFallback(job, plannerResult.plan);
-        job = await ItineraryGenerationJob.findById(jobId);
-        if (!job) {
-            throw new Error("Itinerary generation job disappeared before saving.");
-        }
-
         await updateGenerationProgress(jobId, {
             stage: "saving_itinerary",
             status: "running",
@@ -231,74 +228,70 @@ async function processGenerationJob(jobId) {
                     status: "running"
                 }]
             }
-        });
-        const itinerary = await TripItinerary.create(getItineraryDocument(job, plannerResult.plan));
-        job = await ItineraryGenerationJob.findById(jobId);
-        if (!job) {
-            throw new Error("Itinerary generation job disappeared after saving.");
-        }
+        }, attemptId);
 
-        const savingStage = job.stages.find((stage) => stage.key === "saving_itinerary");
-        savingStage.status = "completed";
-        savingStage.progressPercent = 100;
-        savingStage.message = "Your itinerary is ready.";
-        savingStage.updatedAt = new Date();
-        job.status = "completed";
-        job.progressPercent = 100;
-        job.itinerary = itinerary._id;
-        job.errorMessage = "";
-        job.orchestration = {
-            ...(job.orchestration || {}),
-            phaseLabel: "Itinerary ready",
-            activeAgents: [{
-                id: "persistence_agent",
-                name: "Itinerary Storage",
-                detail: "All agents completed and itinerary saved",
-                status: "completed"
-            }]
-        };
-        job.markModified("orchestration");
-        job.expiresAt = new Date(Date.now() + JOB_RETENTION_MS);
-        await job.save();
+        await mongoose.connection.transaction(async (session) => {
+            const current = await ItineraryGenerationJob.findOne({ ...activeAttempt, leaseUntil: { $gt: new Date() } }).session(session);
+            if (!current) return;
+            const [itinerary] = await TripItinerary.create([getItineraryDocument(current, plannerResult.plan)], { session });
+            const savingStage = current.stages.find((stage) => stage.key === "saving_itinerary");
+            savingStage.set({
+                status: "completed",
+                progressPercent: 100,
+                message: "Your itinerary is ready.",
+                updatedAt: new Date()
+            });
+            current.set({
+                status: "completed",
+                progressPercent: 100,
+                itinerary: itinerary._id,
+                errorMessage: "",
+                leaseUntil: null,
+                orchestration: {
+                    ...(current.orchestration || {}),
+                    phaseLabel: "Itinerary ready",
+                    activeAgents: [{
+                        id: "persistence_agent",
+                        name: "Itinerary Storage",
+                        detail: "All agents completed and itinerary saved",
+                        status: "completed"
+                    }]
+                },
+                expiresAt: new Date(Date.now() + JOB_RETENTION_MS)
+            });
+            await current.save({ session });
+        });
     } catch (error) {
+        if (error.statusCode === 409) return;
         logger.error(`Itinerary generation job ${jobId} failed: ${error.message}`);
-        const job = await ItineraryGenerationJob.findById(jobId);
-        if (job && !["completed", "failed"].includes(job.status)) {
-            await markGenerationJobFailed(
-                job,
-                "We couldn't finish building your itinerary. Please try again."
-            );
+        const current = await ItineraryGenerationJob.findOne(activeAttempt);
+        if (current && current.leaseUntil > new Date()) {
+            await markGenerationJobFailed(current, "We couldn't finish building your itinerary. Please try again.");
         }
     }
 }
 
-async function findOwnedGenerationJob(req) {
-    if (!mongoose.isValidObjectId(req.params.jobId)) {
-        return null;
-    }
-    const job = await ItineraryGenerationJob.findOne({
-        _id: req.params.jobId,
-        user: req.user._id
-    });
-    if (!job) {
-        return null;
-    }
+let runningWorkers = 0;
+function kickGenerationWorker(jobId) {
+    if (runningWorkers >= 2) return;
+    runningWorkers++;
+    processGenerationJob(jobId)
+        .catch((error) => logger.error(`Itinerary generation worker failed: ${error.message}`))
+        .finally(() => { runningWorkers--; });
+}
 
-    const configuredTimeoutMs = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS || "120000", 10);
-    const requestTimeoutMs = Number.isInteger(configuredTimeoutMs) && configuredTimeoutMs > 0
-        ? configuredTimeoutMs
-        : 120000;
-    const staleAfterMs = Math.max(requestTimeoutMs + 60000, 120000);
-    if (
-        ["queued", "running"].includes(job.status) &&
-        Date.now() - job.updatedAt.getTime() > staleAfterMs
-    ) {
-        await markGenerationJobFailed(
-            job,
-            "This generation was interrupted. Please start a new itinerary."
-        );
-    }
-    return job;
+module.exports.startGenerationWorker = () => {
+    const interval = setInterval(() => {
+        kickGenerationWorker();
+        closeExhaustedGenerationJobs().catch((error) => logger.error(`Itinerary recovery failed: ${error.message}`));
+    }, 5000);
+    kickGenerationWorker();
+    return interval;
+};
+
+async function findOwnedGenerationJob(req) {
+    if (!mongoose.isValidObjectId(req.params.jobId)) return null;
+    return ItineraryGenerationJob.findOne({ _id: req.params.jobId, user: req.user._id });
 }
 
 function deriveStayDays({ booking, listing, queryDays }) {
@@ -563,11 +556,7 @@ module.exports.generateItinerary = async (req, res) => {
         plannerRequest
     });
 
-    setImmediate(() => {
-        processGenerationJob(job._id.toString()).catch((error) => {
-            logger.error(`Itinerary generation worker failed: ${error.message}`);
-        });
-    });
+    setImmediate(kickGenerationWorker, job._id.toString());
     return res.redirect(`/itineraries/generation/${job._id}`);
 };
 
@@ -668,11 +657,11 @@ module.exports.receivePlannerProgress = async (req, res) => {
             .json({ error: "Planner progress authentication failed." });
     }
 
-    const { jobId, ...progress } = req.body || {};
+    const { jobId, attemptId, ...progress } = req.body || {};
     if (typeof jobId !== "string" || !mongoose.isValidObjectId(jobId)) {
         throw new ExpressError(400, "A valid itinerary generation job id is required.");
     }
-    await updateGenerationProgress(jobId, progress);
+    await updateGenerationProgress(jobId, progress, attemptId);
     return res.status(202).json({ received: true });
 };
 

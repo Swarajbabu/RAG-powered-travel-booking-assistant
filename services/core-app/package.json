@@ -6,12 +6,16 @@
   "scripts": {
     "start": "node app.js",
     "seed": "node init/index.js",
+    "reconcile:payments": "node utils/reconcilePayments.js",
     "dev": "nodemon app.js",
-    "test": "jest --runInBand --detectOpenHandles --forceExit",
-    "test:coverage": "jest --coverage --runInBand --detectOpenHandles --forceExit"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --detectOpenHandles --forceExit",
+    "test:coverage": "npm test -- --coverage"
+  },
+  "jest": {
+    "setupFiles": ["<rootDir>/tests/setupEnv.js"]
   },
   "engines": {
-    "node": ">=18.0.0 <=22.x"
+    "node": ">=22.0.0 <23"
   },
   "keywords": [],
   "author": "",
@@ -29,7 +33,7 @@
     "dotenv": "^17.4.2",
     "ejs": "^6.0.1",
     "ejs-mate": "^4.0.0",
-    "express": "^4.21.2",
+    "express": "^4.22.3",
     "express-rate-limit": "^8.6.2",
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
@@ -39,7 +43,7 @@
     "morgan": "^1.11.0",
     "multer": "^2.2.0",
     "multer-storage-cloudinary": "^4.0.0",
-    "nodemailer": "^9.0.5",
+    "nodemailer": "^10.6.3",
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
     "passport-local": "^1.0.0",

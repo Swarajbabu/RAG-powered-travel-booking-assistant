@@ -396,7 +396,7 @@
   <% } %>
 </div>
 
-<script id="hubStaysData" type="application/json"><%- JSON.stringify({ staysTree: hubLocationTree || { states: [], citiesByState: {}, stays: [] }, locationTree: (typeof allLocationTree !== 'undefined' && allLocationTree) || hubLocationTree || { states: [], citiesByState: {}, stays: [] }, filters: filters || {} }) %></script>
+<script id="hubStaysData" type="application/json"><%- JSON.stringify({ staysTree: hubLocationTree || { states: [], citiesByState: {}, stays: [] }, locationTree: (typeof allLocationTree !== 'undefined' && allLocationTree) || hubLocationTree || { states: [], citiesByState: {}, stays: [] }, filters: filters || {} }).replace(/</g, '\\u003c') %></script>
 <script src="/js/cascadingLocationSelect.js"></script>
 <script>
   document.addEventListener("DOMContentLoaded", function () {

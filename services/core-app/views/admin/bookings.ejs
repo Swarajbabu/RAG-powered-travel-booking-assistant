@@ -56,19 +56,18 @@
                   </div>
                 </td>
                 <td>
-                  <form method="POST" action="/admin/bookings/<%= b._id %>/status?_method=PATCH" class="adm-action-group">
-                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                    <select name="status" class="adm-select-sm" aria-label="Status for booking <%= b._id %>">
-                      <option value="pending" <%= b.status === 'pending' ? 'selected' : '' %>>pending</option>
-                      <option value="confirmed" <%= b.status === 'confirmed' ? 'selected' : '' %>>confirmed</option>
-                      <option value="cancelled" <%= b.status === 'cancelled' ? 'selected' : '' %>>cancelled</option>
-                    </select>
-                    <input type="text" name="cancellationReason" class="adm-input-sm" value="<%= b.cancellationReason || '' %>" placeholder="Reason if cancelling" maxlength="400" aria-label="Reason">
-                    <button type="submit" class="adm-btn">Update</button>
-                  </form>
+                  <span class="fw-semibold"><%= b.status %></span>
+                  <% if (!b.isSharedBooking && b.status !== "cancelled") { %>
+                    <form method="POST" action="/admin/bookings/<%= b._id %>/status?_method=PATCH" class="adm-action-group">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="hidden" name="status" value="cancelled">
+                      <input type="text" name="cancellationReason" class="adm-input-sm" placeholder="Cancellation reason" maxlength="400" aria-label="Cancellation reason">
+                      <button type="submit" class="adm-btn">Cancel booking</button>
+                    </form>
+                  <% } %>
                 </td>
                 <td>
-                  <form method="POST" action="/admin/bookings/<%= b._id %>/refund?_method=PATCH" class="adm-action-group">
+                  <% if (!b.isSharedBooking && b.status === "cancelled") { %><form method="POST" action="/admin/bookings/<%= b._id %>/refund?_method=PATCH" class="adm-action-group">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <select name="refundStatus" class="adm-select-sm" aria-label="Refund status for booking <%= b._id %>">
                       <option value="not_applicable" <%= b.refundStatus === 'not_applicable' ? 'selected' : '' %>>not_applicable</option>
@@ -78,7 +77,7 @@
                     </select>
                     <input type="text" name="refundId" class="adm-input-sm" value="<%= b.refundId || '' %>" placeholder="Refund reference ID" maxlength="120" aria-label="Refund ID">
                     <button type="submit" class="adm-btn adm-btn-dark">Save refund</button>
-                  </form>
+                  </form><% } %>
                 </td>
               </tr>
             <% } %>

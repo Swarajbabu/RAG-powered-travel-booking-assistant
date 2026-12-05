@@ -33,6 +33,7 @@ function getHeadingLevels(html) {
 describe("itinerary results view", () => {
     test("renders visible checks, day estimates, meal ideas, and print controls", async () => {
         const html = await renderResults({
+            _id: "507f1f77bcf86cd799439011",
             destination: "Varanasi",
             days: 1,
             pace: "balanced",
@@ -122,7 +123,8 @@ describe("itinerary results view", () => {
         expect(html).toContain("One stop is outside the available hours.");
         expect(html).toContain('id="printItineraryButton"');
         expect(html).toContain("window.print()");
-        expect(html).toContain("Open place details");
+        expect(html).toContain('aria-label="Open place details for Kashi Vishwanath Temple"');
+        expect(html).toContain('href="/itineraries/507f1f77bcf86cd799439011/days/1/stops/1"');
         expect(getHeadingLevels(html)[0]).toBe(1);
         expect(getHeadingLevels(html).every((level, index, levels) =>
             index === 0 || level <= levels[index - 1] + 1

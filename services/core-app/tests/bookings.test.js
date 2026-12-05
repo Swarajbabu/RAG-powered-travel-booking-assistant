@@ -1,6 +1,6 @@
 const request = require("supertest");
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const Booking = require("../models/booking");
 const Listing = require("../models/listing");
 const User = require("../models/user");
@@ -19,6 +19,9 @@ jest.mock("razorpay", () => {
                 })
             },
             payments: {
+                fetch: jest.fn(async (id) => ({
+                    id, order_id: "order_test_123456", status: "captured", currency: "INR", amount: 30000
+                })),
                 refund: jest.fn().mockImplementation((paymentId, options) => {
                     return Promise.resolve({
                         id: "rfnd_test_987654",
@@ -38,7 +41,7 @@ let mongoServer;
 let app;
 
 beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
+    mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1, args: ["--wiredTigerCacheSizeGB=0.25"] } });
     const uri = mongoServer.getUri();
     process.env.MONGODB_ATLAS = uri;
     process.env.SECRET = "yoursupersecrettestkeyfortesting";
@@ -50,7 +53,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await mongoose.disconnect();
-    await mongoServer.stop();
+    await mongoServer?.stop();
 });
 
 describe("Booking Business Logic Tests", () => {
@@ -222,6 +225,40 @@ describe("Booking Business Logic Tests", () => {
         expect(updatedBooking.paymentId).toBe(razorpay_payment_id);
     });
 
+    test("an expired hold records a captured webhook for reconciliation exactly once", async () => {
+        const guest = await User.findOne({ username: "guest" });
+        const booking = await Booking.create({
+            listing: listing._id,
+            guest: guest._id,
+            checkIn: new Date(Date.now() + 86400000),
+            checkOut: new Date(Date.now() + 2 * 86400000),
+            totalPrice: 300,
+            status: "pending",
+            expiresAt: new Date(Date.now() - 1000),
+            razorpayOrderId: "order_expired_fixture"
+        });
+        const payment = {
+            id: "pay_expired_fixture",
+            order_id: booking.razorpayOrderId,
+            status: "captured",
+            amount: 30000,
+            currency: "INR"
+        };
+        const payload = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: payment } } });
+        const signature = crypto.createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET).update(payload).digest("hex");
+
+        const deliver = () => request(app).post("/webhooks/razorpay")
+            .set("x-razorpay-signature", signature).type("json").send(payload);
+        expect((await deliver()).status).toBe(200);
+        expect((await deliver()).status).toBe(200);
+        expect((await Booking.findById(booking._id)).status).toBe("pending");
+
+        const PaymentReconciliation = require("../models/paymentReconciliation");
+        const records = await PaymentReconciliation.find({ booking: booking._id });
+        expect(records).toHaveLength(1);
+        expect(records[0]).toMatchObject({ _id: payment.id, reason: "booking_unavailable" });
+    });
+
     test("Cancelling a booking requires a cancellation reason", async () => {
         const guestUser = await User.findOne({ username: "guest" });
 
@@ -256,7 +293,7 @@ describe("Booking Business Logic Tests", () => {
         const booking = new Booking({
             listing: listing._id,
             guest: guestUser._id,
-            checkIn: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
+            checkIn: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
             checkOut: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000),
             totalPrice: 300,
             status: "confirmed",
@@ -284,6 +321,30 @@ describe("Booking Business Logic Tests", () => {
         expect(cancelledBooking.cancelledAt).toBeTruthy();
     });
 
+    test("guest cancellation between 24 and 48 hours queues only one half refund", async () => {
+        const guest = await User.findOne({ username: "guest" });
+        const checkIn = new Date(Date.now() + 36 * 60 * 60 * 1000);
+        const booking = await Booking.create({
+            listing: listing._id,
+            guest: guest._id,
+            checkIn,
+            checkOut: new Date(checkIn.getTime() + 86400000),
+            totalPrice: 301,
+            status: "confirmed",
+            paymentId: "pay_half_refund_fixture"
+        });
+
+        const cancel = () => request(app).patch(`/bookings/${booking._id}/cancel`)
+            .set("Cookie", guestCookie).type("form").send({ cancellationReason: "Travel date changed." });
+        const responses = await Promise.all([cancel(), cancel()]);
+        expect(responses.map((response) => response.status)).toEqual([302, 302]);
+        const saved = await Booking.findById(booking._id);
+        expect(saved).toMatchObject({ status: "cancelled", refundStatus: "processed", refundAmount: 150.5 });
+        const RefundRequest = require("../models/refundRequest");
+        expect(await RefundRequest.countDocuments({ booking: booking._id })).toBe(1);
+        const queued = await RefundRequest.findById(booking.paymentId);
+        expect(queued.amount).toBe(15050);
+    });
     test("Cancelling an unpaid pending booking records reason with no refund", async () => {
         const guestUser = await User.findOne({ username: "guest" });
 

@@ -38,6 +38,15 @@ const participantSchema = new Schema({
         type: String,
         default: null
     },
+    refundStatus: {
+        type: String,
+        enum: ["not_applicable", "pending", "processed", "failed"],
+        default: "not_applicable"
+    },
+    refundAmount: {
+        type: Number,
+        default: 0
+    },
     introMessage: {
         type: String,
         maxlength: 300,
@@ -187,5 +196,8 @@ const roomSharePoolSchema = new Schema({
 roomSharePoolSchema.index({ listing: 1, status: 1, checkIn: 1, checkOut: 1 });
 roomSharePoolSchema.index({ status: 1, checkIn: 1 });
 roomSharePoolSchema.index({ initiator: 1, createdAt: -1 });
+
+roomSharePoolSchema.index({ "participants.razorpayOrderId": 1 });
+roomSharePoolSchema.index({ status: 1, expiresAt: 1 });
 
 module.exports = mongoose.model("RoomSharePool", roomSharePoolSchema);

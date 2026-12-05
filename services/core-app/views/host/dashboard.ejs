@@ -12,7 +12,7 @@
       <p class="hd-eyebrow"><span class="hd-eyebrow-dot" aria-hidden="true"></span>Host console &middot; Revenue &amp; reservations</p>
       <h1 class="hd-hero-title">Host Dashboard</h1>
       <p class="hd-hero-desc">
-        Manage your listed stays, confirm or review incoming reservations, and monitor confirmed earnings from one workspace.
+        Manage your listed stays, review incoming reservations, and monitor confirmed earnings from one workspace.
       </p>
     </div>
 
@@ -65,7 +65,7 @@
           <span class="hd-kpi-icon is-pending" aria-hidden="true"><i class="fa-regular fa-clock"></i></span>
         </div>
         <div class="hd-kpi-value" style="color: #9a3412;"><%= stats.pendingCount %></div>
-        <div class="hd-kpi-sub">Awaiting payment or confirmation</div>
+        <div class="hd-kpi-sub">Awaiting payment capture</div>
       </article>
     </div>
 
@@ -145,12 +145,6 @@
                 </td>
                 <td>
                   <div class="d-flex flex-wrap gap-1">
-                    <% if (booking.status === "pending") { %>
-                      <form action="/bookings/<%= booking._id %>/confirm?_method=PATCH" method="POST" class="m-0">
-                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                        <button class="btn btn-success hd-table-action-btn" type="submit">Confirm</button>
-                      </form>
-                    <% } %>
                     <% if (booking.status !== "cancelled") { %>
                       <button type="button" class="btn btn-outline-danger hd-table-action-btn" data-bs-toggle="modal" data-bs-target="#dashCancelModal<%= booking._id %>">
                         Cancel

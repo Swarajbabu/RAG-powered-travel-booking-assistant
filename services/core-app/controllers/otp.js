@@ -1,108 +1,113 @@
 const User = require("../models/user");
 const bcrypt = require("bcrypt");
+const { randomInt } = require("node:crypto");
 const emailTransporter = require("../config/email");
 const logger = require("../config/logger");
+
+const OTP_LIFETIME_MS = 10 * 60 * 1000;
+const RESEND_DELAY_MS = 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+
+function normalizeEmail(email) {
+    return typeof email === "string" ? email.trim().toLowerCase() : "";
+}
 
 module.exports.renderRequestForm = (req, res) => {
     res.render("./users/otp_request.ejs", { title: "Request OTP" });
 };
 
 module.exports.requestOtp = async (req, res) => {
-    const { email } = req.body;
-    if (!email) {
+    const email = normalizeEmail(req.body.email);
+    if (!email || email.length > 254) {
         req.flash("error", "Email is required.");
         return res.redirect("/login/otp/request");
     }
 
-    const genericMessage = "If that email exists, a verification code has been sent.";
-
     try {
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const otp = randomInt(100000, 1000000).toString();
+        const hash = await bcrypt.hash(otp, 10);
+        const now = new Date();
+        const user = await User.findOneAndUpdate({
+            email,
+            status: { $nin: ["suspended", "banned"] },
+            $or: [{ otpRequestedAt: null }, { otpRequestedAt: { $lte: new Date(now.getTime() - RESEND_DELAY_MS) } }]
+        }, {
+            $set: {
+                otpHash: hash,
+                otpExpiresAt: new Date(now.getTime() + OTP_LIFETIME_MS),
+                otpRequestedAt: now,
+                otpAttempts: 0
+            }
+        }, { returnDocument: "after" });
+
         if (user) {
-            const otp = Math.floor(100000 + Math.random() * 900000).toString();
-            const salt = await bcrypt.genSalt(10);
-            const hash = await bcrypt.hash(otp, salt);
-
-            user.otpHash = hash;
-            user.otpExpiresAt = Date.now() + 600000; // 10 minutes
-            await user.save();
-
-            const mailOptions = {
-                from: process.env.SMTP_FROM || "Wanderlust <no-reply@wanderlust.com>",
-                to: user.email,
-                subject: "Your Wanderlust One-Time Password (OTP)",
-                text: `Hello ${user.username},\n\nYour One-Time Password (OTP) for Wanderlust is: ${otp}\n\nThis OTP is valid for 10 minutes and can only be used once.\n\nBest regards,\nThe Wanderlust Team`
-            };
-
-            await emailTransporter.sendMail(mailOptions);
-            logger.info(`OTP email sent to user ${user.email}`);
-        } else {
-            logger.info(`OTP requested for unregistered email: ${email}`);
+            try {
+                await emailTransporter.sendMail({
+                    from: process.env.SMTP_FROM || "Wanderlust <no-reply@wanderlust.com>",
+                    to: user.email,
+                    subject: "Your Wanderlust One-Time Password",
+                    text: `Your verification code is ${otp}. It expires in 10 minutes.`
+                });
+            } catch (error) {
+                await User.updateOne(
+                    { _id: user._id, otpHash: hash },
+                    { $unset: { otpHash: "", otpExpiresAt: "", otpRequestedAt: "", otpAttempts: "" } }
+                );
+                throw error;
+            }
         }
-    } catch (err) {
-        logger.error(`Error requesting OTP: ${err.message}`);
+    } catch (error) {
+        logger.error(`OTP request handling failed (${error.name}).`);
     }
 
-    req.flash("success", genericMessage);
-    req.session.otpEmail = email.toLowerCase();
+    req.flash("success", "If that email exists, a verification code has been sent.");
+    req.session.otpEmail = email;
     res.redirect("/login/otp/verify");
 };
 
 module.exports.renderVerifyForm = (req, res) => {
-    const email = req.session.otpEmail || "";
-    res.render("./users/otp_verify.ejs", { email, title: "Verify OTP" });
+    res.render("./users/otp_verify.ejs", { email: req.session.otpEmail || "", title: "Verify OTP" });
 };
 
 module.exports.verifyOtp = async (req, res) => {
-    const { email, code } = req.body;
-    if (!email || !code) {
-        req.flash("error", "Email and OTP code are required.");
+    const email = normalizeEmail(req.body.email);
+    const code = req.body.code;
+    const invalid = () => {
+        req.flash("error", "Invalid or expired verification code.");
         return res.redirect("/login/otp/verify");
-    }
+    };
+    if (!email || typeof code !== "string" || !/^\d{6}$/.test(code)) return invalid();
 
-    const genericError = "Invalid or expired verification code.";
+    const eligible = { status: { $nin: ["suspended", "banned"] } };
+    const attempted = await User.findOneAndUpdate({
+        email,
+        ...eligible,
+        otpHash: { $type: "string" },
+        otpExpiresAt: { $gt: new Date() },
+        $or: [{ otpAttempts: { $lt: MAX_OTP_ATTEMPTS } }, { otpAttempts: { $exists: false } }]
+    }, { $inc: { otpAttempts: 1 } }, { returnDocument: "after" });
+    if (!attempted || !await bcrypt.compare(code, attempted.otpHash)) return invalid();
 
-    const user = await User.findOne({ email: email.toLowerCase() });
-    if (!user || !user.otpHash || !user.otpExpiresAt) {
-        req.flash("error", genericError);
-        return res.redirect("/login/otp/verify");
-    }
+    // Compare and consume the same challenge in one write, even across app instances.
+    const user = await User.findOneAndUpdate({
+        _id: attempted._id,
+        ...eligible,
+        otpHash: attempted.otpHash,
+        otpExpiresAt: { $gt: new Date() }
+    }, {
+        $set: { emailVerified: true },
+        $unset: { otpHash: "", otpExpiresAt: "", otpAttempts: "" }
+    }, { returnDocument: "after" });
+    if (!user) return invalid();
 
-    if (Date.now() > user.otpExpiresAt) {
-        user.otpHash = undefined;
-        user.otpExpiresAt = undefined;
-        await user.save();
-        req.flash("error", genericError);
-        return res.redirect("/login/otp/verify");
-    }
-
-    const isMatch = await bcrypt.compare(code, user.otpHash);
-    if (!isMatch) {
-        req.flash("error", genericError);
-        return res.redirect("/login/otp/verify");
-    }
-
-    user.otpHash = undefined;
-    user.otpExpiresAt = undefined;
-    
-    const wasUnverified = !user.emailVerified;
-    user.emailVerified = true;
-    
-    await user.save();
-
-    req.login(user, (err) => {
-        if (err) {
-            logger.error(`Error logging in user via OTP: ${err.message}`);
+    req.login(user, (error) => {
+        if (error) {
+            logger.error(`OTP session creation failed (${error.name}).`);
             req.flash("error", "Error logging in user. Please try again.");
             return res.redirect("/login");
         }
-        
         delete req.session.otpEmail;
-        if (wasUnverified) {
-            req.flash("success", "Email successfully verified! Welcome to Wanderlust.");
-        } else {
-            req.flash("success", "Successfully logged in via OTP!");
-        }
+        req.flash("success", attempted.emailVerified ? "Successfully logged in via OTP!" : "Email successfully verified! Welcome to Wanderlust.");
         res.redirect("/listings");
     });
 };

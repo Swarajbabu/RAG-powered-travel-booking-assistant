@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
+const { getReservedDates, findUnavailableListingIds } = require("./reservations");
 const CarPool = require("../models/carPool");
 const Itinerary = require("../models/itinerary");
 const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
@@ -102,24 +103,6 @@ function serializePublicListing(listingDoc) {
     };
 }
 
-function activeBookingOverlapQuery(dateWindow) {
-    const now = new Date();
-    const base = {
-        $or: [
-            { status: "confirmed" },
-            { status: "pending", expiresAt: null },
-            { status: "pending", expiresAt: { $gt: now } }
-        ]
-    };
-    if (dateWindow) {
-        base.checkIn = { $lt: dateWindow.checkOut };
-        base.checkOut = { $gt: dateWindow.checkIn };
-    } else {
-        base.checkOut = { $gte: now };
-    }
-    return base;
-}
-
 function detectIntents(question, pageListingId) {
     const q = String(question || "").toLowerCase();
     const wantsPersonal = /\b(my\s+(?:booking|bookings|reservation|reservations|stay|stays|refund|refunds|trip|trips|itinerary|itineraries|wishlist|saved|account|profile|listings?|revenue|earnings)|i\s+(?:booked|saved|reserved))\b/i.test(q);
@@ -173,13 +156,7 @@ async function buildLiveChatContext({ question, pageContext = "", user = null })
 
             if (!listing) return;
 
-            const bookedWindows = await Booking.find({
-                listing: listing._id,
-                ...activeBookingOverlapQuery(dateWindow)
-            })
-                .select("checkIn checkOut status")
-                .sort({ checkIn: 1 })
-                .limit(6);
+            const bookedWindows = await getReservedDates(listing._id, { ...dateWindow, upcoming: true, limit: 6 });
 
             const reviews = Array.isArray(listing.reviews) ? listing.reviews : [];
             const ratingSum = reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0);
@@ -242,7 +219,7 @@ async function buildLiveChatContext({ question, pageContext = "", user = null })
             }
 
             if (dateWindow) {
-                const unavailableIds = await Booking.distinct("listing", activeBookingOverlapQuery(dateWindow));
+                const unavailableIds = await findUnavailableListingIds(dateWindow.checkIn, dateWindow.checkOut);
                 if (unavailableIds.length > 0) {
                     filter._id = { $nin: unavailableIds };
                 }
@@ -366,7 +343,7 @@ async function buildLiveChatContext({ question, pageContext = "", user = null })
                 const [bookings, userDoc, itineraries, hostListings] = await Promise.all([
                     Booking.find({ guest: user._id })
                         .populate("listing", "title location price")
-                        .select("listing checkIn checkOut guests totalPrice status refundStatus refundId createdAt")
+                        .select("listing checkIn checkOut guests totalPrice status refundStatus createdAt")
                         .sort({ createdAt: -1 })
                         .limit(MAX_RESULTS),
                     User.findById(user._id)
@@ -411,7 +388,6 @@ async function buildLiveChatContext({ question, pageContext = "", user = null })
                         totalPriceInr: Number(b.totalPrice || 0),
                         status: b.status,
                         refundStatus: b.refundStatus,
-                        refundId: b.refundId || null,
                         receiptUrl: `/bookings/${b._id}/receipt`
                     })),
                     wishlist: (userDoc && Array.isArray(userDoc.wishlist) ? userDoc.wishlist : [])

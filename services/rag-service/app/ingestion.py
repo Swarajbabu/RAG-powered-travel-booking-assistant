@@ -8,6 +8,9 @@ from pypdf import PdfReader
 from pymongo import UpdateOne
 from pymongo.collection import Collection
 
+from .config import EMBEDDING_DIMENSIONS, EMBEDDING_MODEL
+from .mongo import incompatible_embedding_filter
+
 
 def split_text_into_chunks(
 	text: str,
@@ -86,7 +89,7 @@ def ingest_pdf_directory(
 	documents_dir: Path,
 	collection: Collection,
 	model: Any,
-	embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2",
+	embedding_model: str = EMBEDDING_MODEL,
 	chunk_size: int = 900,
 	overlap: int = 180,
 	batch_size: int = 32,
@@ -103,6 +106,9 @@ def ingest_pdf_directory(
 		raise FileNotFoundError(f"No PDF files found in: {documents_dir}")
 	if batch_size < 1:
 		raise ValueError("batch_size must be greater than zero.")
+
+	if collection.find_one(incompatible_embedding_filter(embedding_model, EMBEDDING_DIMENSIONS), {"_id": 1}):
+		raise ValueError("The collection contains embeddings from another model or dimension. Rebuild the corpus separately.")
 
 	collection.create_index("contentHash", unique=True, name="rag_content_hash_unique")
 	summaries = []
@@ -129,9 +135,9 @@ def ingest_pdf_directory(
 		content_hashes = []
 		for record, embedding in zip(records, embeddings):
 			vector = [float(value) for value in embedding.tolist()]
-			if len(vector) != 384:
+			if len(vector) != EMBEDDING_DIMENSIONS:
 				raise ValueError(
-					f"Expected 384 embedding values for {pdf_path.name}, got {len(vector)}."
+					f"Expected {EMBEDDING_DIMENSIONS} embedding values for {pdf_path.name}, got {len(vector)}."
 				)
 
 			content_hashes.append(record["contentHash"])

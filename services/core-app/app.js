@@ -1,11 +1,6 @@
-// Reload environment configuration
-const overrideEnv = process.env.NODE_ENV !== "test";
 const path = require("path");
-require("dotenv").config({
-    path: path.resolve(__dirname, "../../.env"),
-    override: overrideEnv
-});
 if (process.env.NODE_ENV !== "test") {
+    require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
     const validateEnv = require("./config/validateEnv");
     validateEnv();
 }
@@ -24,9 +19,7 @@ const compression = require("compression");
 // Logger & DB Connection
 const logger = require("./config/logger");
 const connectDB = require("./config/db");
-if (require.main === module) {
-    connectDB();
-}
+const mongoose = require("mongoose");
 
 // Passport & Session configuration imports
 const sessionMiddleware = require("./config/session");
@@ -67,7 +60,14 @@ app.set("view engine", "ejs");
 app.engine("ejs", ejsMate);
 
 // HTTP Logging Middleware piped through Winston
-app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev", {
+const accessLogFormat = process.env.NODE_ENV === "production"
+    ? ':remote-addr :method :safe-path :status :res[content-length] - :response-time ms'
+    : ':method :safe-path :status :response-time ms';
+morgan.token("safe-path", (req) => {
+    const path = req.path;
+    return /^\/reset-password\//i.test(path) ? "/reset-password/[redacted]" : path;
+});
+app.use(morgan(accessLogFormat, {
     stream: { write: (message) => logger.info(message.trim()) }
 }));
 
@@ -115,10 +115,6 @@ app.use((req, res, next) => {
     if (req.method === "POST" && req.path === "/internal/itinerary-progress") {
         return next();
     }
-    // For multipart forms, if query/header doesn't have token, defer check until multer parses body
-    if (req.is("multipart/form-data") && !req.query?._csrf && !req.headers["x-csrf-token"]) {
-        return next();
-    }
     doubleCsrfProtection(req, res, next);
 });
 
@@ -148,6 +144,11 @@ app.get(["/health", "/api/health"], (req, res) => {
     res.status(200).json({ status: "healthy", timestamp: new Date().toISOString() });
 });
 
+app.get("/ready", (_req, res) => {
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "unavailable" });
+});
+
 // Root redirect & User Dashboard route
 app.get("/", (req, res) => res.redirect("/listings"));
 app.get("/dashboard", isLoggedIn, wrapAsync(homeController.renderUserDashboard));
@@ -173,7 +174,7 @@ app.all("*", (req, res, next) => {
 // CSRF Error Handler
 app.use((err, req, res, next) => {
     if (err === invalidCsrfTokenError) {
-        logger.warn(`CSRF FAILED! sessionID: ${req.sessionID} cookies: ${JSON.stringify(req.cookies)}`);
+        logger.warn("Request rejected by CSRF protection.");
         if (req.originalUrl && req.originalUrl.startsWith("/api/")) {
             return res.status(403).json({ error: "Session refreshed. Please reload the page and try again." });
         }
@@ -194,7 +195,19 @@ module.exports = app;
 
 if (require.main === module) {
     const port = process.env.PORT || 8080;
-    app.listen(port, () => {
-        logger.info(`Server Started in: ${port}`);
+    connectDB().then(() => {
+        const { startGenerationWorker } = require("./controllers/itinerary");
+        const worker = startGenerationWorker();
+        const server = app.listen(port, () => logger.info(`Server Started in: ${port}`));
+        const stop = () => {
+            clearInterval(worker);
+            server.close(() => mongoose.disconnect());
+        };
+        process.once("SIGTERM", stop);
+        process.once("SIGINT", stop);
+    }).catch(async (error) => {
+        logger.error(`Core application startup failed (${error.name}).`);
+        await mongoose.disconnect();
+        process.exitCode = 1;
     });
 }

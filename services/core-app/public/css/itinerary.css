@@ -1459,6 +1459,57 @@ body:has(.wl-itinerary-review) {
     padding-left: 18px;
 }
 
+.wl-itinerary-review .wl-meal-section {
+    margin-top: 20px;
+}
+
+.wl-itinerary-review .wl-meal-section h3,
+.wl-itinerary-review .wl-meal-card h4 {
+    margin: 0;
+    color: var(--wl-review-ink);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.wl-itinerary-review .wl-meal-note {
+    margin: 4px 0 12px;
+    color: var(--wl-review-ink-secondary);
+    font-size: 0.875rem;
+}
+
+.wl-itinerary-review .wl-meal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px;
+}
+
+.wl-itinerary-review .wl-meal-card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--wl-review-divider);
+    border-radius: 10px;
+    background: var(--wl-review-surface-alt);
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+}
+
+.wl-itinerary-review .wl-meal-period {
+    margin: 0 0 6px;
+    color: var(--wl-review-ink-secondary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.wl-itinerary-review .wl-meal-location,
+.wl-itinerary-review .wl-meal-description {
+    margin: 6px 0 0;
+    color: var(--wl-review-ink-secondary);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
 .wl-itinerary-review .wl-stop-list {
     display: grid;
     gap: 14px;

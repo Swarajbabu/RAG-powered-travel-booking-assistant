@@ -25,12 +25,12 @@
 ## Platform Highlights
 
 * **Stay Discovery & Interactive Map (`/listings`):** Responsive 3-column desktop / 2-column tablet / 1-column mobile editorial grid, 17 stay categories, amenity & price filters, availability date filtering, live **18% Indian GST** rate toggle, infinite-scroll JSON pagination, Mapbox GL cluster browsing, and AJAX wishlist saving.
-* **Real-Time Calendar, Razorpay Checkout & GST Invoices (`/listings/:id/book`, `/bookings`):** Dual-month interactive booking calendar with conflict locking (confirmed stays + active 30-minute pending holds), server-side `Base + 18% GST` pricing with zero hidden fees, Razorpay checkout + HMAC-SHA256 verification + async webhooks, tiered self-service cancellation refunds (`>48h: 100%`, `24–48h: 50%`, `<24h: 0%`), and printable QR-verified GST invoices.
-* **Solo Room Sharing (`/room-shares`):** Companion matching scored across travel style, gender preferences, sleep schedule, and smoking rules, real-time pool chat, and a 30-minute reservation payment lock splitting totals equally across separate traveler checkouts with automatic full refunds on unconfirmed dropouts.
+* **Real-Time Calendar, Razorpay Checkout & GST Invoices (`/listings/:id/book`, `/bookings`):** Dual-month interactive booking calendar with conflict locking (confirmed stays, active 20-minute booking holds and active 30-minute room-share holds), server-side `Base + 18% GST` pricing with zero hidden fees, Razorpay checkout + HMAC-SHA256 verification + async webhooks, tiered self-service cancellation refunds (`>48h: 100%`, `24–48h: 50%`, `<24h: 0%`), and printable GST receipts.
+* **Solo Room Sharing (`/room-shares`):** Companion matching scored across travel style, gender preferences, sleep schedule, and smoking rules, real-time pool chat, and a 30-minute reservation payment lock splitting totals equally across separate traveler checkouts with queued full refunds on unconfirmed dropouts.
 * **Car Pooling (`/car-pools`):** Intercity ride sharing with seat capacity management, passenger approval workflow, trip chat, and mutual opt-in driver contact sharing.
 * **AI Multi-Day Trip Planner (`/itineraries`):** Generates 1–7 day geocoded itineraries via `ai-planner-service` (Groq + Mapbox coordinates/directions), streaming live multi-stage progress back to `core-app` over internal progress callbacks and Server-Sent Events (SSE), with stop-swapping and place detail views.
 * **Hybrid Live-DB + Document RAG Travel Guide (`/api/chat`):** Floating assistant widget combining MongoDB Atlas Vector Search over 11 indexed PDF guides (`services/rag-service/documents/`) with real-time scoped MongoDB read queries (`liveChatContext.js`) for live stays, 18% GST rates, date availability, open pools, and signed-in traveler bookings.
-* **Host Analytics & Platform Admin Console (`/host/dashboard`, `/admin`):** Revenue & reservation management for hosts, plus a strict `role === "admin"` control center covering user roles/suspensions, listing moderation/featuring, booking & refund resolution, review/community moderation, microservice health checks, and an immutable `AuditLog`.
+* **Host Analytics & Platform Admin Console (`/host/dashboard`, `/admin`):** Revenue & reservation management for hosts, plus a strict `role === "admin"` control center covering user roles/suspensions, listing moderation/featuring, booking & refund resolution, review/community moderation, microservice health checks, and a persisted `AuditLog`.
 * **Authentication & Security:** Passport Local login, 1-click Demo Guest evaluation login (`/guest-login`), Google OAuth 2.0, passwordless 6-digit Email OTP login/verification (10-minute expiry), password reset links, Helmet CSP, Double-Submit CSRF protection (`csrf-csrf`), rate limiting, and `httpOnly` MongoDB-backed sessions (`connect-mongo`).
 * **Documentation Portal (`/help`, `/cancellation-policy`, `/privacy`, `/terms`):** Interactive documentation hub grounded directly in `WL-DOC-06` through `WL-DOC-10` with sticky TOC, policy tables, and searchable FAQ accordion.
 
@@ -92,9 +92,9 @@ flowchart LR
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Core Web App (`services/core-app`)** | Node.js (`>=18 <=22.x`), Express `4.21.2`, EJS + `ejs-mate`, Bootstrap 5, Font Awesome, Mapbox SDK (`@mapbox/mapbox-sdk`) |
+| **Core Web App (`services/core-app`)** | Node.js (`22.x`), Express `4.22.3`, EJS + `ejs-mate`, Bootstrap 5, Font Awesome, Mapbox SDK (`@mapbox/mapbox-sdk`) |
 | **Database & Storage** | MongoDB Atlas (`mongoose 9.7.4`, `connect-mongo 6.0.0`), Cloudinary (`cloudinary`, `multer-storage-cloudinary`) |
-| **Payments & Comms** | Razorpay (`razorpay 2.9.8`, HMAC-SHA256 webhooks & refunds), Nodemailer (`nodemailer 9.0.5`) |
+| **Payments & Comms** | Razorpay (`razorpay 2.9.8`, HMAC-SHA256 webhooks & refunds), Nodemailer (`nodemailer 10.6.3`) |
 | **Security & Validation** | `passport`, `passport-local-mongoose`, `passport-google-oauth20`, `bcrypt`, `csrf-csrf`, `helmet`, `express-rate-limit`, `joi`, `winston` |
 | **RAG Service (`services/rag-service`)** | Python FastAPI, Uvicorn, Pydantic, PyMongo, `pypdf`, `sentence-transformers/all-MiniLM-L6-v2`, NumPy, `httpx` + Google Gemini (`gemini-2.5-flash`) |
 | **AI Planner (`services/ai-planner-service`)** | Python FastAPI, Uvicorn, Pydantic, `httpx` + Groq (`openai/gpt-oss-20b`) + Mapbox Geocoding/Directions |
@@ -107,7 +107,7 @@ flowchart LR
 ```text
 Ai Rag WanderLust/
 ├── .env.example                          # Shared environment variable reference
-├── Procfile                              # Process entry: web: node app.js
+├── Procfile                              # Starts the core service from the repository root
 ├── docs/
 │   └── screenshots/                      # Desktop & mobile UI screenshots
 ├── shared/
@@ -208,7 +208,7 @@ Copy `.env.example` to `.env` at the repository root (each Python service also r
 | Variable | Default / Purpose |
 | :--- | :--- |
 | `PORT` | Core-app HTTP port (default `8080`, commonly `8081` locally) |
-| `ENABLE_DEMO_MODE` | `"true"` / `"false"` demo privilege toggle (`false` recommended) |
+| `ENABLE_DEMO_MODE` | Explicit opt-in for the isolated demo account outside production |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook HMAC signature verification |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Nodemailer SMTP delivery (falls back to Winston email stub in dev/test) |
 | `DEMO_HOST_PASSWORD`, `DEMO_GUEST_PASSWORD` | Override seeded host/guest passwords |
@@ -225,12 +225,14 @@ Copy `.env.example` to `.env` at the repository root (each Python service also r
 ### 1. Core App (`services/core-app`)
 ```powershell
 cd services/core-app
-npm install
+npm ci
 
-# Optional: wipe and re-seed sample Indian stays + demo host, guest, and admin accounts
+# Optional: set SEED_MONGODB_URI for an isolated demo server and set ADMIN_PASSWORD.
+# This resets core sample collections in the wanderlust_demo database.
 npm run seed
 
-# Or upsert/promote an Admin user WITHOUT wiping existing data
+# Set ADMIN_USERNAME and ADMIN_EMAIL before running this command.
+# Set ADMIN_PASSWORD when creating a new administrator.
 node utils/createAdmin.js
 
 # Start core-app
@@ -256,16 +258,19 @@ python -m venv .venv
 
 ---
 
+### Operational checks before payment traffic
+
+Use a MongoDB replica set or sharded cluster. Core reservations, itinerary publication, and refund state use MongoDB transactions. Do not run mixed core revisions while changing payment and inventory behavior. Audit existing overlapping reservations and unresolved payments before the deployment.
+
+Set the same `PLANNER_PROGRESS_CALLBACK_URL` in the core app and planner service. The planner forwards progress only to that configured endpoint. Use `GET /health` for liveness and `GET /ready` for the core database and RAG index readiness checks. The RAG readiness identity needs permission to list search index metadata and read corpus records.
+
+Set PUBLIC_APP_ORIGIN to the canonical HTTPS origin in production. Password reset emails use this explicitly configured origin. Confirm that staging SMTP, OAuth consent and secure session cookies are configured before enabling sign-in traffic.
+
+Schedule `npm run reconcile:payments` from `services/core-app` with the intended MongoDB and Razorpay credentials. The command expires abandoned room-share locks, requests and refreshes queued refunds, and reports captured payments that need staff review. Review unresolved records in the `paymentreconciliations` collection against the provider dashboard before issuing a manual refund. Verify the scheduled job against a staging database and Razorpay test credentials before activating it in production.
+
 ## Seeded Demo & Admin Accounts
 
-Defined in `services/core-app/init/index.js` and `services/core-app/utils/createAdmin.js` (overridable via `.env`):
-
-| Role | Username | Email | Default Password (when env unset) |
-| :--- | :--- | :--- | :--- |
-| **Admin** | `wanderlust_admin` | `admin@wanderlust.com` | `AdminPass@2026` |
-| **Host** | `Wonderlust_host` | `host@wanderlust.com` | `HostPass@2026` |
-| **Guest Demo** | `guest_user` | `guest@wanderlust.com` | `GuestPass@2026` *(or `/guest-login`)* |
-
+Demo seed accounts are created in the isolated `wanderlust_demo` database. Set the core app connection to that database when testing seeded stays. Admin creation requires an explicitly supplied password. The admin CLI matches both the username and email before promoting an existing account.
 ---
 
 ## Route & Endpoint Reference

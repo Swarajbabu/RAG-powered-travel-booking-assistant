@@ -252,12 +252,29 @@
                             <span><i class="fa-regular fa-hourglass-half" aria-hidden="true"></i> <%= stop.durationMins %> min visit</span>
                             <% if (stop.estimatedCostRange) { %><span><i class="fa-solid fa-tag" aria-hidden="true"></i> INR <%= formatInr(stop.estimatedCostRange.lowInr) %>&ndash;<%= formatInr(stop.estimatedCostRange.highInr) %></span><% } %>
                           </div>
-                          <a href="/itineraries/<%= itinerary._id %>/days/<%= day.dayNumber %>/stops/<%= stop.order %>" class="wl-view-details itinerary-no-print">View details <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i></a>
+                          <a href="/itineraries/<%= itinerary._id %>/days/<%= day.dayNumber %>/stops/<%= stop.order %>" class="wl-view-details itinerary-no-print" aria-label="Open place details for <%= stop.name %>">View details <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i></a>
                         </div>
                       </div>
                     </article>
                   <% }); %>
                 </div>
+              <% } %>
+
+              <% if (day.meals && day.meals.length) { %>
+                <section class="wl-meal-section" aria-labelledby="dayMeals-<%= day.dayNumber %>">
+                  <h3 id="dayMeals-<%= day.dayNumber %>">Meal ideas</h3>
+                  <p class="wl-meal-note">Suggestions only — not time-booked</p>
+                  <div class="wl-meal-grid">
+                    <% day.meals.forEach(function(meal) { %>
+                      <article class="wl-meal-card">
+                        <% if (meal.mealPeriod) { %><p class="wl-meal-period"><%= meal.mealPeriod %></p><% } %>
+                        <h4><%= meal.name %></h4>
+                        <% if (meal.locationName) { %><p class="wl-meal-location"><%= meal.locationName %></p><% } %>
+                        <% if (meal.description) { %><p class="wl-meal-description"><%= meal.description %></p><% } %>
+                      </article>
+                    <% }); %>
+                  </div>
+                </section>
               <% } %>
 
               <% const hasNestedRecommendations = (day.stops || []).some(function(stop) {

@@ -243,6 +243,7 @@ def test_plan_requires_service_secret(monkeypatch):
 
 def test_plan_forwards_progress_using_service_secret(monkeypatch):
     monkeypatch.setattr(main, "PLANNER_SERVICE_SECRET", "test-secret")
+    monkeypatch.setattr(main, "PLANNER_PROGRESS_CALLBACK_URL", "http://core-app/internal/itinerary-progress")
     sent_callbacks = []
 
     class FakeResponse:
@@ -279,6 +280,7 @@ def test_plan_forwards_progress_using_service_secret(monkeypatch):
         "test-secret",
         "http://core-app/internal/itinerary-progress",
         "a" * 24,
+        "test-generation-attempt",
     )
 
     assert result == {"result": "ready"}
@@ -287,6 +289,7 @@ def test_plan_forwards_progress_using_service_secret(monkeypatch):
         {"X-Service-Secret": "test-secret"},
         {
             "jobId": "a" * 24,
+            "attemptId": "test-generation-attempt",
             "stage": "place_meal_recommendations",
             "status": "running",
             "progressPercent": 12,

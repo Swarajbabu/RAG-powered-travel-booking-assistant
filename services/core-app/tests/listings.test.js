@@ -1,6 +1,6 @@
 const request = require("supertest");
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const Listing = require("../models/listing");
 const User = require("../models/user");
 
@@ -9,7 +9,7 @@ let app;
 jest.setTimeout(20000);
 
 beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
+    mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1, args: ["--wiredTigerCacheSizeGB=0.25"] } });
     const uri = mongoServer.getUri();
     process.env.MONGODB_ATLAS = uri;
     process.env.SECRET = "yoursupersecrettestkeyfortesting";

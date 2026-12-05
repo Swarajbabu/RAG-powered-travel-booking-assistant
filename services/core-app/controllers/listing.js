@@ -1,10 +1,11 @@
 const Listing = require("../models/listing");
 const mbxGeocoding = require('@mapbox/mapbox-sdk/services/geocoding');
 const mapToken = process.env.MAP_TOKEN;
-const geocodingClient = mbxGeocoding({ accessToken: mapToken });
+const geocodingClient = process.env.NODE_ENV === "test" ? null : mbxGeocoding({ accessToken: mapToken });
 const { cloudinary } = require("../cloudconfig.js");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
+const { findUnavailableListingIds, removeUnreservedListing } = require("../services/reservations");
 const logger = require("../config/logger");
 
 const DEFAULT_COORDINATES = [78.4867, 17.3850];
@@ -110,16 +111,7 @@ module.exports.index = async (req, res) => {
         const inDate = new Date(checkIn);
         const outDate = new Date(checkOut);
         if (!isNaN(inDate.getTime()) && !isNaN(outDate.getTime()) && outDate > inDate) {
-            const now = new Date();
-            const overlappingListingIds = await Booking.distinct("listing", {
-                checkIn: { $lt: outDate },
-                checkOut: { $gt: inDate },
-                $or: [
-                    { status: "confirmed" },
-                    { status: "pending", expiresAt: null },
-                    { status: "pending", expiresAt: { $gt: now } }
-                ]
-            });
+            const overlappingListingIds = await findUnavailableListingIds(inDate, outDate);
             if (overlappingListingIds.length > 0) {
                 queryObj._id = { $nin: overlappingListingIds };
             }
@@ -434,7 +426,14 @@ module.exports.updateListing = async (req, res) => {
 
 module.exports.destroyListing = async (req, res) => {
     const { id } = req.params;
-    const deletedListing = await Listing.findByIdAndDelete(id);
+    let deletedListing;
+    try {
+        deletedListing = await removeUnreservedListing(id);
+    } catch (err) {
+        if (err.statusCode !== 409) throw err;
+        req.flash("error", err.message);
+        return res.redirect(`/listings/${id}`);
+    }
     if (deletedListing) {
         const images = (deletedListing.images && deletedListing.images.length > 0)
             ? deletedListing.images

@@ -109,5 +109,7 @@ bookingSchema.pre("save", function () {
 bookingSchema.index({ guest: 1, createdAt: -1 });
 bookingSchema.index({ listing: 1, status: 1, checkIn: 1, checkOut: 1 });
 
+bookingSchema.index({ razorpayOrderId: 1 });
+
 const Booking = mongoose.model("Booking", bookingSchema);
 module.exports = Booking;

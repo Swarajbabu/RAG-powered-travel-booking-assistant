@@ -51,6 +51,9 @@ const itineraryGenerationJobSchema = new Schema({
         default: "queued",
         index: true
     },
+    attemptId: { type: String, default: null },
+    attempts: { type: Number, min: 0, default: 0 },
+    leaseUntil: { type: Date, default: null },
     progressPercent: { type: Number, min: 0, max: 100, default: 0 },
     currentStage: { type: String, default: "request_validation" },
     orchestration: {
@@ -90,9 +93,10 @@ const itineraryGenerationJobSchema = new Schema({
     },
     errorMessage: { type: String, default: "", maxlength: 500 },
     expiresAt: { type: Date, default: null }
-}, { timestamps: true });
+}, { timestamps: true, optimisticConcurrency: true });
 
 itineraryGenerationJobSchema.index({ user: 1, createdAt: -1 });
+itineraryGenerationJobSchema.index({ status: 1, leaseUntil: 1, createdAt: 1 });
 itineraryGenerationJobSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.models.ItineraryGenerationJob

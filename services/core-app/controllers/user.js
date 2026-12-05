@@ -25,11 +25,12 @@ module.exports.Signup = async (req, res, next) => {
         const registeredUser = await User.register(newUser, password);
 
         // Generate verification OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = crypto.randomInt(100000, 1000000).toString();
         const salt = await bcrypt.genSalt(10);
         const hash = await bcrypt.hash(otp, salt);
 
         registeredUser.otpHash = hash;
+        registeredUser.otpAttempts = 0;
         registeredUser.otpExpiresAt = Date.now() + 600000; // 10 minutes
         await registeredUser.save();
 
@@ -96,22 +97,35 @@ module.exports.renderForgotForm = (req, res) => {
     res.render("./users/forgot.ejs", { title: "Forgot Password" });
 };
 
+function getResetTokenFilter(token) {
+    if (!/^[a-f0-9]{40}$/.test(token)) return null;
+    const digest = crypto.createHash("sha256").update(token).digest("hex");
+    return {
+        // Legacy plaintext links remain valid only until their originally issued expiry.
+        resetPasswordToken: { $in: [digest, token] },
+        resetPasswordExpires: { $gt: new Date() },
+        status: { $nin: ["suspended", "banned"] }
+    };
+}
+
 module.exports.forgotPassword = async (req, res) => {
     const { email } = req.body;
-    const normalizedEmail = (email || "").toLowerCase().trim();
+    const normalizedEmail = typeof email === "string" ? email.toLowerCase().trim() : "";
     const genericMsg = "If an account with that email address exists, password reset instructions have been sent.";
-    const user = await User.findOne({ email: normalizedEmail });
+    const user = await User.findOne({ email: normalizedEmail, status: { $nin: ["suspended", "banned"] } });
     if (!user) {
         req.flash("success", genericMsg);
         return res.redirect("/login");
     }
 
     const token = crypto.randomBytes(20).toString("hex");
-    user.resetPasswordToken = token;
+    const digest = crypto.createHash("sha256").update(token).digest("hex");
+    user.resetPasswordToken = digest;
     user.resetPasswordExpires = Date.now() + 3600000; // 1 hour expiry
     await user.save();
 
-    const resetUrl = `${req.protocol}://${req.get("host")}/reset-password/${token}`;
+    const origin = process.env.PUBLIC_APP_ORIGIN || `http://localhost:${process.env.PORT || 8080}`;
+    const resetUrl = new URL(`/reset-password/${token}`, origin).toString();
     const mailOptions = {
         from: process.env.SMTP_FROM || "Wanderlust <no-reply@wanderlust.com>",
         to: user.email,
@@ -126,9 +140,7 @@ module.exports.forgotPassword = async (req, res) => {
         await emailTransporter.sendMail(mailOptions);
         req.flash("success", genericMsg);
     } catch (err) {
-        user.resetPasswordToken = undefined;
-        user.resetPasswordExpires = undefined;
-        await user.save();
+        await User.updateOne({ _id: user._id, resetPasswordToken: digest }, { $unset: { resetPasswordToken: "", resetPasswordExpires: "" } });
         logger.error(`Error sending reset password email: ${err.message}`);
         req.flash("error", "Failed to send password reset email. Please try again later.");
     }
@@ -138,10 +150,8 @@ module.exports.forgotPassword = async (req, res) => {
 
 module.exports.renderResetForm = async (req, res) => {
     const { token } = req.params;
-    const user = await User.findOne({
-        resetPasswordToken: token,
-        resetPasswordExpires: { $gt: Date.now() }
-    });
+    const tokenFilter = getResetTokenFilter(token);
+    const user = tokenFilter && await User.findOne(tokenFilter);
 
     if (!user) {
         req.flash("error", "Password reset token is invalid or has expired.");
@@ -155,20 +165,28 @@ module.exports.resetPassword = async (req, res) => {
     const { token } = req.params;
     const { password } = req.body;
 
-    const user = await User.findOne({
-        resetPasswordToken: token,
-        resetPasswordExpires: { $gt: Date.now() }
-    });
+    const tokenFilter = getResetTokenFilter(token);
+    const user = tokenFilter && await User.findOne(tokenFilter);
 
     if (!user) {
         req.flash("error", "Password reset token is invalid or has expired.");
         return res.redirect("/forgot-password");
     }
 
+    if (typeof password !== "string" || password.length < 8 || password.length > 128) {
+        req.flash("error", "Use a password from 8 to 128 characters.");
+        return res.redirect(`/reset-password/${token}`);
+    }
+
     await user.setPassword(password);
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpires = undefined;
-    await user.save();
+    const updated = await User.updateOne(
+        { _id: user._id, ...tokenFilter, resetPasswordToken: user.resetPasswordToken, resetPasswordExpires: { $gt: new Date() } },
+        { $set: { hash: user.hash, salt: user.salt }, $unset: { resetPasswordToken: "", resetPasswordExpires: "" } }
+    );
+    if (updated.modifiedCount === 0) {
+        req.flash("error", "Password reset token is invalid or has expired.");
+        return res.redirect("/forgot-password");
+    }
 
     const mailOptions = {
         from: process.env.SMTP_FROM || "Wanderlust <no-reply@wanderlust.com>",
@@ -194,6 +212,10 @@ module.exports.googleCallback = async (req, res) => {
 };
 
 module.exports.guestLogin = async (req, res, next) => {
+    if (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_MODE !== "true") {
+        req.flash("error", "Guest evaluation is unavailable.");
+        return res.redirect("/login");
+    }
     try {
         let guestUser = await User.findOne({ username: "guest_user" });
         if (!guestUser) {

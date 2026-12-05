@@ -1,3 +1,4 @@
+const { createHmac } = require("node:crypto");
 const logger = require("../config/logger");
 const ragClient = require("../services/ragClient");
 const { buildLiveChatContext } = require("../services/liveChatContext");
@@ -54,7 +55,9 @@ async function sendMessage(req, res) {
     try {
         const payload = await ragClient.chat({
             question: message,
-            sessionId: String(req.sessionID || "anonymous"),
+            sessionId: req.user && req.sessionID && process.env.SECRET
+                ? createHmac("sha256", process.env.SECRET).update(req.sessionID).digest("hex")
+                : "anonymous",
             history,
             pageContext,
             ...(liveContext ? { liveContext } : {})

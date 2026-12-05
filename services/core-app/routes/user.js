@@ -24,12 +24,6 @@ const otpLimiter = process.env.NODE_ENV === "test"
     : rateLimit({
         windowMs: 15 * 60 * 1000, // 15 minutes
         limit: 5, // Limit to 5 requests per 15 minutes
-        keyGenerator: (req) => {
-            const ip = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-            const email = req.body && req.body.email ? req.body.email.toLowerCase() : "";
-            return `${ip}_${email}`;
-        },
-        validate: { keyGeneratorIpFallback: false },
         handler: (req, res, next, options) => {
             req.flash("error", "Too many OTP attempts. Please try again after 15 minutes.");
             res.redirect(req.originalUrl || "/login");

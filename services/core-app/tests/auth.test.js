@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const User = require("../models/user");
 const bcrypt = require("bcrypt");
+const { createHash } = require("node:crypto");
+const emailTransporter = require("../config/email");
 
 jest.mock("passport-google-oauth20", () => {
     const mockStrategy = function(options, verify) {
@@ -13,7 +15,7 @@ jest.mock("passport-google-oauth20", () => {
         let profile = {
             id: "google123",
             displayName: "Google User",
-            emails: [{ value: "google_user@example.com" }]
+            emails: [{ value: "google_user@example.com", verified: true }]
         };
         if (req.headers["x-mock-profile"]) {
             profile = JSON.parse(req.headers["x-mock-profile"]);
@@ -117,7 +119,8 @@ describe("Auth Flow Tests", () => {
             });
         expect(signupRes.status).toBe(302);
 
-        // 2. Request forgot password link
+        // 2. Request forgot password link and capture the local email stub call.
+        const mail = jest.spyOn(emailTransporter, "sendMail");
         const forgotRes = await request(app)
             .post("/forgot-password")
             .type("form")
@@ -126,14 +129,16 @@ describe("Auth Flow Tests", () => {
         expect(forgotRes.status).toBe(302);
         expect(forgotRes.headers.location).toBe("/login");
 
-        // Verify token is set in database
+        const sent = mail.mock.calls.find(([options]) => options.subject === "Wanderlust Password Reset Request");
+        mail.mockRestore();
+        const resetToken = sent[0].text.match(/\/reset-password\/([a-f0-9]{40})/)[1];
         const user = await User.findOne({ email: "forgot@example.com" });
-        expect(user.resetPasswordToken).toBeTruthy();
+        expect(user.resetPasswordToken).toBe(createHash("sha256").update(resetToken).digest("hex"));
         expect(user.resetPasswordExpires.getTime()).toBeGreaterThan(Date.now());
 
         // 3. Getting reset form with valid token succeeds (200)
         const getResetRes = await request(app)
-            .get(`/reset-password/${user.resetPasswordToken}`);
+            .get(`/reset-password/${resetToken}`);
         expect(getResetRes.status).toBe(200);
 
         // 4. Getting reset form with invalid token redirects to forgot page
@@ -144,7 +149,7 @@ describe("Auth Flow Tests", () => {
 
         // 5. Submit reset password request
         const postResetRes = await request(app)
-            .post(`/reset-password/${user.resetPasswordToken}`)
+            .post(`/reset-password/${resetToken}`)
             .type("form")
             .send({ password: "newpassword456" });
 
@@ -175,7 +180,7 @@ describe("Auth Flow Tests", () => {
         const mockProfile = {
             id: "google_new_123",
             displayName: "New Google User",
-            emails: [{ value: "google_new@example.com" }]
+            emails: [{ value: "google_new@example.com", verified: true }]
         };
 
         const res = await request(app)
@@ -212,17 +217,22 @@ describe("Auth Flow Tests", () => {
         expect(initialUser.googleId).toBeUndefined();
         expect(initialUser.authProvider).toBe("local");
 
-        // 2. Perform Google OAuth login with same email
+        // 2. Require local ownership verification before linking the verified Google email.
         const mockProfile = {
             id: "google_linked_123",
             displayName: "Linked Google User",
-            emails: [{ value: "match@example.com" }]
+            emails: [{ value: "match@example.com", verified: true }]
         };
 
-        const res = await request(app)
+        const loginWithGoogle = () => request(app)
             .get("/auth/google/callback")
             .set("x-mock-profile", JSON.stringify(mockProfile));
+        const unverified = await loginWithGoogle();
+        expect(unverified.headers.location).toBe("/login");
+        expect((await User.findById(initialUser._id)).googleId).toBeUndefined();
+        await User.updateOne({ _id: initialUser._id }, { $set: { emailVerified: true } });
 
+        const res = await loginWithGoogle();
         expect(res.status).toBe(302);
         expect(res.headers.location).toBe("/listings");
 
@@ -285,17 +295,14 @@ describe("OTP Authentication & Email Verification Tests", () => {
         dbUser.otpExpiresAt = Date.now() + 600000;
         await dbUser.save();
 
-        // 2. Verify OTP with correct code
-        const verifyRes = await request(app)
+        const verify = () => request(app)
             .post("/login/otp/verify")
             .type("form")
-            .send({
-                email: "otpuser@example.com",
-                code: "123456"
-            });
+            .send({ email: "otpuser@example.com", code: "123456" });
 
-        expect(verifyRes.status).toBe(302);
-        expect(verifyRes.headers.location).toBe("/listings");
+        const results = await Promise.all([verify(), verify()]);
+        expect(results.map((res) => res.status)).toEqual([302, 302]);
+        expect(results.map((res) => res.headers.location).sort()).toEqual(["/listings", "/login/otp/verify"]);
 
         // Verify status is cleared and verified in DB
         const updatedUser = await User.findOne({ email: "otpuser@example.com" });

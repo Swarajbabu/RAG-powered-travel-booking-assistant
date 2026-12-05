@@ -13,7 +13,10 @@ const requiredEnvVars = [
 ];
 
 function validateEnv() {
-    const missingVars = requiredEnvVars.filter(varName => !process.env[varName]);
+    const required = process.env.NODE_ENV === "production"
+        ? [...requiredEnvVars, "PUBLIC_APP_ORIGIN"]
+        : requiredEnvVars;
+    const missingVars = required.filter(varName => !process.env[varName]);
 
     if (missingVars.length > 0) {
         throw new Error(
@@ -21,6 +24,15 @@ function validateEnv() {
             missingVars.map(v => ` - ${v}`).join("\n") +
             `\nPlease check your .env file or environment configuration.`
         );
+    }
+
+    if (process.env.PUBLIC_APP_ORIGIN) {
+        const parsed = new URL(process.env.PUBLIC_APP_ORIGIN);
+        const expectedProtocol = process.env.NODE_ENV === "production" ? ["https:"] : ["http:", "https:"];
+        if (!expectedProtocol.includes(parsed.protocol) || parsed.username || parsed.password
+            || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+            throw new Error("PUBLIC_APP_ORIGIN must be the application's public origin.");
+        }
     }
 }
 

@@ -21,6 +21,8 @@ const userSchema = new Schema({
         default: "local"
     },
     otpHash: String,
+    otpAttempts: { type: Number, default: 0 },
+    otpRequestedAt: Date,
     role: { type: String, enum: ["user", "host", "admin"], default: "user" },
     wishlist: [{ type: Schema.Types.ObjectId, ref: "Listing" }],
     bio: { type: String, maxlength: 300, default: "" },

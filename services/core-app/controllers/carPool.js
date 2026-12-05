@@ -104,75 +104,97 @@ module.exports.showTrip = async (req, res) => {
     });
 };
 
+function hasSeatFor(statuses) {
+    const matchingPassengers = {
+        $filter: {
+            input: { $ifNull: ["$passengers", []] },
+            as: "passenger",
+            cond: { $in: ["$$passenger.status", statuses] }
+        }
+    };
+    return { $lt: [{ $size: matchingPassengers }, "$availableSeats"] };
+}
+
 module.exports.requestJoin = async (req, res) => {
-    const trip = await CarPool.findById(req.params.tripId);
+    const trip = await CarPool.findById(req.params.tripId).select("driver passengers status departureAt");
     if (!trip) throw new ExpressError(404, "Car-pool trip not found.");
+    const redirect = `/car-pools/${trip._id}`;
     if (trip.status !== "open" || trip.departureAt <= new Date()) {
         req.flash("error", "This trip is no longer accepting seat requests.");
-        return res.redirect(`/car-pools/${trip._id}`);
+        return res.redirect(redirect);
     }
     if (trip.driver.equals(req.user._id)) {
         req.flash("error", "You cannot request a seat on your own trip.");
-        return res.redirect(`/car-pools/${trip._id}`);
+        return res.redirect(redirect);
     }
 
     const existing = trip.passengers.find((passenger) => passenger.user.equals(req.user._id));
-    if (existing && ["pending", "accepted"].includes(existing.status)) {
+    if (existing && existing.status !== "rejected") {
         req.flash("error", "You already have an active request for this trip.");
-        return res.redirect(`/car-pools/${trip._id}`);
+        return res.redirect(redirect);
     }
 
-    const reservedSeats = trip.passengers.filter(
-        (passenger) => ["pending", "accepted"].includes(passenger.status)
-    ).length;
-    if (reservedSeats >= trip.availableSeats) {
-        req.flash("error", "All seats have active requests.");
-        return res.redirect(`/car-pools/${trip._id}`);
-    }
-
+    const filter = {
+        _id: trip._id,
+        status: "open",
+        departureAt: { $gt: new Date() },
+        $expr: hasSeatFor(["pending", "accepted"])
+    };
+    const requestMessage = req.body.requestMessage || "";
+    let update;
     if (existing) {
-        existing.status = "pending";
-        existing.requestMessage = req.body.requestMessage || "";
-        existing.requestedAt = new Date();
-        existing.contactSharedAt = null;
+        filter.passengers = { $elemMatch: { _id: existing._id, status: "rejected" } };
+        update = {
+            $set: {
+                "passengers.$.status": "pending",
+                "passengers.$.requestMessage": requestMessage,
+                "passengers.$.requestedAt": new Date(),
+                "passengers.$.contactSharedAt": null
+            }
+        };
     } else {
-        trip.passengers.push({
-            user: req.user._id,
-            requestMessage: req.body.requestMessage || ""
-        });
+        filter["passengers.user"] = { $ne: req.user._id };
+        update = { $push: { passengers: { user: req.user._id, requestMessage } } };
     }
-    await trip.save();
 
-    req.flash("success", "Seat request sent. You can chat with the driver while they review it.");
-    res.redirect(`/car-pools/${trip._id}`);
+    const changed = await CarPool.updateOne(filter, update, { runValidators: true });
+    if (changed.modifiedCount === 0) {
+        req.flash("error", "No seat is available or your request has already changed.");
+    } else {
+        req.flash("success", "Seat request sent. You can chat with the driver while they review it.");
+    }
+    res.redirect(redirect);
 };
 
 module.exports.updatePassengerStatus = async (req, res) => {
-    const trip = await CarPool.findById(req.params.tripId);
+    const trip = await CarPool.findById(req.params.tripId).select("driver");
     if (!trip) throw new ExpressError(404, "Car-pool trip not found.");
+    const redirect = `/car-pools/${trip._id}`;
     if (!trip.driver.equals(req.user._id)) {
         req.flash("error", "Only the driver can review seat requests.");
-        return res.redirect(`/car-pools/${trip._id}`);
+        return res.redirect(redirect);
     }
 
-    const passenger = trip.passengers.id(req.params.passengerId);
-    if (!passenger || passenger.status !== "pending" || !["accepted", "rejected"].includes(req.body.status)) {
+    const { passengerId } = req.params;
+    const { status } = req.body;
+    const filter = {
+        _id: trip._id,
+        driver: req.user._id,
+        status: "open",
+        departureAt: { $gt: new Date() },
+        passengers: { $elemMatch: { _id: passengerId, status: "pending" } }
+    };
+    const fields = { "passengers.$.status": status };
+    if (status === "accepted") filter.$expr = hasSeatFor(["accepted"]);
+    if (status === "rejected") fields["passengers.$.contactSharedAt"] = null;
+
+    const changed = await CarPool.updateOne(filter, { $set: fields }, { runValidators: true });
+    if (changed.modifiedCount === 0) {
         req.flash("error", "That seat request could not be updated.");
-        return res.redirect(`/car-pools/${trip._id}`);
+    } else {
+        req.flash("success", `Seat request ${status}.`);
     }
-    if (req.body.status === "accepted") {
-        const acceptedSeats = trip.passengers.filter((item) => item.status === "accepted").length;
-        if (acceptedSeats >= trip.availableSeats) {
-            req.flash("error", "No seats are available to accept this request.");
-            return res.redirect(`/car-pools/${trip._id}`);
-        }
-    }
-
-    passenger.status = req.body.status;
-    if (passenger.status === "rejected") passenger.contactSharedAt = null;
-    await trip.save();
-    req.flash("success", `Seat request ${req.body.status}.`);
-    res.redirect(`/car-pools/${trip._id}`);
+    res.redirect(redirect);
 };
 
 module.exports.postMessage = async (req, res) => {

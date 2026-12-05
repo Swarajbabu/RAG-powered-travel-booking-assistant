@@ -103,6 +103,11 @@ const ListingSchema = new Schema({
         maxlength: 300,
         default: ""
     },
+    reservationRevision: {
+        type: Number,
+        default: 0,
+        select: false
+    },
     isFeatured: {
         type: Boolean,
         default: false
@@ -116,16 +121,16 @@ ListingSchema.index({ owner: 1 });
 ListingSchema.index({ geometry: "2dsphere" });
 ListingSchema.index({ moderationStatus: 1, isFeatured: -1 });
 
-ListingSchema.post("findOneAndDelete", async (listing) => {
+ListingSchema.post("findOneAndDelete", async function (listing) {
     if (listing) {
-        await Review.deleteMany({
-            _id: { $in: listing.reviews },
-        });
-        // Remove unpaid pending bookings for deleted listings; keep confirmed/cancelled history intact.
+        const session = this.getOptions().session;
+        await Review.deleteMany({ _id: { $in: listing.reviews } }).session(session);
         await Booking.deleteMany({
             listing: listing._id,
-            status: "pending"
-        });
+            status: "pending",
+            razorpayOrderId: null,
+            paymentId: null
+        }).session(session);
     }
 });
 

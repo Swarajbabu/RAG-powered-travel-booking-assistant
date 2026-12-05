@@ -17,10 +17,12 @@ if (!isTest && hasCredentials) {
         }
     });
 } else {
-    // Winston log stub for testing/unconfigured SMTP
     transporter = {
-        sendMail: async (options) => {
-            logger.info(`[EMAIL STUB] To: ${options.to} | Subject: ${options.subject}\nContent:\n${options.text}`);
+        sendMail: async () => {
+            if (process.env.NODE_ENV === "production") {
+                throw new Error("SMTP is not configured.");
+            }
+            logger.info("[EMAIL STUB] Local delivery skipped.");
             return { messageId: "stub-id-" + Date.now() };
         }
     };

@@ -50,6 +50,27 @@ describe("Car-pool trips", () => {
         driver = await User.findOne({ username: "car_driver" });
     });
 
+    test("two travelers cannot reserve the same remaining seat", async () => {
+        const other = await request(app).post("/signup").type("form").send({
+            username: "second_passenger", email: "second@example.test", password: "password123"
+        });
+        await User.updateOne({ username: "second_passenger" }, { $set: { emailVerified: true } });
+        const trip = await CarPool.create({
+            driver: driver._id,
+            origin: "Hyderabad",
+            destination: "Warangal",
+            departureAt: new Date(Date.now() + 86400000),
+            availableSeats: 1
+        });
+        const requestSeat = (cookie) => request(app).post(`/car-pools/${trip._id}/join`)
+            .set("Cookie", cookie).type("form").send({ requestMessage: "One seat, please." });
+
+        const responses = await Promise.all([requestSeat(passengerCookie), requestSeat(other.headers["set-cookie"])]);
+        expect(responses.map((response) => response.status)).toEqual([302, 302]);
+        const saved = await CarPool.findById(trip._id);
+        expect(saved.passengers.filter((passenger) => passenger.status === "pending")).toHaveLength(1);
+    });
+
     test("supports posting, filtering, joining, chat, approval, and mutual contact sharing", async () => {
         const departureAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
         const createResponse = await request(app)

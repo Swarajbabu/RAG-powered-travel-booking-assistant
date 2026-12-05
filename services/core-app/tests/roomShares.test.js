@@ -3,7 +3,7 @@ jest.setTimeout(30000);
 const request = require("supertest");
 const mongoose = require("mongoose");
 const crypto = require("crypto");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const Listing = require("../models/listing");
 const User = require("../models/user");
 const Booking = require("../models/booking");
@@ -12,15 +12,20 @@ const { scorePoolCompatibility } = require("../services/companionMatcher");
 const { buildLocationTree, findInitialSelection } = require("../utils/locationHierarchy");
 
 jest.mock("razorpay", () => {
+    const orders = [];
     return jest.fn().mockImplementation(() => ({
         orders: {
-            create: jest.fn().mockImplementation((options) => Promise.resolve({
-                id: `order_share_${Math.floor(Math.random() * 100000)}`,
-                amount: options.amount,
-                currency: options.currency
-            }))
+            create: jest.fn(async (options) => {
+                const order = { id: `order_share_${orders.length + 1}`, amount: options.amount, currency: options.currency };
+                orders.push(order);
+                return order;
+            })
         },
         payments: {
+            fetch: jest.fn(async (id) => {
+                const order = orders[orders.length - 1];
+                return { id, order_id: order.id, amount: order.amount, currency: order.currency, status: "captured" };
+            }),
             refund: jest.fn().mockImplementation((paymentId, options) => Promise.resolve({
                 id: "rfnd_share_987654",
                 entity: "refund",
@@ -37,7 +42,7 @@ let mongoServer;
 let app;
 
 beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
+    mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1, args: ["--wiredTigerCacheSizeGB=0.25"] } });
     const uri = mongoServer.getUri();
     process.env.MONGODB_ATLAS = uri;
     process.env.SECRET = "yoursupersecrettestkeyfortesting";
@@ -49,7 +54,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await mongoose.disconnect();
-    await mongoServer.stop();
+    await mongoServer?.stop();
 });
 
 describe("Solo Room Share & Companion Matching Tests", () => {
@@ -151,6 +156,41 @@ describe("Solo Room Share & Companion Matching Tests", () => {
             geometry: { type: "Point", coordinates: [73.8567, 15.2993] },
             owner: hostUser._id
         });
+    });
+
+    test("a room-share lock and an overlapping individual hold cannot both reserve a stay", async () => {
+        const checkIn = new Date(Date.now() + 2 * 86400000);
+        const checkOut = new Date(checkIn.getTime() + 2 * 86400000);
+        const pool = await RoomSharePool.create({
+            listing: shareListing._id,
+            initiator: initiatorUser._id,
+            checkIn,
+            checkOut,
+            totalPrice: 7080,
+            participants: [
+                { user: initiatorUser._id, role: "initiator", joinStatus: "accepted" },
+                { user: partnerUser._id, role: "partner", joinStatus: "accepted" }
+            ]
+        });
+
+        const [individual, shared] = await Promise.all([
+            request(app).post(`/listings/${shareListing._id}/bookings`)
+                .set("Cookie", outsiderCookie).type("form")
+                .send({ "booking[checkIn]": checkIn.toISOString(), "booking[checkOut]": checkOut.toISOString() }),
+            request(app).post(`/room-shares/${pool._id}/lock`)
+                .set("Cookie", initiatorCookie)
+        ]);
+
+        expect(individual.status).toBe(302);
+        expect(shared.status).toBe(302);
+        const bookingCount = await Booking.countDocuments({ listing: shareListing._id });
+        const savedPool = await RoomSharePool.findById(pool._id);
+        expect(bookingCount + Number(savedPool.status === "locked")).toBe(1);
+
+        const calendar = await request(app).get(`/listings/${shareListing._id}/bookings/booked-dates`);
+        expect(calendar.status).toBe(200);
+        expect(calendar.body).toHaveLength(1);
+        expect(calendar.body[0].checkIn).toBe(checkIn.toISOString());
     });
 
     test("Compatibility matcher enforces same-gender & non-smoking rules and scores matches", () => {

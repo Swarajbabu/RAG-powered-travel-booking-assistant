@@ -2,16 +2,29 @@ const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
 const ExpressError = require("../utils/ExpressError");
-const crypto = require("crypto");
 const emailTransporter = require("../config/email");
 const logger = require("../config/logger");
 const {
     PENDING_BOOKING_TTL_MS,
     getRazorpayInstance,
-    activeBookingFilter,
     calculateBookingPricing
 } = require("../utils/bookingHelpers");
+const {
+    getReservedDates,
+    hasReservationConflict,
+    isBookableListing,
+    withListingReservation
+} = require("../services/reservations");
+const {
+    finalizeBookingPayment,
+    finalizeRoomSharePayment,
+    hasActiveHold,
+    isCapturedPayment,
+    validSignature
+} = require("../services/reservationPayments");
 
+const { cancelBooking } = require("../services/bookingCancellation");
+const { processRefund } = require("../services/refunds");
 const razorpayInstance = getRazorpayInstance();
 
 async function sendBookingConfirmationEmail(bookingId) {
@@ -33,21 +46,21 @@ async function sendBookingConfirmationEmail(bookingId) {
     }
 }
 
-async function sendBookingCancellationEmail(bookingId, cancellationReason, refundInfo) {
+async function sendBookingCancellationEmail(bookingId, cancellationReason, amount) {
     try {
         const booking = await Booking.findById(bookingId).populate("listing").populate("guest");
         if (!booking || !booking.guest || !booking.guest.email) return;
 
         let refundText = "";
-        if (refundInfo && refundInfo.id) {
-            refundText = `\n\nRefund Details:\nA full refund of Rs. ${Number(refundInfo.amount).toLocaleString("en-IN")} has been credited to your payment account.\nRefund ID: ${refundInfo.id}\nStatus: ${refundInfo.status}`;
+        if (amount > 0) {
+            refundText = `\n\nRefund requested: Rs. ${(amount / 100).toLocaleString("en-IN")}. Check My Bookings for its latest status.`;
         }
 
         const mailOptions = {
             from: process.env.SMTP_FROM || "Wanderlust <no-reply@wanderlust.com>",
             to: booking.guest.email,
             subject: "Booking Cancelled - Wanderlust",
-            text: `Hello ${booking.guest.username},\n\nYour booking for "${booking.listing.title}" has been cancelled.\n\nCancellation Reason: ${cancellationReason}${refundText}\n\nDetails:\nCheck-In: ${new Date(booking.checkIn).toLocaleDateString("en-IN")}\nCheck-Out: ${new Date(booking.checkOut).toLocaleDateString("en-IN")}\n\nIf you have any questions, please contact support.\n\nBest regards,\nThe Wanderlust Team`,
+            text: `Hello ${booking.guest.username},\n\nYour booking for "${booking.listing?.title || "your stay"}" has been cancelled.\n\nCancellation Reason: ${cancellationReason}${refundText}\n\nDetails:\nCheck-In: ${new Date(booking.checkIn).toLocaleDateString("en-IN")}\nCheck-Out: ${new Date(booking.checkOut).toLocaleDateString("en-IN")}\n\nIf you have any questions, please contact support.\n\nBest regards,\nThe Wanderlust Team`,
         };
 
         await emailTransporter.sendMail(mailOptions);
@@ -61,24 +74,8 @@ async function sendBookingCancellationEmail(bookingId, cancellationReason, refun
 
 module.exports.createBooking = async (req, res) => {
     const { id } = req.params;
-    const listing = await Listing.findById(id);
-    if (!listing) {
-        throw new ExpressError(404, "Listing Not Found");
-    }
-
-    if (listing.owner && listing.owner.equals(req.user._id)) {
-        req.flash("error", "You cannot book your own listing.");
-        return res.redirect(`/listings/${id}`);
-    }
-
     const { checkIn, checkOut, guests, specialRequests } = req.body.booking;
-    const requestedGuests = guests ? Math.max(1, Number(guests)) : 1;
-    const maxGuests = listing.maxGuests || 4;
-    if (requestedGuests > maxGuests) {
-        req.flash("error", `This property accommodates up to ${maxGuests} guest${maxGuests === 1 ? "" : "s"}.`);
-        return res.redirect(`/listings/${id}/book`);
-    }
-
+    const requestedGuests = Math.max(1, Number(guests || 1));
     const requestedCheckIn = new Date(checkIn);
     const requestedCheckOut = new Date(checkOut);
     const today = new Date();
@@ -89,42 +86,54 @@ module.exports.createBooking = async (req, res) => {
         return res.redirect(`/listings/${id}/book`);
     }
 
-    const overlappingBooking = await Booking.findOne(activeBookingFilter({
-        listing: id,
-        checkIn: { $lt: requestedCheckOut },
-        checkOut: { $gt: requestedCheckIn }
-    }));
+    const result = await withListingReservation(id, async ({ listing, session }) => {
+        if (!isBookableListing(listing)) throw new ExpressError(404, "Listing Not Found");
+        if (listing.owner?.equals(req.user._id)) {
+            return { error: "You cannot book your own listing.", redirect: `/listings/${id}` };
+        }
 
-    if (overlappingBooking) {
-        req.flash("error", "This listing is already booked for the selected dates.");
-        return res.redirect(`/listings/${id}/book`);
-    }
+        const maxGuests = listing.maxGuests || 4;
+        if (requestedGuests > maxGuests) {
+            return { error: `This property accommodates up to ${maxGuests} guests.` };
+        }
+        if (await hasReservationConflict({ listingId: listing._id, checkIn: requestedCheckIn, checkOut: requestedCheckOut, session })) {
+            return { error: "This listing is already booked for the selected dates." };
+        }
 
-    const { basePrice, taxAmount, totalPrice } = calculateBookingPricing(requestedCheckIn, requestedCheckOut, listing.price);
-
-    const newBooking = new Booking({
-        listing: id,
-        guest: req.user._id,
-        checkIn: requestedCheckIn,
-        checkOut: requestedCheckOut,
-        guests: guests ? Math.max(1, Number(guests)) : 1,
-        specialRequests: specialRequests ? String(specialRequests).trim() : "",
-        basePrice,
-        taxAmount,
-        totalPrice,
-        status: "pending",
-        expiresAt: new Date(Date.now() + PENDING_BOOKING_TTL_MS)
+        const { basePrice, taxAmount, totalPrice } = calculateBookingPricing(requestedCheckIn, requestedCheckOut, listing.price);
+        const booking = new Booking({
+            listing: id,
+            guest: req.user._id,
+            checkIn: requestedCheckIn,
+            checkOut: requestedCheckOut,
+            guests: requestedGuests,
+            specialRequests: String(specialRequests || "").trim(),
+            basePrice,
+            taxAmount,
+            totalPrice,
+            status: "pending",
+            expiresAt: new Date(Date.now() + PENDING_BOOKING_TTL_MS)
+        });
+        await booking.save({ session });
+        return { booking };
     });
 
-    await newBooking.save();
+    if (result.error) {
+        req.flash("error", result.error);
+        return res.redirect(result.redirect || `/listings/${id}/book`);
+    }
+
     req.flash("success", "Booking created successfully! Proceeding to payment...");
-    res.redirect(`/bookings/${newBooking._id}/checkout`);
+    res.redirect(`/bookings/${result.booking._id}/checkout`);
 };
 
 module.exports.getBookedDates = async (req, res) => {
     const { id } = req.params;
-    const bookings = await Booking.find(activeBookingFilter({ listing: id })).select("checkIn checkOut");
-    res.json(bookings);
+    if (!isBookableListing(await Listing.findById(id).select("moderationStatus"))) {
+        throw new ExpressError(404, "Listing Not Found");
+    }
+    const reservations = await getReservedDates(id);
+    res.json(reservations.map(({ _id, checkIn, checkOut }) => ({ _id, checkIn, checkOut })));
 };
 
 // Render dedicated separate booking page with date-wise availability
@@ -133,7 +142,7 @@ module.exports.renderBookingPage = async (req, res) => {
     const listing = await Listing.findById(id)
         .populate("owner")
         .populate({ path: "reviews", populate: { path: "author" } });
-    if (!listing) {
+    if (!isBookableListing(listing)) {
         req.flash("error", "Listing you requested for does not exist!");
         return res.redirect("/listings");
     }
@@ -143,8 +152,7 @@ module.exports.renderBookingPage = async (req, res) => {
         req.session.redirectUrl = req.originalUrl;
     }
 
-    const bookings = await Booking.find(activeBookingFilter({ listing: id }))
-        .select("checkIn checkOut totalPrice status");
+    const bookings = await getReservedDates(id);
 
     // Compute actual review count and average rating directly from database
     let avgRating = "New";
@@ -189,263 +197,203 @@ module.exports.myBookings = async (req, res) => {
 // Edit / Modify existing booking dates (unpaid pending bookings only)
 module.exports.editBookingDates = async (req, res) => {
     const { bookingId } = req.params;
-    const { checkIn, checkOut } = req.body.booking;
-    const booking = await Booking.findById(bookingId).populate("listing");
-    if (!booking) {
-        throw new ExpressError(404, "Booking Not Found");
-    }
-
-    if (booking.status !== "pending" || booking.paymentId) {
-        req.flash("error", "Confirmed or paid bookings cannot have dates modified directly. Please cancel and create a new booking.");
-        return res.redirect("/bookings");
-    }
+    const { checkIn, checkOut, guests } = req.body.booking;
+    const before = await Booking.findById(bookingId).select("listing");
+    if (!before) throw new ExpressError(404, "Booking Not Found");
 
     const requestedCheckIn = new Date(checkIn);
     const requestedCheckOut = new Date(checkOut);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    if (requestedCheckIn < today) {
-        req.flash("error", "Check-in date cannot be in the past.");
+    if (requestedCheckIn < today || requestedCheckOut <= requestedCheckIn) {
+        req.flash("error", requestedCheckIn < today ? "Check-in date cannot be in the past." : "Check-out date must be after check-in date.");
         return res.redirect("/bookings");
     }
 
-    if (requestedCheckOut <= requestedCheckIn) {
-        req.flash("error", "Check-out date must be after check-in date.");
-        return res.redirect("/bookings");
-    }
-
-    // Check overlap with other bookings for this listing
-    const overlapping = await Booking.findOne(activeBookingFilter({
-        _id: { $ne: bookingId },
-        listing: booking.listing._id,
-        checkIn: { $lt: requestedCheckOut },
-        checkOut: { $gt: requestedCheckIn }
-    }));
-
-    if (overlapping) {
-        req.flash("error", "This stay is already booked for these new dates. Please pick different dates.");
-        return res.redirect("/bookings");
-    }
-
-    const { basePrice, taxAmount, totalPrice } = calculateBookingPricing(
-        requestedCheckIn,
-        requestedCheckOut,
-        booking.listing.price || 1000
-    );
-
-    booking.checkIn = requestedCheckIn;
-    booking.checkOut = requestedCheckOut;
-    if (req.body.booking.guests) {
-        const requestedGuests = Math.max(1, Number(req.body.booking.guests));
-        const maxGuests = (booking.listing && booking.listing.maxGuests) || 4;
-        if (requestedGuests > maxGuests) {
-            req.flash("error", `This property accommodates up to ${maxGuests} guest${maxGuests === 1 ? "" : "s"}.`);
-            return res.redirect("/bookings");
+    const result = await withListingReservation(before.listing, async ({ listing, session }) => {
+        const booking = await Booking.findById(bookingId).session(session);
+        if (!booking) throw new ExpressError(404, "Booking Not Found");
+        if (!isBookableListing(listing)) return { error: "This listing is unavailable for new dates." };
+        if (booking.status !== "pending" || booking.paymentId || booking.razorpayOrderId || booking.isSharedBooking) {
+            return { error: "Bookings with checkout started, captured payments or shared stays cannot have dates modified directly." };
         }
-        booking.guests = requestedGuests;
-    }
-    booking.basePrice = basePrice;
-    booking.taxAmount = taxAmount;
-    booking.totalPrice = totalPrice;
-    booking.expiresAt = new Date(Date.now() + PENDING_BOOKING_TTL_MS);
 
-    await booking.save();
-    req.flash("success", `Booking dates updated to ${requestedCheckIn.toLocaleDateString("en-IN")} - ${requestedCheckOut.toLocaleDateString("en-IN")} (Total: ₹${totalPrice.toLocaleString("en-IN")})!`);
+        const maxGuests = listing.maxGuests || 4;
+        const requestedGuests = guests ? Math.max(1, Number(guests)) : booking.guests;
+        if (requestedGuests > maxGuests) {
+            return { error: `This property accommodates up to ${maxGuests} guests.` };
+        }
+        if (await hasReservationConflict({ listingId: listing._id, checkIn: requestedCheckIn, checkOut: requestedCheckOut, bookingId, session })) {
+            return { error: "This stay is already booked for these new dates. Please pick different dates." };
+        }
+
+        const { basePrice, taxAmount, totalPrice } = calculateBookingPricing(requestedCheckIn, requestedCheckOut, listing.price);
+        booking.set({
+            checkIn: requestedCheckIn,
+            checkOut: requestedCheckOut,
+            guests: requestedGuests,
+            basePrice,
+            taxAmount,
+            totalPrice,
+            expiresAt: new Date(Date.now() + PENDING_BOOKING_TTL_MS)
+        });
+        await booking.save({ session });
+        return { totalPrice };
+    });
+
+    if (result.error) {
+        req.flash("error", result.error);
+        return res.redirect("/bookings");
+    }
+
+    req.flash("success", `Booking dates updated to ${requestedCheckIn.toLocaleDateString("en-IN")} - ${requestedCheckOut.toLocaleDateString("en-IN")} (Total: ₹${result.totalPrice.toLocaleString("en-IN")})!`);
     res.redirect("/bookings");
 };
 
+// Cancel booking and request any applicable refund.
 module.exports.cancelBooking = async (req, res) => {
-    let { bookingId } = req.params;
-    let { cancellationReason } = req.body;
-    const booking = await Booking.findById(bookingId).populate("listing").populate("guest");
-    if (!booking) {
-        throw new ExpressError(404, "Booking Not Found");
+    const { bookingId } = req.params;
+    const { cancellationReason } = req.body;
+    const result = await cancelBooking(bookingId, { actor: req.user._id, reason: cancellationReason });
+    if (result.status === "missing") throw new ExpressError(404, "Booking Not Found");
+    if (result.status === "forbidden") throw new ExpressError(403, "Not authorized to cancel this booking.");
+    if (result.status === "shared") {
+        req.flash("error", "Cancel this reservation from the room-share page.");
+        return res.redirect(`/room-shares/${result.poolId}`);
     }
-
-    const isGuest = Boolean(booking.guest && req.user && (booking.guest._id || booking.guest).equals(req.user._id));
-    const isOwner = Boolean(booking.listing && booking.listing.owner && req.user && booking.listing.owner.equals(req.user._id));
-
-    if (isGuest && booking.checkIn <= new Date()) {
-        req.flash("error", "You cannot cancel a booking on or after the check-in date.");
+    if (result.status === "check_in_passed" || result.alreadyClosed) {
+        req.flash("error", result.alreadyClosed ? "This booking is already cancelled." : "You cannot cancel a booking on or after check-in.");
         return res.redirect("/bookings");
     }
 
-    booking.status = "cancelled";
-    booking.cancellationReason = cancellationReason;
-    booking.cancelledBy = req.user._id;
-    booking.cancelledAt = new Date();
-
-    let refundInfo = null;
-
-    // If booking was paid via Razorpay, initiate refund to original payment account
-    if (booking.paymentId) {
-        try {
-            const refund = await razorpayInstance.payments.refund(booking.paymentId, {
-                amount: Math.round(booking.totalPrice * 100), // amount in paisa
-                notes: {
-                    reason: cancellationReason,
-                    bookingId: booking._id.toString()
-                }
-            });
-            booking.refundId = refund.id;
-            booking.refundStatus = refund.status || "processed";
-            booking.refundAmount = booking.totalPrice;
-            refundInfo = { id: refund.id, amount: booking.totalPrice, status: booking.refundStatus };
-            logger.info(`Refund initiated for booking ${booking._id}: Refund ID ${refund.id}, Amount: Rs. ${booking.totalPrice}`);
-            req.flash("success", `Booking cancelled successfully! A refund of ₹${booking.totalPrice.toLocaleString("en-IN")} has been credited to your payment account (Refund ID: ${refund.id}).`);
-        } catch (err) {
-            logger.error(`Razorpay refund failed for booking ${booking._id}: ${err.message}`);
-            booking.refundStatus = "failed";
-            req.flash("error", `Booking cancelled, but automatic refund encountered an issue: ${err.message}. Please contact support.`);
-        }
-    } else {
-        booking.refundStatus = "not_applicable";
-        req.flash("success", "Booking cancelled successfully!");
+    if (result.refundId) {
+        await processRefund(razorpayInstance, result.refundId);
     }
-
-    await booking.save();
-
-    // Send cancellation email (async)
-    sendBookingCancellationEmail(booking._id, cancellationReason, refundInfo).catch(err => logger.error(err));
-
-    if (isGuest) {
-        res.redirect("/bookings");
-    } else {
-        res.redirect(`/listings/${booking.listing._id}`);
-    }
+    sendBookingCancellationEmail(bookingId, cancellationReason, result.amount).catch((err) => logger.error(err));
+    req.flash("success", result.refundId
+        ? "Booking cancelled. Check My Bookings for your refund status."
+        : "Booking cancelled.");
+    res.redirect(result.guest || !result.listingId ? "/bookings" : `/listings/${result.listingId}`);
 };
 
 module.exports.confirmBooking = async (req, res) => {
-    let { bookingId } = req.params;
-    const booking = await Booking.findById(bookingId).populate("listing");
-    if (!booking) {
-        throw new ExpressError(404, "Booking Not Found");
+    const booking = await Booking.findById(req.params.bookingId).select("listing status");
+    if (!booking) throw new ExpressError(404, "Booking Not Found");
+    if (booking.status === "confirmed") {
+        req.flash("success", "This booking is already confirmed.");
+    } else {
+        req.flash("error", "A booking confirms when its payment is captured.");
     }
-
-    booking.status = "confirmed";
-    booking.expiresAt = null;
-    await booking.save();
-    
-    // Send confirmation email (async)
-    sendBookingConfirmationEmail(booking._id).catch(err => logger.error(err));
-
-    req.flash("success", "Booking confirmed successfully!");
-    res.redirect(`/listings/${booking.listing._id}`);
+    res.redirect(`/listings/${booking.listing}`);
 };
 
 module.exports.renderCheckout = async (req, res) => {
     const { bookingId } = req.params;
-    const booking = await Booking.findById(bookingId).populate("listing").populate("guest");
-    if (!booking) {
-        throw new ExpressError(404, "Booking Not Found");
-    }
+    let booking = await Booking.findById(bookingId).populate("listing").populate("guest");
+    if (!booking) throw new ExpressError(404, "Booking Not Found");
 
-    if (booking.status !== "pending") {
-        req.flash("error", `This booking is already ${booking.status}.`);
+    if (!hasActiveHold(booking, ["pending"]) || !isBookableListing(booking.listing)) {
+        req.flash("error", "This reservation is no longer available for checkout.");
         return res.redirect("/bookings");
     }
 
-    if (!booking.listing) {
-        req.flash("error", "The listing for this booking is no longer available.");
-        return res.redirect("/bookings");
+    if (!booking.razorpayOrderId) {
+        const amount = Math.round(booking.totalPrice * 100);
+        let order;
+        try {
+            order = await razorpayInstance.orders.create({ amount, currency: "INR", receipt: bookingId });
+        } catch {
+            throw new ExpressError(502, "Checkout could not create a payment order. Please try again.");
+        }
+
+        const updated = await Booking.findOneAndUpdate(
+            { _id: bookingId, status: "pending", expiresAt: booking.expiresAt, checkIn: booking.checkIn, checkOut: booking.checkOut, totalPrice: booking.totalPrice, razorpayOrderId: null },
+            { $set: { razorpayOrderId: order.id } },
+            { returnDocument: "after" }
+        ).populate("listing").populate("guest");
+
+        booking = updated || await Booking.findById(bookingId).populate("listing").populate("guest");
+        if (!booking?.razorpayOrderId || !hasActiveHold(booking, ["pending"]) || !isBookableListing(booking.listing)) {
+            req.flash("error", "The reservation changed. Please review your booking before paying.");
+            return res.redirect("/bookings");
+        }
     }
 
-    // Create Razorpay order and bind its ID to this booking to prevent cross-booking replay
-    const options = {
-        amount: Math.round(booking.totalPrice * 100), // amount in paisa
-        currency: "INR",
-        receipt: booking._id.toString()
-    };
-
-    try {
-        const order = await razorpayInstance.orders.create(options);
-        booking.razorpayOrderId = order.id;
-        await booking.save();
-
-        res.render("bookings/checkout.ejs", {
-            booking,
-            order,
-            razorpayKeyId: process.env.RAZORPAY_KEY_ID,
-            title: "Checkout & Payment"
-        });
-    } catch (err) {
-        throw new ExpressError(500, `Razorpay Order Creation Failed: ${err.message}`);
-    }
+    res.render("bookings/checkout.ejs", {
+        booking,
+        order: { id: booking.razorpayOrderId, amount: Math.round(booking.totalPrice * 100), currency: "INR" },
+        razorpayKeyId: process.env.RAZORPAY_KEY_ID,
+        title: "Checkout & Payment"
+    });
 };
 
-// Lets the demo "guest_user" evaluation account skip Razorpay entirely and
-// confirm a pending booking directly, so reviewers aren't forced through a
-// live payment gateway to see the full booking flow.
 module.exports.guestQuickConfirm = async (req, res) => {
     const { bookingId } = req.params;
-    const booking = await Booking.findById(bookingId).populate("listing");
-    if (!booking) {
-        throw new ExpressError(404, "Booking Not Found");
+    const before = await Booking.findById(bookingId).select("listing");
+    if (!before) throw new ExpressError(404, "Booking Not Found");
+
+    const confirmed = await withListingReservation(before.listing, async ({ listing, session }) => {
+        const booking = await Booking.findOne({ _id: bookingId, guest: req.user._id }).session(session);
+        if (!booking || !hasActiveHold(booking, ["pending"]) || !isBookableListing(listing)) return false;
+        if (await hasReservationConflict({
+            listingId: listing._id, checkIn: booking.checkIn, checkOut: booking.checkOut, bookingId, session
+        })) return false;
+        booking.set({ status: "confirmed", expiresAt: null });
+        await booking.save({ session });
+        return true;
+    });
+
+    if (confirmed) {
+        sendBookingConfirmationEmail(bookingId).catch((err) => logger.error(err));
+        req.flash("success", "Booking confirmed! (Payment skipped for the guest evaluation account.)");
+    } else {
+        req.flash("error", "This demo hold is unavailable for confirmation.");
     }
-
-    if (booking.status !== "pending") {
-        req.flash("error", `This booking is already ${booking.status}.`);
-        return res.redirect("/bookings");
-    }
-
-    booking.status = "confirmed";
-    booking.expiresAt = null;
-    await booking.save();
-
-    // Send confirmation email (async)
-    sendBookingConfirmationEmail(booking._id).catch(err => logger.error(err));
-
-    req.flash("success", "Booking confirmed! (Payment skipped for the guest evaluation account.)");
     res.redirect("/bookings");
 };
 
 module.exports.verifyPayment = async (req, res) => {
     const { bookingId } = req.params;
-    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = req.body;
-
-    const booking = await Booking.findById(bookingId);
-    if (!booking) {
-        throw new ExpressError(404, "Booking Not Found");
-    }
-
-    if (booking.status !== "pending") {
-        req.flash("error", `This booking is already ${booking.status}.`);
-        return res.redirect("/bookings");
-    }
-
-    if (booking.razorpayOrderId && booking.razorpayOrderId !== razorpay_order_id) {
+    const { razorpay_payment_id: paymentId, razorpay_order_id: orderId, razorpay_signature: signature } = req.body;
+    const booking = await Booking.findOne({ _id: bookingId, guest: req.user._id });
+    if (!booking) throw new ExpressError(404, "Booking Not Found");
+    if (!booking.razorpayOrderId || booking.razorpayOrderId !== orderId) {
         throw new ExpressError(400, "Order ID mismatch during payment verification.");
     }
-
-    // Verify signature
-    const hmac = crypto.createHmac("sha256", process.env.RAZORPAY_KEY_SECRET);
-    hmac.update(razorpay_order_id + "|" + razorpay_payment_id);
-    const generated_signature = hmac.digest("hex");
-
-    if (generated_signature === razorpay_signature) {
-        booking.status = "confirmed";
-        booking.paymentId = razorpay_payment_id;
-        booking.razorpayOrderId = razorpay_order_id;
-        booking.expiresAt = null;
-        await booking.save();
-
-        // Send confirmation email (async)
-        sendBookingConfirmationEmail(booking._id).catch(err => logger.error(err));
-
-        req.flash("success", "Payment successful! Your booking has been confirmed.");
-        res.redirect("/bookings");
-    } else {
+    if (typeof paymentId !== "string" || !paymentId || !validSignature(process.env.RAZORPAY_KEY_SECRET, `${orderId}|${paymentId}`, signature)) {
         throw new ExpressError(400, "Payment signature verification failed.");
     }
+    if (booking.paymentId === paymentId) return res.redirect("/bookings");
+
+    let payment;
+    try {
+        payment = await razorpayInstance.payments.fetch(paymentId);
+    } catch {
+        throw new ExpressError(502, "Could not verify the payment with Razorpay. Check your booking before paying again.");
+    }
+    if (payment?.id !== paymentId || payment.order_id !== orderId) {
+        throw new ExpressError(400, "Payment details do not match the checkout order.");
+    }
+
+    const result = await finalizeBookingPayment(bookingId, payment);
+    if (result.status === "confirmed") {
+        sendBookingConfirmationEmail(result.bookingId).catch((err) => logger.error(err));
+        req.flash("success", "Payment captured and booking confirmed.");
+    } else if (result.status === "reconciliation") {
+        req.flash("error", "Payment was captured but the booking could not be confirmed. Contact support before paying again.");
+    } else if (result.status !== "already_recorded") {
+        req.flash("error", "Payment capture is pending. Check your booking before paying again.");
+    }
+    res.redirect("/bookings");
 };
 
 // Clear all demo bookings for the guest evaluation account
 module.exports.clearGuestBookings = async (req, res) => {
     if (req.user && req.user.username === "guest_user") {
-        const result = await Booking.deleteMany({ guest: req.user._id });
+        const result = await Booking.deleteMany({ guest: req.user._id, paymentId: null, razorpayOrderId: null, isSharedBooking: { $ne: true } });
         logger.info(`Cleared ${result.deletedCount} demo bookings for guest_user`);
-        req.flash("success", "All demo bookings have been cleared.");
+        req.flash("success", "Unpaid demo bookings without a payment order have been cleared.");
     }
     res.redirect("/bookings");
 };
@@ -468,37 +416,25 @@ module.exports.renderReceipt = async (req, res) => {
 };
 
 module.exports.razorpayWebhook = async (req, res) => {
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    if (!webhookSecret) {
-        return res.status(503).json({ error: "Razorpay webhook secret not configured" });
-    }
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ error: "Razorpay webhook secret not configured" });
 
-    const signature = req.headers["x-razorpay-signature"];
-    const payload = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
-    const expectedSignature = crypto.createHmac("sha256", webhookSecret).update(payload).digest("hex");
-
-    if (!signature || signature !== expectedSignature) {
+    if (!Buffer.isBuffer(req.rawBody) || !validSignature(secret, req.rawBody, req.headers["x-razorpay-signature"])) {
         logger.warn("Invalid Razorpay webhook signature received.");
         return res.status(400).json({ error: "Invalid webhook signature" });
     }
 
-    const event = req.body?.event;
-    if (event === "payment.captured" || event === "order.paid") {
-        const paymentEntity = req.body?.payload?.payment?.entity;
-        const orderEntity = req.body?.payload?.order?.entity;
-        const orderId = paymentEntity?.order_id || orderEntity?.id;
-        const paymentId = paymentEntity?.id;
-
-        if (orderId) {
-            const booking = await Booking.findOne({ razorpayOrderId: orderId });
-            if (booking && booking.status === "pending") {
-                booking.status = "confirmed";
-                if (paymentId) booking.paymentId = paymentId;
-                booking.expiresAt = null;
-                await booking.save();
-                sendBookingConfirmationEmail(booking._id).catch((err) => logger.error(err));
-                logger.info(`Webhook confirmed booking ${booking._id} for order ${orderId}`);
+    const payment = req.body?.payload?.payment?.entity;
+    if (["payment.captured", "order.paid"].includes(req.body?.event) && isCapturedPayment(payment)) {
+        const booking = await Booking.findOne({ razorpayOrderId: payment.order_id, isSharedBooking: { $ne: true } }).select("_id");
+        if (booking) {
+            const result = await finalizeBookingPayment(booking._id, payment);
+            if (result.status === "confirmed") {
+                sendBookingConfirmationEmail(result.bookingId).catch((err) => logger.error(err));
             }
+        } else {
+            const pool = await RoomSharePool.findOne({ "participants.razorpayOrderId": payment.order_id }).select("_id");
+            if (pool) await finalizeRoomSharePayment(pool._id, payment);
         }
     }
 

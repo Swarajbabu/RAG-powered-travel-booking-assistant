@@ -1,6 +1,6 @@
 const request = require("supertest");
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
+const { MongoMemoryReplSet } = require("mongodb-memory-server");
 const Listing = require("../models/listing");
 const User = require("../models/user");
 const Booking = require("../models/booking");
@@ -11,7 +11,7 @@ let mongoServer;
 let app;
 
 beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
+    mongoServer = await MongoMemoryReplSet.create({ replSet: { count: 1, args: ["--wiredTigerCacheSizeGB=0.25"] } });
     const uri = mongoServer.getUri();
     process.env.MONGODB_ATLAS = uri;
     process.env.SECRET = "yoursupersecrettestkeyfortesting";
@@ -91,6 +91,33 @@ describe("Saved itineraries and planner routes", () => {
 
         expect(res.status).toBe(302);
         expect(await TripItinerary.countDocuments({})).toBe(0);
+    });
+
+    test("an expired generation lease can be reclaimed once and rejects delayed worker progress", async () => {
+        const { claimGenerationJob, updateGenerationProgress } = require("../services/itineraryGenerationJobs");
+        const queued = await ItineraryGenerationJob.create({
+            user: travellerUser._id,
+            plannerRequest: { destination: "Manali", days: 1 }
+        });
+        const first = await claimGenerationJob(queued._id);
+        expect(first.attemptId).toBeTruthy();
+        expect(await claimGenerationJob(queued._id)).toBeNull();
+
+        await ItineraryGenerationJob.updateOne({ _id: queued._id }, { $set: { leaseUntil: new Date(Date.now() - 1000) } });
+        const results = await Promise.all([claimGenerationJob(queued._id), claimGenerationJob(queued._id)]);
+        const [recovered] = results.filter(Boolean);
+        expect(results.filter(Boolean)).toHaveLength(1);
+        expect(recovered.attempts).toBe(2);
+        expect(recovered.attemptId).not.toBe(first.attemptId);
+
+        const progress = {
+            stage: "place_meal_recommendations",
+            status: "running",
+            progressPercent: 12,
+            message: "Finding places."
+        };
+        await expect(updateGenerationProgress(queued._id, progress, first.attemptId)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(updateGenerationProgress(queued._id, progress, recovered.attemptId)).resolves.toMatchObject({ progressPercent: 12 });
     });
 
     test("generation status is visible only to the job owner", async () => {

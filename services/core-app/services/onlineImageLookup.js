@@ -288,6 +288,7 @@ async function enrichItineraryOnlineImages(itinerary, { targetStop = null, maxLo
     for (let i = 0; i < scopedItems.length; i += CONCURRENCY) {
         if (Date.now() >= deadline) break;
         const batch = scopedItems.slice(i, i + CONCURRENCY);
+        let timeout;
         await Promise.race([
             Promise.all(batch.map(async ({ item, kind, locationName, destination }) => {
                 if (Date.now() >= deadline) return;
@@ -298,7 +299,7 @@ async function enrichItineraryOnlineImages(itinerary, { targetStop = null, maxLo
                     kind,
                     excludeUrls: usedUrls
                 });
-                if (resolved && resolved.imageUrl) {
+                if (Date.now() < deadline && resolved && resolved.imageUrl) {
                     let resolvedKey = normalizeImageKey(resolved.imageUrl);
                     if (assignedKeys.has(resolvedKey)) {
                         usedUrls.add(resolvedKey);
@@ -311,7 +312,7 @@ async function enrichItineraryOnlineImages(itinerary, { targetStop = null, maxLo
                         });
                         resolvedKey = resolved && resolved.imageUrl ? normalizeImageKey(resolved.imageUrl) : "";
                     }
-                    if (resolved && resolved.imageUrl && resolvedKey && !assignedKeys.has(resolvedKey)) {
+                    if (Date.now() < deadline && resolved && resolved.imageUrl && resolvedKey && !assignedKeys.has(resolvedKey)) {
                         assignedKeys.add(resolvedKey);
                         usedUrls.add(resolvedKey);
                         item.imageUrl = resolved.imageUrl;
@@ -324,8 +325,10 @@ async function enrichItineraryOnlineImages(itinerary, { targetStop = null, maxLo
                     }
                 }
             })),
-            new Promise((resolve) => setTimeout(resolve, Math.max(50, deadline - Date.now())))
-        ]);
+            new Promise((resolve) => {
+                timeout = setTimeout(resolve, Math.max(50, deadline - Date.now()));
+            })
+        ]).finally(() => clearTimeout(timeout));
     }
 
     return changed;

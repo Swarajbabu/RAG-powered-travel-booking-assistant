@@ -10,6 +10,7 @@ function configurePassport(passport) {
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
         callbackURL: process.env.GOOGLE_CALLBACK_URL || "/auth/google/callback",
         passReqToCallback: true,
+        state: true,
         proxy: true
     },
     async function(req, accessToken, refreshToken, profile, done) {
@@ -20,18 +21,19 @@ function configurePassport(passport) {
                 return done(null, user);
             }
 
-            // 2. Look up by matching email (to link account)
-            const email = profile.emails && profile.emails[0] && profile.emails[0].value;
-            if (email) {
-                user = await User.findOne({ email: email.toLowerCase() });
-                if (user) {
-                    user.googleId = profile.id;
-                    user.authProvider = "google";
-                    user.emailVerified = true;
-                    await user.save();
-                    req.flash("success", "Successfully linked your Google account!");
-                    return done(null, user);
+            const googleEmail = profile.emails?.find((entry) => entry.verified === true);
+            const email = googleEmail?.value?.trim().toLowerCase();
+            if (!email) return done(null, false, { message: "Use a Google account with a verified email." });
+            user = await User.findOne({ email });
+            if (user) {
+                if (!user.emailVerified || user.googleId) {
+                    return done(null, false, { message: "Sign in with your existing account and verify its email before linking Google." });
                 }
+                user.googleId = profile.id;
+                user.authProvider = "google";
+                await user.save();
+                req.flash("success", "Successfully linked your Google account!");
+                return done(null, user);
             }
 
             // 3. Create a brand-new User
@@ -48,7 +50,7 @@ function configurePassport(passport) {
 
             const newUser = new User({
                 username,
-                email: email ? email.toLowerCase() : `google_${profile.id}@example.com`,
+                email,
                 googleId: profile.id,
                 authProvider: "google",
                 emailVerified: true

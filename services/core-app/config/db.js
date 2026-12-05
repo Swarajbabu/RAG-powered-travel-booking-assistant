@@ -10,13 +10,17 @@ const connectDB = async (retries = 5, delay = 2000) => {
             await mongoose.connect(dbUrl, {
                 serverSelectionTimeoutMS: 15000,
             });
+            const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+            if (!topology.setName && topology.msg !== "isdbgrid") {
+                await mongoose.disconnect();
+                throw new Error("Reservations and itinerary jobs require a MongoDB replica set or sharded cluster.");
+            }
             logger.info("Connected to MongoDB database.");
             return;
         } catch (err) {
             logger.warn(`MongoDB connection attempt ${attempt}/${retries} failed: ${err.message}`);
             if (attempt === retries) {
-                logger.error("All MongoDB connection attempts exhausted: " + err.message);
-                process.exit(1);
+                throw err;
             }
             logger.info(`Retrying MongoDB connection in ${delay / 1000}s...`);
             await sleep(delay);

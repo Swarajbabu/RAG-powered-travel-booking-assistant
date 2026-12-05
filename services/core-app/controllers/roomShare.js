@@ -1,4 +1,3 @@
-const crypto = require("crypto");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
@@ -6,25 +5,17 @@ const ExpressError = require("../utils/ExpressError");
 const logger = require("../config/logger");
 const { getRazorpayInstance, activeBookingFilter, calculateBookingPricing } = require("../utils/bookingHelpers");
 const { scorePoolCompatibility } = require("../services/companionMatcher");
+const { activePoolFilter, hasReservationConflict, isBookableListing, withListingReservation } = require("../services/reservations");
+const { finalizeRoomSharePayment, hasActiveHold, validSignature } = require("../services/reservationPayments");
 const { buildLocationTree, findInitialSelection } = require("../utils/locationHierarchy");
 
+const { cancelRoomShare } = require("../services/roomShareCancellation");
+const { processRefund } = require("../services/refunds");
 const POOL_PAYMENT_LOCK_TTL_MS = 30 * 60 * 1000;
 const razorpayInstance = getRazorpayInstance();
 
 function escapeRegex(str) {
     return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function activePoolFilter(extra = {}) {
-    const now = new Date();
-    return {
-        ...extra,
-        $or: [
-            { status: "confirmed" },
-            { status: { $in: ["locked", "partially_booked"] }, expiresAt: null },
-            { status: { $in: ["locked", "partially_booked"] }, expiresAt: { $gt: now } }
-        ]
-    };
 }
 
 function getAcceptedParticipants(pool) {
@@ -649,178 +640,156 @@ module.exports.updateParticipantStatus = async (req, res) => {
 
 module.exports.lockPool = async (req, res) => {
     const { poolId } = req.params;
-    const pool = await RoomSharePool.findById(poolId);
-    if (!pool) {
-        throw new ExpressError(404, "Room share pool not found");
-    }
-    if (!pool.initiator.equals(req.user._id)) {
-        req.flash("error", "Only the pool initiator can lock the room share for checkout.");
-        return res.redirect(`/room-shares/${poolId}`);
-    }
-    if (pool.status !== "open") {
-        req.flash("error", "This room-share pool is already locked or closed.");
-        return res.redirect(`/room-shares/${poolId}`);
-    }
-    if (!pool.listing) {
-        req.flash("error", "Please select a specific stay for your destination trip before locking for split payment.");
+    const before = await RoomSharePool.findById(poolId).select("listing initiator");
+    if (!before) throw new ExpressError(404, "Room share pool not found");
+    if (!before.initiator.equals(req.user._id) || !before.listing) {
+        req.flash("error", !before.initiator.equals(req.user._id)
+            ? "Only the pool initiator can lock the room share for checkout."
+            : "Please select a specific stay before locking for split payment.");
         return res.redirect(`/room-shares/${poolId}`);
     }
 
-    const accepted = getAcceptedParticipants(pool);
-    if (accepted.length < 2) {
-        req.flash("error", "Accept at least one travel companion before locking for split payment.");
-        return res.redirect(`/room-shares/${poolId}`);
-    }
+    const error = await withListingReservation(before.listing, async ({ listing, session }) => {
+        const pool = await RoomSharePool.findById(poolId).session(session);
+        if (!pool) throw new ExpressError(404, "Room share pool not found");
+        if (pool.status !== "open" || !pool.listing?.equals(listing._id)) {
+            return "This pool or selected stay changed. Review it before locking again.";
+        }
+        if (!isBookableListing(listing) || !listing.allowRoomSharing) {
+            return "The selected stay is unavailable for room sharing.";
+        }
 
-    const [bookingConflict, poolConflict] = await Promise.all([
-        Booking.findOne(activeBookingFilter({
-            listing: pool.listing,
-            checkIn: { $lt: pool.checkOut },
-            checkOut: { $gt: pool.checkIn }
-        })),
-        RoomSharePool.findOne(activePoolFilter({
-            _id: { $ne: pool._id },
-            listing: pool.listing,
-            checkIn: { $lt: pool.checkOut },
-            checkOut: { $gt: pool.checkIn }
-        }))
-    ]);
+        const accepted = getAcceptedParticipants(pool);
+        if (accepted.length < 2) {
+            return "Accept at least one travel companion before locking for split payment.";
+        }
+        if (await hasReservationConflict({ listingId: listing._id, checkIn: pool.checkIn, checkOut: pool.checkOut, poolId, session })) {
+            return "Dates were reserved elsewhere. Please pick different dates.";
+        }
 
-    if (bookingConflict || poolConflict) {
-        req.flash("error", "Dates were reserved elsewhere. Please pick different dates.");
-        return res.redirect(`/room-shares/${poolId}`);
-    }
-
-    const splitCount = accepted.length;
-    const baseShare = Math.floor(pool.totalPrice / splitCount);
-    const remainder = pool.totalPrice - baseShare * splitCount;
-
-    accepted.forEach((p, idx) => {
-        p.amountDue = baseShare + (idx === 0 ? remainder : 0);
+        const splitCount = accepted.length;
+        const baseShare = Math.floor(pool.totalPrice / splitCount);
+        const remainder = pool.totalPrice - baseShare * splitCount;
+        accepted.forEach((participant, index) => {
+            participant.amountDue = baseShare + (index === 0 ? remainder : 0);
+        });
+        pool.pricePerPerson = Math.ceil(pool.totalPrice / splitCount);
+        pool.status = "locked";
+        pool.expiresAt = new Date(Date.now() + POOL_PAYMENT_LOCK_TTL_MS);
+        await pool.save({ session });
+        return null;
     });
-    pool.pricePerPerson = Math.ceil(pool.totalPrice / splitCount);
-    pool.status = "locked";
-    pool.expiresAt = new Date(Date.now() + POOL_PAYMENT_LOCK_TTL_MS);
 
-    await pool.save();
-    req.flash("success", "Group booking locked! Each member must pay their split share from their own account within 30 minutes to allot the room.");
+    if (error) {
+        req.flash("error", error);
+    } else {
+        req.flash("success", "Group booking locked! Each member must pay their split share from their own account within 30 minutes to allot the room.");
+    }
     res.redirect(`/room-shares/${poolId}`);
 };
 
 module.exports.renderPoolCheckout = async (req, res) => {
     const { poolId } = req.params;
-    const pool = await RoomSharePool.findById(poolId).populate("listing");
-    if (!pool) {
-        throw new ExpressError(404, "Room share pool not found");
-    }
-    if (!["locked", "partially_booked"].includes(pool.status)) {
-        req.flash("error", pool.status === "open"
-            ? "The initiator must lock the pool before payment."
-            : `This pool is ${pool.status}.`);
+    let pool = await RoomSharePool.findById(poolId).populate("listing");
+    if (!pool) throw new ExpressError(404, "Room share pool not found");
+    if (!hasActiveHold(pool, ["locked", "partially_booked"]) || !isBookableListing(pool.listing)) {
+        req.flash("error", "This room-share hold is unavailable for payment.");
         return res.redirect(`/room-shares/${poolId}`);
     }
 
-    const participant = (pool.participants || []).find(
-        (p) => p.user.equals(req.user._id) && p.joinStatus === "accepted"
+    const lookupParticipant = (share) => share?.participants.find(
+        (entry) => entry.user.equals(req.user._id) && entry.joinStatus === "accepted"
     );
-    if (!participant) {
-        req.flash("error", "You are not an accepted participant in this pool.");
-        return res.redirect(`/room-shares/${poolId}`);
-    }
-    if (participant.paymentStatus === "paid") {
-        req.flash("success", "Your split share is already paid.");
+    let participant = lookupParticipant(pool);
+    if (!participant) throw new ExpressError(403, "Not an accepted participant in this pool.");
+    if (participant.paymentStatus !== "unpaid") {
+        req.flash("success", "Your split share payment has already been recorded.");
         return res.redirect(`/room-shares/${poolId}`);
     }
 
-    const options = {
-        amount: participant.amountDue * 100,
-        currency: "INR",
-        receipt: `share_${pool._id.toString().slice(-10)}_${participant._id.toString().slice(-8)}`
-    };
-    const order = await razorpayInstance.orders.create(options);
-    participant.razorpayOrderId = order.id;
-    await pool.save();
+    if (!participant.razorpayOrderId) {
+        let order;
+        try {
+            order = await razorpayInstance.orders.create({
+                amount: Math.round(participant.amountDue * 100),
+                currency: "INR",
+                receipt: `share_${poolId.slice(-10)}_${participant._id.toString().slice(-8)}`
+            });
+        } catch {
+            throw new ExpressError(502, "Split checkout could not create a payment order. Please try again.");
+        }
+        const updated = await RoomSharePool.findOneAndUpdate(
+            {
+                _id: poolId,
+                status: { $in: ["locked", "partially_booked"] },
+                expiresAt: pool.expiresAt,
+                participants: {
+                    $elemMatch: {
+                        _id: participant._id,
+                        joinStatus: "accepted",
+                        paymentStatus: "unpaid",
+                        amountDue: participant.amountDue,
+                        razorpayOrderId: null
+                    }
+                }
+            },
+            { $set: { "participants.$.razorpayOrderId": order.id } },
+            { returnDocument: "after" }
+        ).populate("listing");
+        pool = updated || await RoomSharePool.findById(poolId).populate("listing");
+        participant = lookupParticipant(pool);
+        if (!participant?.razorpayOrderId || participant.paymentStatus !== "unpaid"
+            || !hasActiveHold(pool, ["locked", "partially_booked"]) || !isBookableListing(pool.listing)) {
+            req.flash("error", "The room share changed. Please review it before paying.");
+            return res.redirect(`/room-shares/${poolId}`);
+        }
+    }
 
     res.render("roomShares/checkout.ejs", {
         pool,
         participant,
-        order,
+        order: { id: participant.razorpayOrderId, amount: Math.round(participant.amountDue * 100), currency: "INR" },
         razorpayKeyId: process.env.RAZORPAY_KEY_ID,
-        title: `Split Checkout · ${pool.listing ? pool.listing.title : "Room Share"}`
+        title: `Split Checkout · ${pool.listing.title}`
     });
 };
 
 module.exports.verifyPoolPayment = async (req, res) => {
     const { poolId } = req.params;
-    const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = req.body;
-
+    const { razorpay_payment_id: paymentId, razorpay_order_id: orderId, razorpay_signature: signature } = req.body;
     const pool = await RoomSharePool.findById(poolId);
-    if (!pool) {
-        throw new ExpressError(404, "Room share pool not found");
-    }
-    if (!["locked", "partially_booked"].includes(pool.status)) {
-        req.flash("error", `This room share is currently ${pool.status}.`);
-        return res.redirect(`/room-shares/${poolId}`);
-    }
+    if (!pool) throw new ExpressError(404, "Room share pool not found");
 
-    const participant = (pool.participants || []).find(
-        (p) => p.user.equals(req.user._id) && p.joinStatus === "accepted"
-    );
-    if (!participant) {
-        throw new ExpressError(403, "Not an accepted participant in this pool.");
-    }
-    if (participant.razorpayOrderId && participant.razorpayOrderId !== razorpay_order_id) {
+    const participant = pool.participants.find((entry) => entry.user.equals(req.user._id) && entry.joinStatus === "accepted");
+    if (!participant) throw new ExpressError(403, "Not an accepted participant in this pool.");
+    if (!participant.razorpayOrderId || participant.razorpayOrderId !== orderId) {
         throw new ExpressError(400, "Order ID mismatch during split payment verification.");
     }
-
-    const hmac = crypto.createHmac("sha256", process.env.RAZORPAY_KEY_SECRET);
-    hmac.update(razorpay_order_id + "|" + razorpay_payment_id);
-    const generated = hmac.digest("hex");
-
-    if (generated !== razorpay_signature) {
+    if (typeof paymentId !== "string" || !paymentId || !validSignature(process.env.RAZORPAY_KEY_SECRET, `${orderId}|${paymentId}`, signature)) {
         throw new ExpressError(400, "Split payment signature verification failed.");
     }
+    if (participant.paymentId === paymentId) return res.redirect(`/room-shares/${poolId}`);
 
-    participant.paymentStatus = "paid";
-    participant.paymentId = razorpay_payment_id;
-    participant.razorpayOrderId = razorpay_order_id;
-
-    const accepted = getAcceptedParticipants(pool);
-    const paidCount = accepted.filter((p) => p.paymentStatus === "paid").length;
-    const allPaid = accepted.length >= 2 && paidCount === accepted.length;
-
-    if (allPaid && !pool.booking) {
-        const booking = new Booking({
-            listing: pool.listing,
-            guest: pool.initiator,
-            checkIn: pool.checkIn,
-            checkOut: pool.checkOut,
-            guests: accepted.length,
-            specialRequests: `Shared stay split among ${accepted.length} solo travellers`,
-            basePrice: pool.basePrice,
-            taxAmount: pool.taxAmount,
-            totalPrice: pool.totalPrice,
-            status: "confirmed",
-            paymentId: razorpay_payment_id,
-            razorpayOrderId: razorpay_order_id,
-            isSharedBooking: true,
-            roomSharePool: pool._id
-        });
-        await booking.save();
-        pool.booking = booking._id;
-        pool.status = "confirmed";
-        pool.expiresAt = null;
-    } else if (paidCount >= 1) {
-        pool.status = "partially_booked";
+    let payment;
+    try {
+        payment = await razorpayInstance.payments.fetch(paymentId);
+    } catch {
+        throw new ExpressError(502, "Could not verify the split payment with Razorpay. Check the room share before paying again.");
+    }
+    if (payment?.id !== paymentId || payment.order_id !== orderId) {
+        throw new ExpressError(400, "Payment details do not match the split checkout order.");
     }
 
-    await pool.save();
-    req.flash(
-        "success",
-        allPaid
-            ? "All companions paid! Shared room booking is confirmed and the room is allotted."
-            : `Your split payment of Rs. ${Number(participant.amountDue).toLocaleString("en-IN")} is received! Status: Partially Booked (room not allotted until remaining member pays).`
-    );
+    const result = await finalizeRoomSharePayment(poolId, payment);
+    if (result.status === "confirmed") {
+        req.flash("success", "All companions paid! Shared room booking is confirmed and the room is allotted.");
+    } else if (result.status === "partially_booked") {
+        req.flash("success", "Your share was captured. The room confirms after the other participants pay.");
+    } else if (result.status === "reconciliation") {
+        req.flash("error", "Payment was captured but the room share could not be confirmed. Contact support before paying again.");
+    } else if (result.status !== "already_recorded") {
+        req.flash("error", "Payment capture is pending. Check the room share before paying again.");
+    }
     res.redirect(`/room-shares/${poolId}`);
 };
 
@@ -857,39 +826,18 @@ module.exports.cancelPool = async (req, res) => {
         ? rawReason.slice(0, 500)
         : (isInitiator ? "Cancelled by room-share organizer" : "Cancelled due to companion non-response");
 
-    for (const p of pool.participants) {
-        if (p.paymentStatus === "paid" && p.paymentId) {
-            try {
-                const refund = await razorpayInstance.payments.refund(p.paymentId, {
-                    amount: p.amountDue * 100,
-                    notes: { pool_id: pool._id.toString(), reason: finalReason }
-                });
-                p.paymentStatus = "refunded";
-                p.refundId = refund && refund.id ? refund.id : null;
-            } catch (err) {
-                logger.error(`Split refund failed for participant ${p._id}: ${err.message}`);
-            }
-        }
+    const result = await cancelRoomShare(poolId, { actorId: req.user._id, reason: finalReason });
+    if (result.status === "missing") throw new ExpressError(404, "Room share pool not found");
+    if (result.status !== "cancelled" || result.alreadyClosed) {
+        req.flash("error", "This room share is no longer available for cancellation by your account.");
+        return res.redirect(`/room-shares/${poolId}`);
     }
 
-    if (pool.booking) {
-        await Booking.findByIdAndUpdate(pool.booking, {
-            status: "cancelled",
-            cancellationReason: finalReason,
-            cancelledBy: req.user._id,
-            cancelledAt: new Date()
-        });
-    }
-
-    pool.status = "cancelled";
-    pool.cancellationReason = finalReason;
-    pool.cancelledBy = req.user._id;
-    pool.cancelledAt = new Date();
-    pool.expiresAt = null;
-    await pool.save();
-
-    req.flash("success", `Room-share request cancelled (${finalReason}) and any paid shares have been refunded.`);
-    res.redirect(req.get("Referrer") && req.get("Referrer").includes("/bookings") ? "/bookings" : `/room-shares/${poolId}`);
+    for (const paymentId of result.refundIds) await processRefund(razorpayInstance, paymentId);
+    req.flash("success", result.refundIds.length
+        ? "Room share cancelled. Check your payment summary for refund status."
+        : "Room share cancelled.");
+    res.redirect(req.get("Referrer")?.includes("/bookings") ? "/bookings" : `/room-shares/${poolId}`);
 };
 
 module.exports.getMessagesJson = async (req, res) => {

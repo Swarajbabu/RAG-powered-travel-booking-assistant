@@ -1,1 +1,1 @@
-web: node app.js
+web: npm --prefix services/core-app start

@@ -409,7 +409,7 @@
   </div>
 <% } %>
 
-<script id="showStaysData" type="application/json"><%- JSON.stringify({ tree: locationTree || { states: [], citiesByState: {}, stays: [] }, initial: initialStaySelection || {} }) %></script>
+<script id="showStaysData" type="application/json"><%- JSON.stringify({ tree: locationTree || { states: [], citiesByState: {}, stays: [] }, initial: initialStaySelection || {} }).replace(/</g, '\\u003c') %></script>
 <script src="/js/cascadingLocationSelect.js"></script>
 <script>
   document.addEventListener("DOMContentLoaded", function () {

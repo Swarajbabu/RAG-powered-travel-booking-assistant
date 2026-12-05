@@ -1,8 +1,56 @@
+const { randomUUID } = require("node:crypto");
 const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
 const ExpressError = require("../utils/ExpressError");
 
 const ALLOWED_STAGE_STATUSES = new Set(["running", "completed", "partial", "unavailable"]);
 const JOB_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_GENERATION_ATTEMPTS = 3;
+
+async function claimGenerationJob(jobId) {
+    const now = new Date();
+    const timeout = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS, 10) || 120000;
+    const leaseUntil = new Date(now.getTime() + Math.max(timeout + 60000, 120000));
+    const defaults = new ItineraryGenerationJob();
+    const filter = {
+        status: { $in: ["queued", "running"] },
+        $and: [
+            { $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }] },
+            { $or: [{ attempts: { $lt: MAX_GENERATION_ATTEMPTS } }, { attempts: { $exists: false } }] }
+        ]
+    };
+    if (jobId) filter._id = jobId;
+
+    return ItineraryGenerationJob.findOneAndUpdate(filter, {
+        $set: {
+            status: "running",
+            attemptId: randomUUID(),
+            leaseUntil,
+            progressPercent: 0,
+            currentStage: "request_validation",
+            stages: defaults.stages,
+            orchestration: defaults.orchestration,
+            errorMessage: ""
+        },
+        $inc: { attempts: 1, __v: 1 }
+    }, { sort: { createdAt: 1 }, returnDocument: "after" });
+}
+
+function closeExhaustedGenerationJobs() {
+    const now = new Date();
+    return ItineraryGenerationJob.updateMany({
+        status: "running",
+        attempts: { $gte: MAX_GENERATION_ATTEMPTS },
+        leaseUntil: { $lte: now }
+    }, {
+        $set: {
+            status: "failed",
+            leaseUntil: null,
+            errorMessage: "This generation was interrupted. Please start a new itinerary.",
+            expiresAt: new Date(now.getTime() + JOB_RETENTION_MS)
+        },
+        $inc: { __v: 1 }
+    });
+}
 
 function serializeGenerationJob(job) {
     return {
@@ -26,7 +74,7 @@ function serializeGenerationJob(job) {
     };
 }
 
-async function updateGenerationProgress(jobId, progress) {
+async function saveGenerationProgress(jobId, progress, attemptId) {
     const { stage, status, progressPercent, message, durationMs, orchestration } = progress;
     const job = await ItineraryGenerationJob.findById(jobId);
     if (!job) {
@@ -50,6 +98,10 @@ async function updateGenerationProgress(jobId, progress) {
     if (["completed", "failed"].includes(job.status)) {
         return serializeGenerationJob(job);
     }
+    if ((job.attemptId || attemptId) && (job.attemptId !== attemptId || job.leaseUntil <= new Date())) {
+        throw new ExpressError(409, "This generation attempt is no longer active.");
+    }
+    if (stageUpdate.progressPercent > progressPercent) return serializeGenerationJob(job);
 
     const isStaleRegression = progressPercent < job.progressPercent;
     job.status = "running";
@@ -73,8 +125,19 @@ async function updateGenerationProgress(jobId, progress) {
     return serializeGenerationJob(job);
 }
 
+async function updateGenerationProgress(jobId, progress, attemptId) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            return await saveGenerationProgress(jobId, progress, attemptId);
+        } catch (error) {
+            if (error.name !== "VersionError" || attempt === 2) throw error;
+        }
+    }
+}
+
 async function markGenerationJobFailed(job, message) {
     job.status = "failed";
+    job.leaseUntil = null;
     job.errorMessage = message;
     const currentStage = job.stages.find((stage) => stage.key === job.currentStage);
     if (currentStage) {
@@ -88,6 +151,8 @@ async function markGenerationJobFailed(job, message) {
 
 module.exports = {
     JOB_RETENTION_MS,
+    claimGenerationJob,
+    closeExhaustedGenerationJobs,
     markGenerationJobFailed,
     serializeGenerationJob,
     updateGenerationProgress

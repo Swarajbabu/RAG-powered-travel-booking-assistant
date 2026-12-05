@@ -10,6 +10,10 @@ const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
 const AuditLog = require("../models/auditLog");
 const { cloudinary } = require("../cloudconfig.js");
 const logger = require("../config/logger");
+const RefundRequest = require("../models/refundRequest");
+const { cancelBooking } = require("../services/bookingCancellation");
+const { cancelRoomShare } = require("../services/roomShareCancellation");
+const { removeUnreservedListing } = require("../services/reservations");
 
 const PAGE_LIMIT = 15;
 
@@ -386,17 +390,14 @@ module.exports.deleteListing = async (req, res) => {
     const { id } = req.params;
     if (!ensureValidId(id, req, res, "/admin/listings")) return;
 
-    const activeConfirmedBooking = await Booking.exists({
-        listing: id,
-        status: "confirmed",
-        checkOut: { $gte: new Date() }
-    });
-    if (activeConfirmedBooking) {
-        req.flash("error", "Cannot delete a stay with active or upcoming confirmed bookings. Cancel those bookings first.");
+    let deleted;
+    try {
+        deleted = await removeUnreservedListing(id);
+    } catch (err) {
+        if (err.statusCode !== 409) throw err;
+        req.flash("error", err.message);
         return res.redirect("/admin/listings");
     }
-
-    const deleted = await Listing.findByIdAndDelete(id);
     if (!deleted) {
         req.flash("error", "Listing not found.");
         return res.redirect("/admin/listings");
@@ -478,32 +479,26 @@ module.exports.updateBookingStatus = async (req, res) => {
     if (!ensureValidId(id, req, res, "/admin/bookings")) return;
 
     const { status, cancellationReason } = req.body;
-    const booking = await Booking.findById(id);
-    if (!booking) {
-        req.flash("error", "Booking not found.");
+    if (status !== "cancelled") {
+        req.flash("error", "Pending and confirmed states are set by the reservation and payment flow.");
+        return res.redirect("/admin/bookings");
+    }
+    const reason = String(cancellationReason || "Cancelled by platform administrator").trim();
+    const result = await cancelBooking(id, { actor: req.user._id, reason, administrator: true });
+    if (result.status === "shared") {
+        req.flash("error", "Close this booking through its room-share pool.");
+        return res.redirect("/admin/community");
+    }
+    if (result.status !== "cancelled" || result.alreadyClosed) {
+        req.flash("error", result.alreadyClosed ? "Booking is already cancelled." : "Booking not found.");
         return res.redirect("/admin/bookings");
     }
 
-    const previousStatus = booking.status;
-    booking.status = status;
-    if (status === "cancelled") {
-        booking.cancelledBy = req.user._id;
-        booking.cancelledAt = new Date();
-        booking.cancellationReason = String(cancellationReason || "Cancelled by platform administrator").trim();
-        if (booking.paymentId && booking.refundStatus === "not_applicable") {
-            booking.refundStatus = "pending";
-        }
-    }
-    await booking.save();
-
-    await recordAudit(req, "booking.status_updated", "Booking", booking._id, cancellationReason, {
-        previousStatus,
-        nextStatus: status,
-        refundStatus: booking.refundStatus
+    await recordAudit(req, "booking.status_updated", "Booking", id, reason, {
+        previousStatus: result.previousStatus, nextStatus: status, refundStatus: result.refundId ? "pending" : "not_applicable"
     });
-
-    req.flash("success", `Booking status updated to ${status}.`);
-    return res.redirect(req.get("Referrer") || "/admin/bookings");
+    req.flash("success", result.refundId ? "Booking cancelled and refund queued." : "Booking cancelled.");
+    return res.redirect("/admin/bookings");
 };
 
 module.exports.updateBookingRefund = async (req, res) => {
@@ -511,25 +506,41 @@ module.exports.updateBookingRefund = async (req, res) => {
     if (!ensureValidId(id, req, res, "/admin/bookings")) return;
 
     const { refundStatus, refundId, reason } = req.body;
-    const booking = await Booking.findById(id);
-    if (!booking) {
-        req.flash("error", "Booking not found.");
-        return res.redirect("/admin/bookings");
-    }
+    const result = await mongoose.connection.transaction(async (session) => {
+        const booking = await Booking.findById(id).session(session);
+        if (!booking || booking.status !== "cancelled" || booking.isSharedBooking) {
+            return { error: "Refunds can only be recorded against cancelled individual bookings." };
+        }
+        if (refundStatus === "processed" && !refundId && !booking.refundId) {
+            return { error: "An issued refund requires its provider reference." };
+        }
+        const payment = booking.paymentId ? await RefundRequest.findById(booking.paymentId).session(session) : null;
+        if (payment?.leaseUntil && payment.leaseUntil > new Date()) {
+            return { error: "A refund attempt is in progress. Please check again shortly." };
+        }
 
-    const previousRefundStatus = booking.refundStatus;
-    booking.refundStatus = refundStatus;
-    if (refundId) booking.refundId = String(refundId).trim();
-    await booking.save();
-
-    await recordAudit(req, "booking.refund_updated", "Booking", booking._id, reason, {
-        previousRefundStatus,
-        nextRefundStatus: refundStatus,
-        refundId: booking.refundId || null
+        const previousRefundStatus = booking.refundStatus;
+        booking.refundStatus = refundStatus;
+        if (refundId) booking.refundId = String(refundId).trim();
+        await booking.save({ session });
+        if (payment && refundStatus !== "not_applicable") {
+            payment.set({ status: refundStatus, providerRefundId: booking.refundId });
+            await payment.save({ session });
+        }
+        return { previousRefundStatus, refundId: booking.refundId };
     });
 
+    if (result.error) {
+        req.flash("error", result.error);
+        return res.redirect("/admin/bookings");
+    }
+    await recordAudit(req, "booking.refund_updated", "Booking", id, reason, {
+        previousRefundStatus: result.previousRefundStatus,
+        nextRefundStatus: refundStatus,
+        refundId: result.refundId || null
+    });
     req.flash("success", `Refund state updated to ${refundStatus}.`);
-    return res.redirect(req.get("Referrer") || "/admin/bookings");
+    return res.redirect("/admin/bookings");
 };
 
 module.exports.renderReviews = async (req, res) => {
@@ -629,20 +640,17 @@ module.exports.closeRoomShare = async (req, res) => {
     const { id } = req.params;
     if (!ensureValidId(id, req, res, "/admin/community")) return;
 
-    const pool = await RoomSharePool.findById(id);
-    if (!pool) {
-        req.flash("error", "Room-share pool not found.");
+    const reason = req.body?.reason || "Closed by platform administrator";
+    const result = await cancelRoomShare(id, { actorId: req.user._id, reason, administrator: true });
+    if (result.status !== "cancelled" || result.alreadyClosed) {
+        req.flash("error", result.alreadyClosed ? "Room-share pool is already closed." : "Room-share pool not found.");
         return res.redirect("/admin/community");
     }
 
-    pool.status = "cancelled";
-    await pool.save();
-
-    await recordAudit(req, "room_share.closed", "RoomSharePool", pool._id, req.body?.reason || "", {
-        destination: pool.destination || pool.city || ""
+    await recordAudit(req, "room_share.closed", "RoomSharePool", id, reason, {
+        previousStatus: result.previousStatus, refundsQueued: result.refundIds.length
     });
-
-    req.flash("success", "Room-share pool closed.");
+    req.flash("success", result.refundIds.length ? "Room-share pool closed and refunds queued." : "Room-share pool closed.");
     return res.redirect("/admin/community");
 };
 

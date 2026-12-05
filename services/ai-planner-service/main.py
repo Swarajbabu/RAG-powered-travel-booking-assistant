@@ -2,14 +2,14 @@ import logging
 import re
 from urllib.parse import urlparse
 from datetime import date, time
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 import httpx
 
 try:
-    from .app.config import PLANNER_SERVICE_SECRET
+    from .app.config import PLANNER_PROGRESS_CALLBACK_URL, PLANNER_SERVICE_SECRET
     from .app.media import PLACEHOLDER_IMAGE_URL, build_directions_url
     from .app.planner import (
         PlannerOutputError,
@@ -17,7 +17,7 @@ try:
         generate_itinerary,
     )
 except ImportError:
-    from app.config import PLANNER_SERVICE_SECRET
+    from app.config import PLANNER_PROGRESS_CALLBACK_URL, PLANNER_SERVICE_SECRET
     from app.media import PLACEHOLDER_IMAGE_URL, build_directions_url
     from app.planner import PlannerOutputError, PlannerProviderError, generate_itinerary
 
@@ -303,6 +303,7 @@ async def create_plan(
     x_service_secret: str | None = Header(default=None),
     x_progress_callback_url: str | None = Header(default=None),
     x_progress_job_id: str | None = Header(default=None),
+    x_progress_attempt_id: Annotated[str | None, Header()] = None,
 ):
     verify_service_secret(x_service_secret)
     if bool(x_progress_callback_url) != bool(x_progress_job_id):
@@ -311,7 +312,9 @@ async def create_plan(
             detail="Both progress callback headers must be provided together.",
         )
     if x_progress_callback_url:
-        callback = urlparse(x_progress_callback_url)
+        if not PLANNER_PROGRESS_CALLBACK_URL or x_progress_callback_url != PLANNER_PROGRESS_CALLBACK_URL:
+            raise HTTPException(status_code=400, detail="Progress callback URL is not configured for this service.")
+        callback = urlparse(PLANNER_PROGRESS_CALLBACK_URL)
         if (
             callback.scheme not in {"http", "https"}
             or not callback.netloc
@@ -335,9 +338,12 @@ async def create_plan(
                 async def report_progress(progress: dict) -> None:
                     try:
                         response = await progress_client.post(
-                            x_progress_callback_url,
+                            PLANNER_PROGRESS_CALLBACK_URL,
                             headers={"X-Service-Secret": PLANNER_SERVICE_SECRET},
-                            json={"jobId": x_progress_job_id, **progress},
+                            json={
+                                **progress, "jobId": x_progress_job_id,
+                                **({"attemptId": x_progress_attempt_id} if x_progress_attempt_id else {}),
+                            },
                         )
                         response.raise_for_status()
                     except (httpx.HTTPError, ValueError) as error:

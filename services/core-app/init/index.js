@@ -7,11 +7,20 @@ const Review = require("../models/review");
 const Booking = require("../models/booking");
 const logger = require("../config/logger");
 
-const mongodb_url = process.env.MONGODB_ATLAS;
-
 const initDB = async () => {
+    const seedUri = process.env.SEED_MONGODB_URI;
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    if (process.env.NODE_ENV === "production" || !seedUri || seedUri === process.env.MONGODB_ATLAS || !adminPassword?.trim()) {
+        logger.error("Demo seed requires a separate SEED_MONGODB_URI and ADMIN_PASSWORD outside production.");
+        process.exitCode = 1;
+        return;
+    }
+
     try {
-        await mongoose.connect(mongodb_url);
+        await mongoose.connect(seedUri, { dbName: "wanderlust_demo" });
+        if (mongoose.connection.name !== "wanderlust_demo") {
+            throw new Error("Unexpected demo database name.");
+        }
         logger.info("Connected to MongoDB for initialization: " + mongoose.connection.name);
 
         // 1. Wipe all existing data in the database
@@ -50,7 +59,7 @@ const initDB = async () => {
             role: "admin",
             status: "active"
         });
-        const registeredAdmin = await User.register(adminUser, process.env.ADMIN_PASSWORD || "AdminPass@2026");
+        const registeredAdmin = await User.register(adminUser, adminPassword);
         logger.info(`Created Admin user: ${registeredAdmin.username} (ID: ${registeredAdmin._id})`);
 
         // 4. Map the host user's ID to all listings and ensure schema compliance

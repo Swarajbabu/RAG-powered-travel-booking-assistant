@@ -1,4 +1,4 @@
-async function generate(request, { jobId } = {}) {
+async function generate(request, { jobId, attemptId } = {}) {
     const serviceUrl = process.env.PLANNER_SERVICE_URL;
     const serviceSecret = process.env.PLANNER_SERVICE_SECRET;
     if (!serviceUrl || !serviceSecret) {
@@ -36,6 +36,7 @@ async function generate(request, { jobId } = {}) {
         }
         headers["X-Progress-Callback-URL"] = parsedCallbackUrl.toString();
         headers["X-Progress-Job-Id"] = jobId;
+        if (attemptId) headers["X-Progress-Attempt-Id"] = attemptId;
     }
 
     const controller = new AbortController();

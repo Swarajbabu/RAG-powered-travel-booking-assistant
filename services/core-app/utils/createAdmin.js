@@ -2,9 +2,8 @@
  * Idempotent CLI utility to create or promote a Wanderlust administrator without wiping existing data.
  *
  * Usage (from services/core-app):
- *   node utils/createAdmin.js
- * Or with custom env vars:
- *   $env:ADMIN_USERNAME="my_admin"; $env:ADMIN_EMAIL="admin@example.com"; $env:ADMIN_PASSWORD="StrongPassword123!"; node utils/createAdmin.js
+ *   Set ADMIN_USERNAME and ADMIN_EMAIL, then run node utils/createAdmin.js.
+ *   A new account also requires ADMIN_PASSWORD.
  */
 require("dotenv").config({ path: require("path").resolve(__dirname, "../../../.env") });
 const mongoose = require("mongoose");
@@ -18,13 +17,18 @@ async function upsertAdmin() {
         process.exit(1);
     }
 
-    const username = (process.env.ADMIN_USERNAME || "wanderlust_admin").trim();
-    const email = (process.env.ADMIN_EMAIL || "admin@wanderlust.com").trim().toLowerCase();
-    const password = process.env.ADMIN_PASSWORD || "AdminPass@2026";
+    const username = process.env.ADMIN_USERNAME?.trim();
+    const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    const password = process.env.ADMIN_PASSWORD;
+    if (!username || !email) {
+        console.error("Set ADMIN_USERNAME and ADMIN_EMAIL explicitly.");
+        process.exitCode = 1;
+        return;
+    }
 
     try {
         await mongoose.connect(mongoUrl);
-        let admin = await User.findOne({ $or: [{ username }, { email }] });
+        let admin = await User.findOne({ username, email });
 
         if (admin) {
             admin.role = "admin";
@@ -38,6 +42,9 @@ async function upsertAdmin() {
             logger.info(`Promoted/updated existing admin user '${admin.username}' (${admin.email}).`);
             console.log(`Admin ready: username="${admin.username}", email="${admin.email}"`);
         } else {
+            if (!password?.trim()) {
+                throw new Error("Set ADMIN_PASSWORD when creating a new admin.");
+            }
             const newAdmin = new User({
                 username,
                 email,

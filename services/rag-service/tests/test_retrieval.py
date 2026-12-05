@@ -49,3 +49,13 @@ def test_retrieve_chunks_deduplicates_repeated_text():
     chunks = retrieve_chunks(collection, [0.1] * 384)
 
     assert len(chunks) == 1
+
+
+def test_retrieve_chunks_preserves_distinct_text_after_shared_prefix():
+    prefix = "Shared policy context. " * 18
+    collection = MockCollection([
+        {"text": prefix + "Individual reservations", "score": 0.8},
+        {"text": prefix + "Shared reservations", "score": 0.8},
+    ])
+
+    assert len(retrieve_chunks(collection, [0.1] * 384)) == 2
