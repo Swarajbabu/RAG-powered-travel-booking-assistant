@@ -1,8 +1,10 @@
 import asyncio
 import json
 import math
+import re
 import sys
-from datetime import time
+from datetime import datetime, time, timezone
+from email.utils import parsedate_to_datetime
 from itertools import groupby
 from math import ceil
 from typing import Awaitable, Callable, Literal
@@ -11,7 +13,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from .config import GROQ_API_KEY, GROQ_MODEL, MAP_TOKEN
+from .config import GEMINI_API_KEY, GEMINI_MODEL, GROQ_API_KEY, GROQ_MODEL, MAP_TOKEN
 from .media import build_directions_url, placeholder_image, resolve_image
 from .orchestrator import (
     DiscoveryCandidate,
@@ -24,15 +26,61 @@ MAX_IMAGE_LOOKUPS_PER_PLAN = 24
 TRANSITION_BUFFER_MINS = 20
 RELAXED_PACE_MAX_WORKLOAD = 65
 BALANCED_PACE_MAX_WORKLOAD = 80
-GROQ_REQUEST_RETRIES = 1
-GROQ_RETRYABLE_HTTP_STATUSES = {429, 502, 503, 504}
+GROQ_RATE_LIMIT_RETRIES = 2
+GROQ_TRANSIENT_RETRIES = 2
+GROQ_RETRYABLE_HTTP_STATUSES = {429, 500, 502, 503, 504}
 ATTRACTION_OUTPUT_TOKENS_PER_STOP = 800
 ATTRACTION_OUTPUT_TOKEN_ALLOWANCE = 2048
+PLACE_RESEARCH_OUTPUT_TOKEN_LIMIT = 6000
 MEDIA_CONCURRENCY = 3
 
 
+def _retry_after_seconds(response: httpx.Response) -> float | None:
+    """Read Groq's retry window from standard or rate-limit reset headers/body."""
+    retry_after = response.headers.get("retry-after", "").strip()
+    if retry_after:
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            try:
+                retry_at = parsedate_to_datetime(retry_after)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+    reset = response.headers.get("x-ratelimit-reset-tokens", "").strip()
+    if reset:
+        matches = re.findall(r"(\d+(?:\.\d+)?)(ms|s|m)", reset, flags=re.IGNORECASE)
+        if matches:
+            scales = {"ms": 0.001, "s": 1.0, "m": 60.0}
+            return sum(float(value) * scales[unit.lower()] for value, unit in matches)
+
+    try:
+        payload = response.json()
+        error = payload.get("error", {})
+        message = error.get("message", "") if isinstance(error, dict) else ""
+    except (AttributeError, TypeError, ValueError):
+        message = ""
+    match = re.search(
+        r"(?:try again in|retry after)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|seconds?|m|minutes?)",
+        message,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return None
+    value, unit = match.groups()
+    unit = unit.lower()
+    scale = 0.001 if unit.startswith("ms") or unit.startswith("millisecond") else 60.0 if unit.startswith("m") else 1.0
+    return float(value) * scale
+
+
 class PlannerProviderError(Exception):
-    pass
+    def __init__(self, message: str, *, status_code: int | None = None, retry_after: float | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
 
 
 class PlannerOutputError(Exception):
@@ -118,6 +166,14 @@ class AgentBatch(BaseModel):
     items: list[dict]
 
 
+class AgentItems(list):
+    """Validated agent items with the provider that produced them."""
+
+    def __init__(self, items: list[dict], provider: str):
+        super().__init__(items)
+        self.provider = provider
+
+
 def _strict_response_schema(schema: dict) -> dict:
     definitions = schema.get("$defs", {})
 
@@ -172,6 +228,85 @@ def _parse_agent_items(
     return parsed[:expected_count]
 
 
+async def _call_gemini_agent(
+    client: httpx.AsyncClient,
+    role: str,
+    prompt: str,
+    expected_count: int,
+    item_type: type[BaseModel],
+    max_output_tokens: int,
+) -> AgentItems:
+    if not GEMINI_API_KEY:
+        raise PlannerProviderError("No alternate recommendation provider is configured.")
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{quote(GEMINI_MODEL, safe='')}:generateContent"
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": max_output_tokens,
+            "responseMimeType": "application/json",
+        },
+    }
+    transient_retries = 0
+    while True:
+        try:
+            response = await client.post(
+                url,
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+                json=payload,
+            )
+            if response.status_code >= 400:
+                retry_after = _retry_after_seconds(response)
+                retryable = response.status_code in {408, 429, 500, 502, 503, 504}
+                if retryable and transient_retries < 1 and (retry_after is None or retry_after <= 20):
+                    transient_retries += 1
+                    await asyncio.sleep(retry_after if retry_after is not None else 1.0)
+                    continue
+                raise PlannerProviderError(
+                    f"The alternate {role} recommendation provider returned HTTP {response.status_code}.",
+                    status_code=response.status_code,
+                    retry_after=retry_after,
+                )
+            try:
+                data = response.json()
+                candidates = data.get("candidates", [])
+                candidate = candidates[0] if candidates and isinstance(candidates[0], dict) else {}
+                finish_reason = candidate.get("finishReason")
+                parts = candidate.get("content", {}).get("parts", [])
+                text = "\n".join(
+                    part.get("text", "")
+                    for part in parts
+                    if isinstance(part, dict)
+                    and isinstance(part.get("text"), str)
+                    and not part.get("thought")
+                ).strip()
+            except (AttributeError, IndexError, TypeError, ValueError) as error:
+                raise PlannerOutputError(f"The alternate {role} recommendation provider returned invalid data.") from error
+            if finish_reason == "MAX_TOKENS":
+                raise PlannerOutputError(f"The alternate {role} recommendation provider returned an incomplete response.")
+            if not text:
+                raise PlannerOutputError(f"The alternate {role} recommendation provider returned no results.")
+            try:
+                items = _extract_batch_items(text)
+                if len(items) != expected_count:
+                    raise PlannerOutputError(
+                        f"The alternate {role} recommendation provider returned {len(items)} of {expected_count} required items."
+                    )
+                _parse_agent_items(role, items, expected_count, item_type)
+            except (json.JSONDecodeError, ValidationError) as error:
+                raise PlannerOutputError(f"The alternate {role} recommendation provider returned invalid structured data.") from error
+            return AgentItems(items, "gemini")
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.TimeoutException, httpx.RequestError) as error:
+            if transient_retries < 1:
+                transient_retries += 1
+                await asyncio.sleep(0.5)
+                continue
+            raise PlannerProviderError(
+                f"The alternate {role} recommendation provider could not complete the request."
+            ) from error
+
+
 def build_day_counts(request) -> list[int]:
     capacity = max(1, int(request.hoursPerDay / 1.5))
     if request.countMode == "auto":
@@ -214,8 +349,8 @@ async def _call_agent(
     expected_count: int,
     item_type: type[BaseModel],
 ) -> list[dict]:
-    if not GROQ_API_KEY:
-        raise PlannerProviderError("GROQ_API_KEY is not configured.")
+    if not GROQ_API_KEY and not GEMINI_API_KEY:
+        raise PlannerProviderError("GROQ_API_KEY and GEMINI_API_KEY are not configured.")
 
     response_schema = {
         "type": "object",
@@ -252,11 +387,21 @@ async def _call_agent(
         f"Return exactly {expected_count} items.\n"
         f"Travel request data: {request_data}"
     )
-    max_output_tokens = (
-        ATTRACTION_OUTPUT_TOKEN_ALLOWANCE + expected_count * ATTRACTION_OUTPUT_TOKENS_PER_STOP
-        if item_type in (EnrichedAttraction, PlaceResearchPayload)
-        else min(8192, max(1200 if item_type is DiscoveryCandidate else 512, expected_count * 340))
-    )
+    prompt += f"\nRequired response schema: {json.dumps(response_schema, ensure_ascii=True)}"
+    if item_type is PlaceResearchPayload:
+        # This schema contains several nested recommendation lists. The old
+        # 2,848-token cap was too close to the normal structured response size
+        # for a reasoning model, causing deterministic `finish_reason=length`
+        # failures that retries could never fix.
+        max_output_tokens = PLACE_RESEARCH_OUTPUT_TOKEN_LIMIT
+    elif item_type is EnrichedAttraction:
+        max_output_tokens = ATTRACTION_OUTPUT_TOKEN_ALLOWANCE + expected_count * ATTRACTION_OUTPUT_TOKENS_PER_STOP
+    else:
+        max_output_tokens = min(8192, max(1200 if item_type is DiscoveryCandidate else 512, expected_count * 340))
+    if not GROQ_API_KEY:
+        return await _call_gemini_agent(
+            client, role, prompt, expected_count, item_type, max_output_tokens
+        )
     body = {
         "model": GROQ_MODEL,
         "messages": [{"role": "user", "content": prompt}],
@@ -268,7 +413,10 @@ async def _call_agent(
             "json_schema": {"name": "recommendations", "strict": True, "schema": response_schema},
         },
     }
-    for attempt in range(GROQ_REQUEST_RETRIES + 1):
+    schema_fallback_used = False
+    rate_limit_retries = 0
+    transient_retries = 0
+    while True:
         try:
             response = await client.post(
                 "https://api.groq.com/openai/v1/chat/completions",
@@ -278,6 +426,7 @@ async def _call_agent(
             response.raise_for_status()
             break
         except httpx.HTTPStatusError as error:
+            retry_after = _retry_after_seconds(error.response)
             if error.response.status_code == 400:
                 try:
                     error_obj = error.response.json().get("error", {})
@@ -294,7 +443,8 @@ async def _call_agent(
                             return recovered_items[:expected_count]
                         except (json.JSONDecodeError, ValidationError, PlannerOutputError):
                             pass
-                    if attempt < GROQ_REQUEST_RETRIES:
+                    if not schema_fallback_used:
+                        schema_fallback_used = True
                         body["messages"][0]["content"] += (
                             "\nThe previous response did not match the schema. "
                             "Check every required field and item count, including every nested recommendation. "
@@ -303,30 +453,74 @@ async def _call_agent(
                         body["reasoning_effort"] = "medium"
                         body["response_format"] = {"type": "json_object"}
                         continue
+                    if GEMINI_API_KEY:
+                        return await _call_gemini_agent(
+                            client, role, prompt, expected_count, item_type, max_output_tokens
+                        )
                     raise PlannerOutputError(
                         f"Groq could not generate complete {role} recommendations. Please try again."
                     ) from error
             if (
-                error.response.status_code in GROQ_RETRYABLE_HTTP_STATUSES
-                and attempt < GROQ_REQUEST_RETRIES
+                error.response.status_code == 429
+                and rate_limit_retries < GROQ_RATE_LIMIT_RETRIES
             ):
-                await asyncio.sleep(1)
+                delay = retry_after if retry_after is not None else min(2 ** rate_limit_retries, 30)
+                if delay > 30 and GEMINI_API_KEY:
+                    return await _call_gemini_agent(
+                        client, role, prompt, expected_count, item_type, max_output_tokens
+                    )
+                rate_limit_retries += 1
+                await asyncio.sleep(min(max(0.0, delay), 30))
                 continue
+            if (
+                error.response.status_code in GROQ_RETRYABLE_HTTP_STATUSES - {429}
+                and transient_retries < GROQ_TRANSIENT_RETRIES
+            ):
+                transient_retries += 1
+                await asyncio.sleep(min(2 ** (transient_retries - 1), 4))
+                continue
+            if GEMINI_API_KEY:
+                return await _call_gemini_agent(
+                    client, role, prompt, expected_count, item_type, max_output_tokens
+                )
             raise PlannerProviderError(
-                f"The {role} recommendation agent returned HTTP {error.response.status_code}."
+                f"The {role} recommendation agent returned HTTP {error.response.status_code}.",
+                status_code=error.response.status_code,
+                retry_after=retry_after,
             ) from error
         except (httpx.ConnectError, httpx.ConnectTimeout) as error:
-            if attempt < GROQ_REQUEST_RETRIES:
-                await asyncio.sleep(0.5)
+            if transient_retries < GROQ_TRANSIENT_RETRIES:
+                transient_retries += 1
+                await asyncio.sleep(0.5 * (2 ** (transient_retries - 1)))
                 continue
+            if GEMINI_API_KEY:
+                return await _call_gemini_agent(
+                    client, role, prompt, expected_count, item_type, max_output_tokens
+                )
             raise PlannerProviderError(
                 f"The {role} recommendation agent could not connect to Groq after retrying."
             ) from error
         except httpx.TimeoutException as error:
+            if transient_retries < GROQ_TRANSIENT_RETRIES:
+                transient_retries += 1
+                await asyncio.sleep(0.5 * (2 ** (transient_retries - 1)))
+                continue
+            if GEMINI_API_KEY:
+                return await _call_gemini_agent(
+                    client, role, prompt, expected_count, item_type, max_output_tokens
+                )
             raise PlannerProviderError(
                 f"The {role} recommendation agent timed out while waiting for Groq. Please try again."
             ) from error
         except httpx.RequestError as error:
+            if transient_retries < GROQ_TRANSIENT_RETRIES:
+                transient_retries += 1
+                await asyncio.sleep(0.5 * (2 ** (transient_retries - 1)))
+                continue
+            if GEMINI_API_KEY:
+                return await _call_gemini_agent(
+                    client, role, prompt, expected_count, item_type, max_output_tokens
+                )
             raise PlannerProviderError(
                 f"The {role} recommendation agent request failed before a response. Please try again."
             ) from error
@@ -337,16 +531,46 @@ async def _call_agent(
         finish_reason = choice.get("finish_reason")
         text = choice.get("message", {}).get("content")
     except (AttributeError, IndexError, TypeError, ValueError) as error:
+        if GEMINI_API_KEY:
+            return await _call_gemini_agent(
+                client, role, prompt, expected_count, item_type, max_output_tokens
+            )
         raise PlannerOutputError(f"The {role} recommendation agent returned an invalid response.") from error
     if finish_reason == "length":
-        raise PlannerOutputError(f"Groq reached its output limit while generating {role} recommendations.")
+        if GEMINI_API_KEY:
+            return await _call_gemini_agent(
+                client, role, prompt, expected_count, item_type, max_output_tokens
+            )
+        raise PlannerOutputError(
+            f"Groq reached the {max_output_tokens}-token output limit while generating {role} recommendations."
+        )
     if not isinstance(text, str) or not text.strip():
+        if GEMINI_API_KEY:
+            return await _call_gemini_agent(
+                client, role, prompt, expected_count, item_type, max_output_tokens
+            )
         raise PlannerOutputError(f"The {role} recommendation agent returned no results.")
 
     try:
-        return _extract_batch_items(text)
+        items = _extract_batch_items(text)
+        if len(items) != expected_count:
+            raise PlannerOutputError(
+                f"The {role} recommendation agent returned {len(items)} of {expected_count} required items."
+            )
+        _parse_agent_items(role, items, expected_count, item_type)
+        return AgentItems(items, "groq")
     except (json.JSONDecodeError, ValidationError) as error:
+        if GEMINI_API_KEY:
+            return await _call_gemini_agent(
+                client, role, prompt, expected_count, item_type, max_output_tokens
+            )
         raise PlannerOutputError(f"The {role} recommendation agent returned invalid JSON.") from error
+    except PlannerOutputError:
+        if GEMINI_API_KEY:
+            return await _call_gemini_agent(
+                client, role, prompt, expected_count, item_type, max_output_tokens
+            )
+        raise
 
 
 async def _geocode(

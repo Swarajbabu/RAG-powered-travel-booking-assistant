@@ -36,6 +36,7 @@ router.get("/itineraries/new", isLoggedIn, wrapAsync(itineraryController.renderP
 router.post("/itineraries/generate", isLoggedIn, itineraryLimiter, validateItineraryRequest, wrapAsync(itineraryController.generateItinerary));
 router.get("/itineraries/generation/:jobId", isLoggedIn, wrapAsync(itineraryController.showGenerationProgress));
 router.get("/itineraries/generation/:jobId/status", isLoggedIn, wrapAsync(itineraryController.getGenerationStatus));
+router.post("/itineraries/generation/:jobId/retry", isLoggedIn, itineraryLimiter, wrapAsync(itineraryController.retryGeneration));
 router.get("/itineraries/generation/:jobId/events", isLoggedIn, wrapAsync(itineraryController.streamGenerationProgress));
 router.get("/itineraries/resolve-image", isLoggedIn, resolveImageLimiter, wrapAsync(itineraryController.resolveCardImage));
 router.get("/itineraries/:id", isLoggedIn, wrapAsync(itineraryController.showItinerary));

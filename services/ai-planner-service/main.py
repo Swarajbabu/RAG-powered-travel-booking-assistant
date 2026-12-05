@@ -247,7 +247,7 @@ class PlanResponse(BaseModel):
     dailyBudget: float | None
     foodPreference: str = ""
     startingArea: str = ""
-    sourceProvider: Literal["groq"]
+    sourceProvider: Literal["groq", "gemini", "groq+gemini"]
     generatedContentNotice: str
     weatherStatus: Literal["unavailable", "not_checked", "checked"] = "unavailable"
     itineraryCheck: ItineraryCheckResponse

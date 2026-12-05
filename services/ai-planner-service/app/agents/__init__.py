@@ -9,6 +9,7 @@ from .place_research_agent import (
     GROQ_CALL_CONCURRENCY,
     WORKER_POOL_CONCURRENCY,
     create_research_tasks,
+    get_incomplete_task_ids,
     run_worker_pool,
 )
 from .requirement_agent import build_travel_profile
@@ -40,6 +41,7 @@ __all__ = [
     "discover_candidates",
     "ensure_minimum_candidates",
     "generate_raw_meals",
+    "get_incomplete_task_ids",
     "organize_meals_by_day",
     "resolve_all_images",
     "run_dedupe_and_self_correction_loop",

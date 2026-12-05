@@ -14,6 +14,8 @@ Interactions:
 
 import asyncio
 import json
+import logging
+import random
 from typing import Any, Awaitable, Callable
 
 import httpx
@@ -25,6 +27,7 @@ from .schemas import PlaceResearchPayload
 
 WORKER_POOL_CONCURRENCY = 3
 GROQ_CALL_CONCURRENCY = 2
+logger = logging.getLogger(__name__)
 
 
 def create_research_tasks(
@@ -74,6 +77,7 @@ async def research_single_place(
     task: ResearchTaskState,
     worker_id: str,
     exclude_names: list[str] | None = None,
+    on_retry: Callable[[ResearchTaskState], Awaitable[None]] | None = None,
 ) -> None:
     """Research a single place independently with bounded retries and error isolation."""
     task.worker_id = worker_id
@@ -90,6 +94,7 @@ async def research_single_place(
         "dailyBudget": profile.daily_budget,
         "excludeAlreadyRecommendedNames": exclude_names or [],
     }, ensure_ascii=True)
+    last_error_type = "UnknownError"
 
     while task.retry_count <= state.max_worker_retries:
         try:
@@ -102,6 +107,7 @@ async def research_single_place(
                     1,
                     PlaceResearchPayload,
                 )
+            state.source_providers.add(getattr(raw, "provider", "groq"))
             if not raw:
                 raise ValueError("Empty place research response")
             validated = PlaceResearchPayload.model_validate(raw[0])
@@ -111,11 +117,37 @@ async def research_single_place(
             return
         except Exception as exc:  # isolate individual worker failure without aborting siblings
             last_error = str(exc)
+            last_error_type = type(exc).__name__
             task.retry_count += 1
             task.error_reason = last_error
-            if task.retry_count <= state.max_worker_retries and ("429" in last_error or "503" in last_error):
-                await asyncio.sleep(1.5 * task.retry_count)
+            if task.retry_count > state.max_worker_retries:
+                break
+
+            status_code = getattr(exc, "status_code", None)
+            retryable_status = status_code in {408, 429, 500, 502, 503, 504} or any(
+                marker in last_error
+                for marker in ("408", "429", "500", "502", "503", "504", "timeout", "timed out", "connect")
+            )
+            is_output_error = isinstance(exc, planner_mod.PlannerOutputError)
+            if isinstance(exc, planner_mod.PlannerProviderError) and not retryable_status:
+                break
+            task.status = "retrying"
+            if on_retry is not None:
+                await on_retry(task)
+            if retryable_status:
+                retry_after = getattr(exc, "retry_after", None)
+                delay = retry_after if retry_after is not None else min(2 ** (task.retry_count - 1), 8)
+                await asyncio.sleep(min(max(delay, 0), 60) + random.uniform(0, 0.5))
+            elif is_output_error or isinstance(exc, ValueError):
+                await asyncio.sleep((0.25 * task.retry_count) + random.uniform(0, 0.25))
     task.status = "failed"
+    logger.error(
+        "Place research failed for %s after %s attempts (%s): %s",
+        task.place_name,
+        task.retry_count,
+        last_error_type,
+        task.error_reason[:300],
+    )
 
 
 async def run_worker_pool(
@@ -127,12 +159,18 @@ async def run_worker_pool(
     task_ids: list[str],
     report_progress: Callable[..., Awaitable[None]],
     exclude_names: list[str] | None = None,
+    progress_start: int = 16,
+    progress_end: int = 43,
 ) -> None:
     """Place Research Worker Pool Agent: execute research tasks concurrently across bounded workers."""
     queue: asyncio.Queue[str] = asyncio.Queue()
     for tid in task_ids:
         queue.put_nowait(tid)
     total_tasks = len(state.research_tasks)
+
+    def progress_for(completed: int) -> int:
+        progress_span = max(0, progress_end - progress_start)
+        return min(progress_end, progress_start + round((completed / max(1, total_tasks)) * progress_span))
 
     async def worker_loop(worker_idx: int) -> None:
         worker_id = f"worker-{worker_idx}"
@@ -149,7 +187,7 @@ async def run_worker_pool(
             await report_progress(
                 "place_meal_recommendations",
                 "running",
-                min(42, 16 + round((start_counters["completedPlaces"] / max(1, total_tasks)) * 24)),
+                progress_for(start_counters["completedPlaces"]),
                 f"Researching Place {task.order} (Day {task.day_number}): {task.place_name}",
                 orchestration={
                     "phaseLabel": f"Researching {task.place_name}",
@@ -157,6 +195,21 @@ async def run_worker_pool(
                     **start_counters,
                 },
             )
+
+            async def report_retry(retrying_task: ResearchTaskState) -> None:
+                retry_counters = state.task_counters()
+                await report_progress(
+                    "place_meal_recommendations",
+                    "running",
+                    progress_for(retry_counters["completedPlaces"]),
+                    f"Retrying research for {retrying_task.place_name} (attempt {retrying_task.retry_count + 1}).",
+                    orchestration={
+                        "phaseLabel": f"Retrying {retrying_task.place_name}",
+                        "activeAgents": build_worker_agents(retry_counters),
+                        **retry_counters,
+                    },
+                )
+
             await research_single_place(
                 client,
                 planner_mod,
@@ -166,6 +219,7 @@ async def run_worker_pool(
                 task,
                 worker_id,
                 exclude_names=exclude_names,
+                on_retry=report_retry,
             )
             done_counters = state.task_counters()
             done_agents = build_worker_agents(done_counters) or [{
@@ -177,7 +231,7 @@ async def run_worker_pool(
             await report_progress(
                 "place_meal_recommendations",
                 "running",
-                min(43, 17 + round((done_counters["completedPlaces"] / max(1, total_tasks)) * 25)),
+                progress_for(done_counters["completedPlaces"]),
                 f"Researched {done_counters['completedPlaces']} of {done_counters['totalPlaces']} places",
                 orchestration={
                     "phaseLabel": f"Researched {done_counters['completedPlaces']} / {done_counters['totalPlaces']} places",

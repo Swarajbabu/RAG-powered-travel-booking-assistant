@@ -91,6 +91,23 @@ function getItineraryDocument(job, plan) {
     };
 }
 
+function validatePlannerResult(job, plan) {
+    const expectedDays = Number(job.plannerRequest.days);
+    if (!plan || typeof plan !== "object" || !Array.isArray(plan.dayPlans) ||
+        plan.days !== expectedDays || plan.dayPlans.length !== expectedDays ||
+        plan.dayPlans.some((day, index) => day.dayNumber !== index + 1 || !Array.isArray(day.stops) || day.stops.length === 0)) {
+        throw new Error("Planner returned an incomplete itinerary.");
+    }
+
+    const research = plan.orchestrationMeta?.researchTasks;
+    if (research && (
+        research.failedPlaces > 0 || research.runningPlaces > 0 || research.pendingPlaces > 0 ||
+        research.completedPlaces !== research.totalPlaces
+    )) {
+        throw new Error("Planner returned before all place research tasks completed.");
+    }
+}
+
 function isValidPlannerProgressSecret(receivedSecret) {
     const expectedSecret = process.env.PLANNER_SERVICE_SECRET;
     if (!expectedSecret || typeof receivedSecret !== "string") {
@@ -212,6 +229,7 @@ async function processGenerationJob(requestedJobId) {
 
         job = await ItineraryGenerationJob.findOne(activeAttempt);
         if (!job) return;
+        validatePlannerResult(job, plannerResult.plan);
         fillItineraryPhotos(plannerResult.plan);
         await enrichItineraryOnlineImages(plannerResult.plan, { maxLookups: 12, timeoutMs: 4500 });
         await applyPlannerTraceFallback(job, plannerResult.plan);
@@ -234,8 +252,24 @@ async function processGenerationJob(requestedJobId) {
         await mongoose.connection.transaction(async (session) => {
             const current = await ItineraryGenerationJob.findOne({ ...activeAttempt, leaseUntil: { $gt: new Date() } }).session(session);
             if (!current) return;
+            const unfinishedStage = current.stages.find((stage) =>
+                stage.key !== "saving_itinerary" &&
+                !["completed", "partial", "unavailable"].includes(stage.status)
+            );
+            if (unfinishedStage) {
+                throw new Error(`Planner stage ${unfinishedStage.key} did not reach a terminal state.`);
+            }
             const [itinerary] = await TripItinerary.create([getItineraryDocument(current, plannerResult.plan)], { session });
             const savingStage = current.stages.find((stage) => stage.key === "saving_itinerary");
+            const researchStage = current.stages.find((stage) => stage.key === "place_meal_recommendations");
+            if (researchStage) {
+                researchStage.set({
+                    status: "completed",
+                    progressPercent: 100,
+                    message: "All selected places were researched successfully.",
+                    updatedAt: new Date()
+                });
+            }
             savingStage.set({
                 status: "completed",
                 progressPercent: 100,
@@ -250,6 +284,7 @@ async function processGenerationJob(requestedJobId) {
                 leaseUntil: null,
                 orchestration: {
                     ...(current.orchestration || {}),
+                    ...(plannerResult.plan.orchestrationMeta?.researchTasks || {}),
                     phaseLabel: "Itinerary ready",
                     activeAgents: [{
                         id: "persistence_agent",
@@ -583,6 +618,25 @@ module.exports.getGenerationStatus = async (req, res) => {
     }
     res.set("Cache-Control", "no-store");
     return res.json(serializeGenerationJob(job));
+};
+
+module.exports.retryGeneration = async (req, res) => {
+    const original = await findOwnedGenerationJob(req);
+    if (!original) {
+        throw new ExpressError(404, "Itinerary generation job not found.");
+    }
+    if (serializeGenerationJob(original).status !== "failed") {
+        throw new ExpressError(409, "Only an unsuccessful itinerary generation can be retried.");
+    }
+
+    const retry = await ItineraryGenerationJob.create({
+        user: original.user,
+        booking: original.booking,
+        listing: original.listing,
+        plannerRequest: original.plannerRequest
+    });
+    setImmediate(kickGenerationWorker, retry._id.toString());
+    return res.redirect(`/itineraries/generation/${retry._id}`);
 };
 
 module.exports.streamGenerationProgress = async (req, res) => {

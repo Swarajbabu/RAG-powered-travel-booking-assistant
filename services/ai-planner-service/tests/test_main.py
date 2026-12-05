@@ -23,6 +23,7 @@ from app.planner import (
     _schedule_stops,
     build_day_counts,
 )
+from app.agents.schemas import PlaceResearchPayload
 
 
 VALID_REQUEST = {
@@ -35,6 +36,11 @@ VALID_REQUEST = {
     "pace": "auto",
     "travelMode": "walking",
 }
+
+
+@pytest.fixture(autouse=True)
+def disable_external_gemini_fallback(monkeypatch):
+    monkeypatch.setattr(planner, "GEMINI_API_KEY", None)
 
 
 def test_directions_urls_use_mapbox_coordinate_order_and_search_fallback():
@@ -549,6 +555,7 @@ def test_attractions_budget_and_truncated_response(monkeypatch, stop_count, mini
 
 def test_agent_provider_http_status_is_reported(monkeypatch):
     monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(planner, "GROQ_RATE_LIMIT_RETRIES", 0)
 
     def rate_limited_response(request):
         assert request.url.path == "/openai/v1/chat/completions"
@@ -571,6 +578,90 @@ def test_agent_provider_http_status_is_reported(monkeypatch):
         anyio.run(call_rate_limited_agent)
 
     assert str(error.value) == "The food recommendation agent returned HTTP 429."
+
+
+def test_agent_retries_rate_limit_until_provider_window_clears(monkeypatch):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
+    attempts = 0
+
+    def recover_after_rate_limit(request):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(429, headers={"retry-after": "0"})
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps({"items": [{"name": "Local food"}]})}}]},
+        )
+
+    async def call_food_agent():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(recover_after_rate_limit)) as client:
+            return await planner._call_agent(
+                client, "food", "Recommend local food.", "{}", 1, planner.FoodRecommendation
+            )
+
+    items = anyio.run(call_food_agent)
+    assert attempts == 2
+    assert items[0]["name"] == "Local food"
+
+
+def test_agent_switches_to_gemini_when_groq_rate_limit_window_is_long(monkeypatch):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setattr(planner, "GEMINI_API_KEY", "test-gemini-key")
+    groq_calls = 0
+    gemini_calls = 0
+
+    def providers(request):
+        nonlocal groq_calls, gemini_calls
+        if request.url.host == "api.groq.com":
+            groq_calls += 1
+            return httpx.Response(429, headers={"retry-after": "120"})
+        assert request.url.host == "generativelanguage.googleapis.com"
+        assert request.headers["x-goog-api-key"] == "test-gemini-key"
+        gemini_calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "content": {"parts": [{"text": json.dumps({"items": [{"name": "Local food"}]})}]}
+                }]
+            },
+        )
+
+    async def call_food_agent():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(providers)) as client:
+            return await planner._call_agent(
+                client, "food", "Recommend local food.", "{}", 1, planner.FoodRecommendation
+            )
+
+    items = anyio.run(call_food_agent)
+    assert groq_calls == 1
+    assert gemini_calls == 1
+    assert items[0]["name"] == "Local food"
+    assert items.provider == "gemini"
+
+
+def test_gemini_fallback_rejects_incomplete_structured_output(monkeypatch):
+    monkeypatch.setattr(planner, "GEMINI_API_KEY", "test-gemini-key")
+
+    def incomplete_gemini_response(request):
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "content": {"parts": [{"text": json.dumps({"items": []})}]}
+                }]
+            },
+        )
+
+    async def call_gemini_directly():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(incomplete_gemini_response)) as client:
+            return await planner._call_gemini_agent(
+                client, "food", "Recommend local food.", 1, planner.FoodRecommendation, 512
+            )
+
+    with pytest.raises(PlannerOutputError, match="returned 0 of 1 required items"):
+        anyio.run(call_gemini_directly)
 
 
 @pytest.mark.parametrize("failure", ["connection", 503, "invalid_output"])
@@ -615,7 +706,7 @@ def test_agent_retries_transient_provider_failures(monkeypatch, failure):
     assert items[0]["name"] == "Local food"
 
 
-def test_agent_timeout_is_reported_without_repeating_the_request(monkeypatch):
+def test_agent_timeout_is_reported_after_bounded_retries(monkeypatch):
     monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
     attempts = 0
 
@@ -640,7 +731,7 @@ def test_agent_timeout_is_reported_without_repeating_the_request(monkeypatch):
     with pytest.raises(PlannerProviderError) as error:
         anyio.run(call_food_agent)
 
-    assert attempts == 1
+    assert attempts == planner.GROQ_TRANSIENT_RETRIES + 1
     assert str(error.value) == (
         "The food recommendation agent timed out while waiting for Groq. Please try again."
     )
@@ -1109,6 +1200,54 @@ def test_agent_switches_to_json_object_on_retry_and_unwraps_named_list(monkeypat
     assert items[0]["name"] == "Ramen alley"
 
 
+def test_place_research_has_enough_output_budget_for_nested_complete_results(monkeypatch):
+    monkeypatch.setattr(planner, "GROQ_API_KEY", "test-key")
+    observed = {}
+
+    def handler(request):
+        body = json.loads(request.content)
+        observed["max_completion_tokens"] = body["max_completion_tokens"]
+        return httpx.Response(200, json={
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {"content": json.dumps({"items": [{
+                    "foods": [{"name": "Local breakfast"}, {"name": "Regional snack"}],
+                    "photoSpots": [{"name": "River overlook"}],
+                    "shoppingItems": [{"name": "Craft market"}],
+                    "estimatedCostRange": {"lowInr": 100, "highInr": 250},
+                }]})},
+            }]
+        })
+
+    async def call_place_research():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await planner._call_agent(
+                client,
+                "place_research",
+                "Research one place.",
+                "{}",
+                1,
+                PlaceResearchPayload,
+            )
+
+    result = anyio.run(call_place_research)
+    assert observed["max_completion_tokens"] == planner.PLACE_RESEARCH_OUTPUT_TOKEN_LIMIT
+    assert len(result[0]["foods"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("headers", "body", "expected"),
+    [
+        ({"retry-after": "2.5"}, {}, 2.5),
+        ({"x-ratelimit-reset-tokens": "1m2.5s"}, {}, 62.5),
+        ({}, {"error": {"message": "Rate limited. Please try again in 750ms."}}, 0.75),
+    ],
+)
+def test_groq_retry_delay_uses_provider_retry_window(headers, body, expected):
+    response = httpx.Response(429, headers=headers, json=body)
+    assert planner._retry_after_seconds(response) == pytest.approx(expected)
+
+
 
 def _build_multi_agent_mock(monkeypatch, *, fail_place=None, duplicate_food_once=False, img_counter_start=0):
     monkeypatch.setattr(planner, "MAP_TOKEN", None)
@@ -1280,7 +1419,12 @@ def test_6_and_9_duplicate_detection_triggers_backward_and_forward_correction(mo
         "countMode": "total",
         "totalPlaces": 2,
     })
-    result = anyio.run(planner.generate_itinerary, req)
+    progress_events = []
+
+    async def capture_progress(event):
+        progress_events.append(event)
+
+    result = anyio.run(planner.generate_itinerary, req, capture_progress)
     assert result["orchestrationMeta"]["backtrackCount"] >= 1
     assert result["orchestrationMeta"]["duplicateCorrections"] >= 1
     # Affected place was sent back to research while sibling stop completed in 1 pass
@@ -1292,6 +1436,12 @@ def test_6_and_9_duplicate_detection_triggers_backward_and_forward_correction(mo
         for f in s["foods"]
     ]
     assert len(all_foods) == len(set(all_foods))
+    research_stage_events = [
+        event for event in progress_events
+        if event["stage"] == "place_meal_recommendations"
+    ]
+    assert research_stage_events[-1]["status"] == "completed"
+    assert research_stage_events[-1]["progressPercent"] == 92
 
 
 def test_7_image_research_openverse_wikipedia_uniqueness_and_accessibility():
@@ -1330,8 +1480,8 @@ def test_7_image_research_openverse_wikipedia_uniqueness_and_accessibility():
     assert ok is True and bad is False
 
 
-def test_8_worker_failure_preserves_successful_sibling_tasks(monkeypatch):
-    _build_multi_agent_mock(monkeypatch, fail_place="Place 1")
+def test_8_worker_failure_prevents_partial_plan_success(monkeypatch):
+    research_calls = _build_multi_agent_mock(monkeypatch, fail_place="Place 1")
     req = main.PlanRequest.model_validate({
         **VALID_REQUEST,
         "days": 1,
@@ -1339,14 +1489,9 @@ def test_8_worker_failure_preserves_successful_sibling_tasks(monkeypatch):
         "countMode": "total",
         "totalPlaces": 3,
     })
-    result = anyio.run(planner.generate_itinerary, req)
-    tasks_summary = result["orchestrationMeta"]["researchTasks"]
-    assert tasks_summary["completedPlaces"] == 2
-    assert tasks_summary["failedPlaces"] == 1
-    stops_by_name = {s["name"]: s for s in result["dayPlans"][0]["stops"]}
-    assert stops_by_name["Place 1"]["researchStatus"] == "failed"
-    assert sum(1 for s in stops_by_name.values() if s["researchStatus"] == "completed") == 2
-    assert any("incomplete for: Place 1" in w for w in result["warnings"])
+    with pytest.raises(PlannerOutputError, match="Place research did not complete for every selected stop: Place 1"):
+        anyio.run(planner.generate_itinerary, req)
+    assert research_calls["Place 1"] == 5
 
 
 def test_10_incomplete_research_category_reprocesses_only_affected_task(monkeypatch):

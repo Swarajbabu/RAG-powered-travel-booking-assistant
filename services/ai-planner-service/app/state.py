@@ -156,11 +156,12 @@ class OrchestratorState(BaseModel):
     duplicate_corrections: int = 0
     backtrack_count: int = 0
     max_backtracks: int = 2
-    max_worker_retries: int = 2
+    max_worker_retries: int = 4
     current_phase: str = "init"
     checkpoints: list[OrchestrationCheckpoint] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     agent_trace: list[dict[str, Any]] = Field(default_factory=list)
+    source_providers: set[str] = Field(default_factory=set)
     history: list[str] = Field(default_factory=list)
 
     def snapshot_checkpoint(self, phase: str, elapsed_ms: int, note: str = "") -> None:

@@ -4,6 +4,7 @@ jest.mock("../models/itineraryGenerationJob", () => ({
 
 const ItineraryGenerationJob = require("../models/itineraryGenerationJob");
 const {
+    markGenerationJobFailed,
     serializeGenerationJob,
     updateGenerationProgress
 } = require("../services/itineraryGenerationJobs");
@@ -84,7 +85,69 @@ describe("itinerary generation job progress", () => {
         const job = createJob();
         job.status = "completed";
         job.itinerary = { toString: () => "itinerary-id" };
+        job.stages[0].status = "completed";
 
         expect(serializeGenerationJob(job).itineraryUrl).toBe("/itineraries/itinerary-id");
+        expect(serializeGenerationJob(job).status).toBe("completed");
+    });
+
+    test("does not serialize a completed job with unfinished agents as successful", () => {
+        const job = createJob();
+        job.status = "completed";
+        job.itinerary = { toString: () => "itinerary-id" };
+        job.orchestration = {
+            totalPlaces: 8,
+            completedPlaces: 1,
+            failedPlaces: 7,
+            pendingPlaces: 0,
+            runningPlaces: 0
+        };
+
+        const status = serializeGenerationJob(job);
+        expect(status.status).toBe("failed");
+        expect(status.itineraryUrl).toBeNull();
+        expect(status.errorMessage).toMatch(/incomplete progress data/);
+    });
+
+    test("does not leave a running stage visible after generation has failed", () => {
+        const job = createJob();
+        job.status = "failed";
+        job.currentStage = "place_meal_recommendations";
+        job.errorMessage = "Itinerary generation took too long. Please try again.";
+        job.stages[0].status = "running";
+
+        const status = serializeGenerationJob(job);
+        expect(status.status).toBe("failed");
+        expect(status.stages[0]).toMatchObject({
+            status: "failed",
+            message: job.errorMessage
+        });
+    });
+
+    test("persists all active stages as failed when the job stops", async () => {
+        const job = createJob();
+        job.status = "running";
+        job.currentStage = "place_meal_recommendations";
+        job.stages[0].status = "running";
+        job.stages.push({
+            key: "image_enrichment",
+            status: "running",
+            message: "Resolving images.",
+            updatedAt: null
+        });
+        job.stages.push({
+            key: "schedule_and_estimate_costs",
+            status: "pending",
+            message: "",
+            updatedAt: null
+        });
+
+        await markGenerationJobFailed(job, "Generation timed out.");
+
+        expect(job.status).toBe("failed");
+        expect(job.stages.map((stage) => stage.status)).toEqual(["failed", "failed", "pending"]);
+        expect(job.stages[0].message).toBe("Generation timed out.");
+        expect(job.stages[1].message).toBe("Generation stopped before this stage completed.");
+        expect(job.save).toHaveBeenCalledTimes(1);
     });
 });

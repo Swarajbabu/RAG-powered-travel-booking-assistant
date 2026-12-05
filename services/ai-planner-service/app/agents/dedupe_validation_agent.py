@@ -78,6 +78,7 @@ async def run_dedupe_and_self_correction_loop(
         meal_fix_needed = False
         image_retry_needed = False
         replaced_place_tasks: list[str] = []
+        correction_progress_start = 78 + ((state.backtrack_count - 1) * 5)
 
         for issue in dupe_issues:
             if issue.kind == "place":
@@ -101,6 +102,9 @@ async def run_dedupe_and_self_correction_loop(
                             if normalize_entity_key(fc.name) not in selected_keys:
                                 state.candidates.append(fc)
                                 unused_candidates.append(fc)
+                                provider = fc.source_provider.split("+")[-1]
+                                if provider in {"groq", "gemini"}:
+                                    state.source_providers.add(provider)
                     if unused_candidates:
                         replacement = unused_candidates.pop(0)
                         selected_keys.add(normalize_entity_key(replacement.name))
@@ -143,6 +147,8 @@ async def run_dedupe_and_self_correction_loop(
                 replaced_place_tasks,
                 report_progress,
                 exclude_names=global_used_names,
+                progress_start=correction_progress_start + 1,
+                progress_end=correction_progress_start + 4,
             )
 
         if meal_fix_needed:
@@ -150,6 +156,7 @@ async def run_dedupe_and_self_correction_loop(
                 fresh_meals_raw = await generate_raw_meals(
                     client, planner_mod, request_json, profile.days, retry_distinct=True
                 )
+                state.source_providers.add(getattr(fresh_meals_raw, "provider", "groq"))
                 fresh_meals, candidate_meals_by_day = organize_meals_by_day(
                     planner_mod, fresh_meals_raw, profile.days, strict=False
                 )
@@ -179,6 +186,8 @@ async def run_dedupe_and_self_correction_loop(
                 list(retryable_incomplete_ids),
                 report_progress,
                 exclude_names=global_used_names,
+                progress_start=correction_progress_start + (5 if replaced_place_tasks else 1),
+                progress_end=correction_progress_start + (8 if replaced_place_tasks else 4),
             )
 
         if replaced_place_tasks or retryable_incomplete_ids or meal_fix_needed or image_retry_needed:
@@ -210,6 +219,8 @@ async def run_dedupe_and_self_correction_loop(
                     groq_sem,
                     incomplete_ids,
                     report_progress,
+                    progress_start=correction_progress_start + 1,
+                    progress_end=correction_progress_start + 4,
                 )
             break
 

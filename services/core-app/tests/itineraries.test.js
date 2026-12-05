@@ -145,6 +145,39 @@ describe("Saved itineraries and planner routes", () => {
         expect(otherStatus.status).toBe(404);
     });
 
+    test("retrying a failed generation reuses its saved trip request and remains owner-only", async () => {
+        const plannerRequest = {
+            destination: "Varanasi, India",
+            days: 3,
+            countMode: "total",
+            totalPlaces: 8,
+            interests: ["Heritage", "Food"]
+        };
+        const failedJob = await ItineraryGenerationJob.create({
+            user: travellerUser._id,
+            booking: null,
+            listing: manaliListing._id,
+            plannerRequest,
+            status: "failed",
+            errorMessage: "Place research did not finish."
+        });
+
+        const retryResponse = await request(app)
+            .post(`/itineraries/generation/${failedJob._id}/retry`)
+            .set("Cookie", travellerCookie);
+        expect(retryResponse.status).toBe(302);
+        expect(retryResponse.headers.location).toMatch(/^\/itineraries\/generation\//);
+        const retryId = retryResponse.headers.location.split("/").pop();
+        const retryJob = await ItineraryGenerationJob.findById(retryId);
+        expect(retryJob.plannerRequest).toEqual(plannerRequest);
+        expect(retryJob.user.toString()).toBe(travellerUser._id.toString());
+
+        const denied = await request(app)
+            .post(`/itineraries/generation/${failedJob._id}/retry`)
+            .set("Cookie", otherCookie);
+        expect(denied.status).toBe(404);
+    });
+
     test("planner progress callbacks update orchestration activeAgents for the status API", async () => {
         const originalPlannerSecret = process.env.PLANNER_SERVICE_SECRET;
         process.env.PLANNER_SERVICE_SECRET = "test-planner-secret";
@@ -264,11 +297,35 @@ describe("Saved itineraries and planner routes", () => {
                 durationMs: 16,
                 message: "Generated and validated one attraction."
             }, {
+                stage: "meal_recommendations",
+                status: "completed",
+                source: "groq",
+                durationMs: 8,
+                message: "Generated meal ideas."
+            }, {
+                stage: "map_and_route_estimates",
+                status: "completed",
+                source: "mapbox",
+                durationMs: 5,
+                message: "Routes were estimated."
+            }, {
                 stage: "image_enrichment",
-                status: "partial",
+                status: "completed",
                 source: "wikimedia_commons",
                 durationMs: 10,
-                message: "Some photos were unavailable."
+                message: "Images were resolved."
+            }, {
+                stage: "schedule_and_itinerary_checks",
+                status: "completed",
+                source: "orchestrator",
+                durationMs: 12,
+                message: "Schedule validation passed."
+            }, {
+                stage: "daily_cost_estimates",
+                status: "completed",
+                source: "core",
+                durationMs: 1,
+                message: "Cost estimates were generated."
             }],
             sourceProvider: "groq",
             generatedContentNotice: "AI-generated suggestions; verify details before visiting.",

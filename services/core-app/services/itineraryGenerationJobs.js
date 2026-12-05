@@ -8,7 +8,7 @@ const MAX_GENERATION_ATTEMPTS = 3;
 
 async function claimGenerationJob(jobId) {
     const now = new Date();
-    const timeout = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS, 10) || 120000;
+    const timeout = Number.parseInt(process.env.PLANNER_REQUEST_TIMEOUT_MS, 10) || 600000;
     const leaseUntil = new Date(now.getTime() + Math.max(timeout + 60000, 120000));
     const defaults = new ItineraryGenerationJob();
     const filter = {
@@ -37,30 +37,50 @@ async function claimGenerationJob(jobId) {
 
 function closeExhaustedGenerationJobs() {
     const now = new Date();
-    return ItineraryGenerationJob.updateMany({
+    return ItineraryGenerationJob.find({
         status: "running",
         attempts: { $gte: MAX_GENERATION_ATTEMPTS },
         leaseUntil: { $lte: now }
-    }, {
-        $set: {
-            status: "failed",
-            leaseUntil: null,
-            errorMessage: "This generation was interrupted. Please start a new itinerary.",
-            expiresAt: new Date(now.getTime() + JOB_RETENTION_MS)
-        },
-        $inc: { __v: 1 }
+    }).then(async (jobs) => {
+        await Promise.all(jobs.map((job) => markGenerationJobFailed(
+            job,
+            "This generation was interrupted. Please start a new itinerary."
+        )));
+        return { modifiedCount: jobs.length };
     });
 }
 
 function serializeGenerationJob(job) {
+    const orchestration = job.orchestration || {};
+    const stages = job.stages || [];
+    const researchCountMismatch = Number(orchestration.totalPlaces) > 0 &&
+        Number(orchestration.completedPlaces || 0) !== Number(orchestration.totalPlaces);
+    const invalidCompletedSnapshot = job.status === "completed" && (
+        !job.itinerary || stages.some((stage) => !["completed", "partial", "unavailable"].includes(stage.status)) ||
+        Number(orchestration.failedPlaces || 0) > 0 || Number(orchestration.pendingPlaces || 0) > 0 ||
+        Number(orchestration.runningPlaces || 0) > 0 || researchCountMismatch
+    );
+    const status = invalidCompletedSnapshot ? "failed" : job.status;
+    const safeStages = stages.map((stage) => {
+        if (status !== "failed" || stage.status !== "running") return stage;
+        return {
+            ...stage,
+            status: "failed",
+            message: stage.key === job.currentStage
+                ? (job.errorMessage || "Generation stopped before this stage completed.")
+                : "Generation stopped before this stage completed."
+        };
+    });
     return {
         id: job._id.toString(),
         destination: job.plannerRequest.destination,
-        status: job.status,
+        status,
         progressPercent: job.progressPercent,
         currentStage: job.currentStage,
-        orchestration: job.orchestration || null,
-        stages: job.stages.map((stage) => ({
+        orchestration: invalidCompletedSnapshot
+            ? { ...orchestration, phaseLabel: "Completion check failed" }
+            : job.orchestration || null,
+        stages: safeStages.map((stage) => ({
             key: stage.key,
             title: stage.title,
             status: stage.status,
@@ -68,8 +88,10 @@ function serializeGenerationJob(job) {
             message: stage.message,
             durationMs: stage.durationMs
         })),
-        itineraryUrl: job.itinerary ? `/itineraries/${job.itinerary}` : null,
-        errorMessage: job.errorMessage,
+        itineraryUrl: job.itinerary && !invalidCompletedSnapshot ? `/itineraries/${job.itinerary}` : null,
+        errorMessage: invalidCompletedSnapshot
+            ? "The generation ended with incomplete progress data. Please try again."
+            : job.errorMessage,
         updatedAt: job.updatedAt
     };
 }
@@ -150,6 +172,14 @@ async function markGenerationJobFailed(job, message) {
             currentStage.status = "failed";
             currentStage.message = safeMessage;
             currentStage.updatedAt = new Date();
+        }
+        for (const stage of target.stages) {
+            if (stage.status !== "running") continue;
+            stage.status = "failed";
+            stage.message = stage.key === target.currentStage
+                ? safeMessage
+                : "Generation stopped before this stage completed.";
+            stage.updatedAt = new Date();
         }
         target.expiresAt = new Date(Date.now() + JOB_RETENTION_MS);
         try {

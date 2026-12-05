@@ -92,7 +92,10 @@ async def discover_candidates(
                 entry_fee_high_inr=cand.estimatedCostRange.highInr,
                 tips=cand.tips,
                 popularity_score=max(0.4, 1.0 - (idx * 0.02)),
-                source_provider="mapbox+groq" if coords else "groq",
+                source_provider=(
+                    f"mapbox+{getattr(raw_candidates, 'provider', 'groq')}"
+                    if coords else getattr(raw_candidates, "provider", "groq")
+                ),
             )
         )
     return deduped

@@ -36,7 +36,7 @@
     >
       <span style="width: <%= job.progressPercent %>%"></span>
     </div>
-    <p class="wl-generation-progress__percent"><span data-progress-percent><%= job.progressPercent %></span>% complete</p>
+    <p class="wl-generation-progress__percent"><span data-progress-percent><%= job.progressPercent %></span>% <span data-progress-label>complete</span></p>
     <% const orch = job.orchestration || {}; %>
     <% const initialAgents = Array.isArray(orch.activeAgents) && orch.activeAgents.length ? orch.activeAgents : [{ id: "planner", name: "Multi-Agent Planner", detail: orch.phaseLabel || "Initializing agents", status: "running" }]; %>
     <div class="d-flex flex-wrap gap-2 small text-muted mb-2" data-worker-telemetry aria-live="polite">
@@ -76,9 +76,12 @@
     <div class="wl-generation-error" data-generation-error role="alert" hidden>
       <h2>Could not finish this itinerary</h2>
       <p data-generation-error-message></p>
-      <a href="/itineraries/new">Try again</a>
+      <form method="post" action="/itineraries/generation/<%= job.id %>/retry">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-link p-0">Retry this itinerary</button>
+      </form>
     </div>
     <a class="wl-generation-result-link" data-generation-result hidden>Open your itinerary</a>
   </section>
 </div>
-<script src="/js/itinerary-progress.js" defer></script>
+<script src="/js/itinerary-progress.js?v=3" defer></script>

@@ -7,6 +7,7 @@
     const spinnerElement = root.querySelector("[data-generation-spinner]");
     const progressElement = root.querySelector("[data-generation-progress]");
     const percentElement = root.querySelector("[data-progress-percent]");
+    const progressLabel = root.querySelector("[data-progress-label]");
     const errorPanel = root.querySelector("[data-generation-error]");
     const errorMessage = root.querySelector("[data-generation-error-message]");
     const resultLink = root.querySelector("[data-generation-result]");
@@ -72,15 +73,37 @@
         progressElement.querySelector("span").style.width = `${progress}%`;
         percentElement.textContent = String(progress);
 
-        const activeStage = (status.stages || []).find((stage) => stage.status === "running");
+        const stages = Array.isArray(status.stages) ? status.stages : [];
+        const orch = status.orchestration || {};
+        const hasResearchCountMismatch = Number(orch.totalPlaces) > 0 &&
+            Number(orch.completedPlaces || 0) !== Number(orch.totalPlaces);
+        const hasUnfinishedResearch = Number(orch.failedPlaces || 0) > 0 ||
+            Number(orch.pendingPlaces || 0) > 0 || Number(orch.runningPlaces || 0) > 0;
+        const unfinishedStage = stages.find((stage) =>
+            ["running", "pending", "failed"].includes(stage.status)
+        );
+        const inconsistentCompletion = (status.status === "completed" ||
+            orch.phaseLabel === "Completion check failed") &&
+            (!status.itineraryUrl || hasResearchCountMismatch || hasUnfinishedResearch || Boolean(unfinishedStage));
+        const activeStage = stages.find((stage) => stage.status === "running");
+        const agentProgress = inconsistentCompletion
+            ? {
+                phaseLabel: "Completion check failed",
+                activeAgents: [{
+                    name: "Planner completion check",
+                    detail: "One or more required tasks did not report successful completion.",
+                    status: "failed"
+                }]
+            }
+            : status.orchestration;
 
-        if (status.orchestration) {
-            const orch = status.orchestration;
+        if (agentProgress) {
             const setText = (sel, val) => {
                 const el = root.querySelector(sel);
                 if (el) el.textContent = String(val);
             };
-            if (orch.phaseLabel) setText("[data-orch-phase]", orch.phaseLabel);
+            const displayedOrchestration = inconsistentCompletion ? agentProgress : orch;
+            if (displayedOrchestration.phaseLabel) setText("[data-orch-phase]", displayedOrchestration.phaseLabel);
             setText("[data-orch-completed]", orch.completedPlaces || 0);
             setText("[data-orch-total]", orch.totalPlaces || 0);
             setText("[data-orch-pending]", (orch.pendingPlaces || 0) + (orch.runningPlaces || 0));
@@ -91,29 +114,46 @@
             const fixesWrap = root.querySelector("[data-orch-fixes-wrap]");
             if (fixesWrap) fixesWrap.hidden = !(orch.duplicateCorrections > 0);
         }
-        renderActiveAgents(status.orchestration, activeStage, status.status);
+        renderActiveAgents(agentProgress, activeStage, status.status);
 
-        for (const stage of status.stages || []) {
+        for (const stage of stages) {
             const row = root.querySelector(`[data-stage-key="${stage.key}"]`);
             if (!row) continue;
-            row.className = `wl-generation-stage is-${stage.status}`;
-            row.querySelector("[data-stage-message]").textContent = stage.message || "Waiting to start";
-            row.querySelector("[data-stage-state]").textContent = stage.status;
+            const displayStatus = inconsistentCompletion &&
+                ["running", "pending", "failed"].includes(stage.status)
+                ? "failed"
+                : stage.status;
+            row.className = `wl-generation-stage is-${displayStatus}`;
+            row.querySelector("[data-stage-message]").textContent = inconsistentCompletion &&
+                ["running", "pending", "failed"].includes(stage.status)
+                ? "This stage did not complete, so this result is not considered successful."
+                : stage.message || "Waiting to start";
+            row.querySelector("[data-stage-state]").textContent = displayStatus;
             const icon = row.querySelector("[data-stage-icon]");
-            icon.className = stage.status === "completed"
+            icon.className = displayStatus === "completed"
                 ? "fa-solid fa-check"
-                : stage.status === "running"
+                : displayStatus === "running"
                     ? "fa-solid fa-spinner fa-spin"
-                    : stage.status === "partial" || stage.status === "unavailable"
+                    : displayStatus === "partial" || displayStatus === "unavailable"
                         ? "fa-solid fa-circle-exclamation"
-                        : stage.status === "failed"
+                        : displayStatus === "failed"
                             ? "fa-solid fa-xmark"
                             : "fa-solid fa-circle";
         }
 
-        if (status.status === "completed" && status.itineraryUrl) {
+        if (status.status === "completed") {
             finished = true;
             spinnerElement.hidden = true;
+            if (inconsistentCompletion) {
+                messageElement.textContent = "We couldn't verify that every planner task completed.";
+                connectionElement.textContent = "This generation ended with incomplete progress data. Please try again.";
+                if (progressLabel) progressLabel.textContent = "completion check failed";
+                errorMessage.textContent = "The result did not pass the final completion check, so it has not been opened as a completed itinerary.";
+                errorPanel.hidden = false;
+                resultLink.hidden = true;
+                if (eventSource) eventSource.close();
+                return;
+            }
             messageElement.textContent = "Your itinerary is ready.";
             connectionElement.textContent = "Opening your completed itinerary…";
             resultLink.href = status.itineraryUrl;
@@ -125,7 +165,12 @@
         if (status.status === "failed") {
             finished = true;
             spinnerElement.hidden = true;
-            messageElement.textContent = "Generation stopped.";
+            if (progressLabel) progressLabel.textContent = inconsistentCompletion
+                ? "completion check failed"
+                : "generation stopped";
+            messageElement.textContent = inconsistentCompletion
+                ? "We couldn't verify that every planner task completed."
+                : "Generation stopped.";
             connectionElement.textContent = "Your trip details are still available to try again.";
             errorMessage.textContent = status.errorMessage || "Please try generating your itinerary again.";
             errorPanel.hidden = false;

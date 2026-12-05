@@ -271,7 +271,7 @@ const itinerarySchema = new Schema({
     },
     sourceProvider: {
         type: String,
-        enum: ["groq", "gemini", "curated_fallback"],
+        enum: ["groq", "gemini", "groq+gemini", "curated_fallback"],
         default: "curated_fallback"
     },
     totalDistanceKm: {

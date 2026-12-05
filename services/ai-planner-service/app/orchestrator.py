@@ -22,6 +22,7 @@ from .agents import (
     discover_candidates,
     ensure_minimum_candidates,
     generate_raw_meals,
+    get_incomplete_task_ids,
     organize_meals_by_day,
     resolve_all_images,
     run_dedupe_and_self_correction_loop,
@@ -182,6 +183,11 @@ async def run_multi_agent_itinerary(
             discovered_candidates,
             total_stops_needed,
         )
+        for candidate in discovered_candidates:
+            provider = candidate.source_provider.split("+")[-1]
+            if provider in {"groq", "gemini"}:
+                state.source_providers.add(provider)
+        state.source_providers.add(getattr(raw_meals, "provider", "groq"))
         state.candidates = discovered_candidates
         state.agent_trace.append({
             "stage": "destination_discovery",
@@ -290,6 +296,55 @@ async def run_multi_agent_itinerary(
             },
         )
 
+        # A plan with missing required place research is not a successful result.
+        # Do not let downstream scheduling turn failed worker objectives into a
+        # superficially complete itinerary.
+        if counters_after_research["failedPlaces"] or counters_after_research["completedPlaces"] != counters_after_research["totalPlaces"]:
+            failed_tasks = [
+                task for task in state.research_tasks.values()
+                if task.status != "completed"
+            ]
+            failed_names = [
+                task.place_name for task in failed_tasks
+            ]
+            last_error = failed_tasks[0].error_reason.casefold() if failed_tasks else ""
+            if "429" in last_error or "rate limit" in last_error:
+                failure_cause = "Groq rate limit"
+            elif "connect" in last_error:
+                failure_cause = "connection to Groq"
+            elif "timed out" in last_error or "timeout" in last_error:
+                failure_cause = "Groq request timeout"
+            elif "output limit" in last_error:
+                failure_cause = "response exceeded the output limit"
+            else:
+                failure_cause = "invalid or incomplete agent response"
+            raise planner_mod.PlannerOutputError(
+                "Place research did not complete for every selected stop: "
+                + ", ".join(failed_names[:5])
+                + f". Last failure category: {failure_cause}."
+            )
+
+        # The last per-worker callback is an activity update. Emit a terminal
+        # stage update so clients never retain a running label after the pool
+        # has completed.
+        await report_stage_progress(
+            "place_meal_recommendations",
+            "completed",
+            45,
+            f"All {counters_after_research['totalPlaces']} selected places were researched.",
+            research_ms,
+            orchestration={
+                "phaseLabel": "Place and meal research complete",
+                **counters_after_research,
+                "activeAgents": [{
+                    "id": "research_pool",
+                    "name": "Place Research Worker Pool",
+                    "detail": f"Completed {counters_after_research['completedPlaces']}/{counters_after_research['totalPlaces']} places",
+                    "status": "completed",
+                }],
+            },
+        )
+
         # ── Agent 5: Route & Schedule Agent ──
         await report_stage_progress(
             "map_route_estimates",
@@ -393,6 +448,47 @@ async def run_multi_agent_itinerary(
             parsed_meals,
             day_plans,
             report_stage_progress,
+        )
+        incomplete_task_ids = get_incomplete_task_ids(state)
+        unfinished_tasks = [
+            task for task in state.research_tasks.values()
+            if task.status != "completed"
+        ]
+        if incomplete_task_ids or unfinished_tasks:
+            incomplete_names = sorted({
+                state.research_tasks[task_id].place_name
+                for task_id in incomplete_task_ids
+                if task_id in state.research_tasks
+            } | {task.place_name for task in unfinished_tasks})
+            raise planner_mod.PlannerOutputError(
+                "Place research did not complete for every selected stop: "
+                + ", ".join(incomplete_names)
+            )
+        final_research_counters = state.task_counters()
+        if (
+            final_research_counters["completedPlaces"] != final_research_counters["totalPlaces"]
+            or final_research_counters["failedPlaces"]
+            or final_research_counters["pendingPlaces"]
+            or final_research_counters["runningPlaces"]
+        ):
+            raise planner_mod.PlannerOutputError(
+                "Place research did not finish with a complete, validated result."
+            )
+        await report_stage_progress(
+            "place_meal_recommendations",
+            "completed",
+            92,
+            f"All {final_research_counters['totalPlaces']} selected places were researched and validated.",
+            orchestration={
+                "phaseLabel": "Place research and corrections validated",
+                "activeAgents": [{
+                    "id": "research_pool",
+                    "name": "Place Research Worker Pool",
+                    "detail": f"Completed {final_research_counters['completedPlaces']}/{final_research_counters['totalPlaces']} places",
+                    "status": "completed",
+                }],
+                **final_research_counters,
+            },
         )
         itinerary_check = run_final_validation(state, day_plans)
 
@@ -505,7 +601,11 @@ async def run_multi_agent_itinerary(
         "dailyBudget": profile.daily_budget,
         "foodPreference": profile.food_preference,
         "startingArea": profile.starting_area,
-        "sourceProvider": "groq",
+        "sourceProvider": (
+            next(iter(state.source_providers))
+            if len(state.source_providers) == 1
+            else "groq+gemini" if state.source_providers else "groq"
+        ),
         "generatedContentNotice": "AI-generated suggestions built by Wanderlust Multi-Agent Planner; confirm hours and availability before travel.",
         "weatherStatus": "unavailable",
         "itineraryCheck": itinerary_check,
