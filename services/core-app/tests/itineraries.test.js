@@ -540,7 +540,8 @@ describe("Saved itineraries and planner routes", () => {
             .set("Cookie", travellerCookie);
         expect(placePage.status).toBe(200);
         expect(placePage.text).toContain("Hadimba Temple");
-        expect(placePage.text).toContain("Swap with an optional place from Day 1");
+        expect(placePage.text).not.toContain("Swap with an optional place");
+        expect(placePage.text).toContain("Go to another day or place");
         expect(placePage.text).toContain("Sarnath Museum");
         expect(placePage.text).toContain("Siddu");
 

@@ -1,0 +1,28 @@
+<% groups.filter(([, items]) => items?.length).forEach(([label, items]) => { %>
+  <section class="wl-print-recommendations">
+    <% if (nested) { %><h4><%= label %></h4><% } else { %><h3><%= label %></h3><% } %>
+    <% if (label === "Meal ideas") { %><p>Suggestions only — not time-booked</p><% } %>
+    <ul>
+      <% items.forEach((item) => { %>
+        <li>
+          <strong><%= item.name || item.item %></strong>
+          <% const context = [titleCase(item.mealPeriod), item.dish, item.locationName || item.where, titleCase(item.bestTimeOfDay), coordinatesText(item.coordinates), costText(item.estimatedCostRange)].filter(Boolean); %>
+          <% if (context.length) { %> · <%= context.join(" · ") %><% } %>
+          <% if (item.description) { %><p><%= item.description %></p><% } %>
+          <% if (item.tip) { %><p><%= item.tip %></p><% } %>
+          <% if (item.estimatedCostRange?.label) { %><p><%= item.estimatedCostRange.label %></p><% } %>
+          <% if (webUrl(item.directionsUrl)) { %><p><strong>Directions:</strong> <a href="<%= webUrl(item.directionsUrl) %>"><%= webUrl(item.directionsUrl) %></a></p><% } %>
+          <% if (photoUrl(item.imageUrl)) { %>
+            <div class="wl-print-photos"><img src="<%= photoUrl(item.imageUrl) %>" alt="Photo of <%= item.name || item.item %>" loading="lazy"></div>
+          <% } %>
+          <% if ((photoUrl(item.imageUrl) && item.imageCredit) || webUrl(item.imageCreditUrl)) { %>
+            <p class="wl-print-credit">
+              <% if (webUrl(item.imageCreditUrl)) { %><a href="<%= webUrl(item.imageCreditUrl) %>"><%= item.imageCredit || "Photo source" %></a>
+              <% } else { %><%= item.imageCredit %><% } %>
+            </p>
+          <% } %>
+        </li>
+      <% }); %>
+    </ul>
+  </section>
+<% }); %>

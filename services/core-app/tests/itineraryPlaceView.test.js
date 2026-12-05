@@ -34,7 +34,7 @@ function getHeadingLevels(html) {
 }
 
 describe("itinerary place details view", () => {
-    test("renders stop information, all recommendation groups, and a same-day swap form", async () => {
+    test("renders stop information and all recommendation groups without the swap form", async () => {
         const html = await renderPlace({
             stop: {
                 order: 1,
@@ -96,14 +96,11 @@ describe("itinerary place details view", () => {
         expect(html).not.toContain("Local pick");
         expect(html).toContain("Silk textile");
         expect(html).toContain("Wooden toy");
-        expect(html).toContain("swap[replacementOrder]");
-        expect(html).toContain("Only this day's scheduled stop changes");
+        expect(html).not.toContain("Swap with an optional place");
+        expect(html).not.toContain("swap[replacementOrder]");
         expect(html).toContain("https://maps.example/food");
-        expect(html).toContain("_csrf");
         expect(html).toContain('aria-label="Breadcrumb"');
         expect(html).toContain('aria-label="Place overview"');
-        expect(html).toContain('for="replacementOrder"');
-        expect(html).toContain('id="replacementOrder"');
         expect(html).toContain('alt="Photo of Kashi Vishwanath Temple"');
         expect(html).toContain('rel="noopener noreferrer"');
         expect(getHeadingLevels(html)[0]).toBe(1);

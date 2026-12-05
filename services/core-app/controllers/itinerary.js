@@ -756,21 +756,6 @@ module.exports.showPlaceDetails = async (req, res) => {
         throw new ExpressError(404, "Itinerary place not found.");
     }
 
-    const activePlaceNames = new Set(
-        itinerary.dayPlans.flatMap((item) => Array.isArray(item.stops) ? item.stops : [])
-            .filter((item) => !item.optional && item !== stop)
-            .map((item) => String(item.name || "").trim().toLocaleLowerCase())
-    );
-    const stopName = String(stop.name || "").trim().toLocaleLowerCase();
-    const swapOptions = !stop.optional
-        ? dayStops.filter((item) =>
-            item.optional &&
-            item.order !== stop.order &&
-            String(item.name || "").trim().toLocaleLowerCase() !== stopName &&
-            !activePlaceNames.has(String(item.name || "").trim().toLocaleLowerCase())
-        )
-        : [];
-
     fillItineraryPhotos(itinerary);
     const enriched = await enrichItineraryOnlineImages(itinerary, { targetStop: stop, maxLookups: 18, timeoutMs: 4500 });
     if (enriched && typeof itinerary.save === "function" && process.env.NODE_ENV !== "test") {
@@ -781,7 +766,6 @@ module.exports.showPlaceDetails = async (req, res) => {
         itinerary,
         day,
         stop,
-        swapOptions,
         title: `${stop.name} · Day ${day.dayNumber}`
     });
 };

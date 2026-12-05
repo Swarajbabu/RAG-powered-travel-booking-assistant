@@ -4443,6 +4443,99 @@ body:has(.wl-itinerary-review) {
     }
 }
 
+.wl-itinerary-print {
+    display: none;
+}
+
+@media print {
+    #main-content:has(> .wl-itinerary-print) {
+        display: block;
+        width: 100%;
+        max-width: none;
+        min-height: 0;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    #main-content:has(> .wl-itinerary-print) > :not(.wl-itinerary-print) {
+        display: none !important;
+    }
+
+    .wl-itinerary-print {
+        display: block;
+        color: #111;
+        font: 10.5pt/1.4 system-ui, sans-serif;
+        overflow-wrap: anywhere;
+    }
+
+    .wl-itinerary-print :is(h1, h2, h3, h4) {
+        margin: 0 0 2mm;
+        font-weight: 700;
+        line-height: 1.25;
+        break-after: avoid-page;
+    }
+
+    .wl-itinerary-print h1 { font-size: 21pt; }
+    .wl-itinerary-print h2 { font-size: 15pt; }
+    .wl-itinerary-print h3 { font-size: 12pt; }
+    .wl-itinerary-print h4 { font-size: 10.5pt; }
+
+    .wl-itinerary-print :is(p, dl, ul) {
+        margin: 0 0 2mm;
+    }
+
+    .wl-itinerary-print ul {
+        padding-inline-start: 5mm;
+    }
+
+    .wl-itinerary-print > section,
+    .wl-itinerary-print .wl-print-stop {
+        margin-top: 5mm;
+        padding-top: 3mm;
+        border-top: 1px solid #aaa;
+    }
+
+    .wl-itinerary-print .wl-print-recommendations {
+        margin-top: 3mm;
+    }
+
+    .wl-itinerary-print .wl-print-facts > div,
+    .wl-itinerary-print li {
+        margin-bottom: 1mm;
+    }
+
+    .wl-itinerary-print .wl-print-facts > div {
+        break-inside: avoid;
+    }
+
+    .wl-itinerary-print :is(dt, dd) {
+        display: inline;
+        margin: 0;
+    }
+
+    .wl-itinerary-print dt::after {
+        content: ": ";
+    }
+
+    .wl-itinerary-print .wl-print-photos img {
+        display: inline-block;
+        width: auto;
+        max-width: 100%;
+        height: 27mm;
+        object-fit: contain;
+        margin: 0 2mm 1mm 0;
+        vertical-align: top;
+    }
+
+    .wl-itinerary-print .wl-print-credit {
+        font-size: 9pt;
+    }
+
+    .wl-itinerary-print a {
+        color: inherit;
+        text-decoration: underline;
+    }
+}
 @media print {
     .wl-planner-header,
     .wl-planner-stepper,

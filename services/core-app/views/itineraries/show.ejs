@@ -377,6 +377,8 @@
   </div>
 </div>
 
+<%- include('partials/print', { dayPlans, itineraryCost, itineraryCheck, reviewWarnings, formatInr }) %>
+
 <script>
   const itineraryMapToken = "<%= process.env.MAP_TOKEN %>";
   const itineraryData = <%- JSON.stringify({
@@ -389,7 +391,18 @@
   document.addEventListener("DOMContentLoaded", function () {
     const printButton = document.getElementById("printItineraryButton");
     if (printButton) {
-      printButton.addEventListener("click", () => window.print());
+      printButton.addEventListener("click", async () => {
+        const photos = [...document.querySelectorAll(".wl-itinerary-print img")];
+        photos.forEach((photo) => { photo.loading = "eager"; });
+        if (photos.length) {
+          let timeout;
+          await Promise.race([
+            Promise.allSettled(photos.map((photo) => photo.decode())),
+            new Promise((resolve) => { timeout = window.setTimeout(resolve, 2000); })
+          ]).finally(() => window.clearTimeout(timeout));
+        }
+        window.print();
+      });
     }
 
     function createDirectionsBtn(coords, labelText) {

@@ -180,66 +180,46 @@
     </div>
   </section>
 
-  <% const showSwapSection = !stop.optional && swapOptions.length > 0; %>
-  <div class="itinerary-place-secondary <%= (!showSwapSection && !hasMultipleNavTargets) ? 'itinerary-place-secondary--single' : '' %> mb-4">
-    <% if (showSwapSection || hasMultipleNavTargets) { %>
-      <section class="itinerary-place-swap card border-0" aria-label="<%= showSwapSection ? 'Swap and place navigation' : 'Place navigation' %>">
-        <% if (showSwapSection) { %>
-          <div class="itinerary-place-swap__section">
-            <h2 class="itinerary-place-swap__title" id="swapHeading">Swap with an optional place from Day <%= day.dayNumber %></h2>
-            <p class="itinerary-place-swap__desc">Only this day's scheduled stop changes. Other days remain untouched. Route, travel-time, and cost estimates for this day will be cleared because they are not recalculated.</p>
-            <form action="/itineraries/<%= itinerary._id %>/days/<%= day.dayNumber %>/stops/<%= stop.order %>/swap" method="post" class="itinerary-place-swap__form">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <label class="form-label itinerary-place-swap__label" for="replacementOrder">Optional replacement</label>
-              <select class="form-select itinerary-place-swap__select" name="swap[replacementOrder]" id="replacementOrder" required>
-                <% swapOptions.forEach(function(option) { %>
-                  <option value="<%= option.order %>">#<%= option.order %> · <%= option.name %> (<%= option.durationMins %> min)</option>
+  <div class="itinerary-place-secondary <%= !hasMultipleNavTargets ? 'itinerary-place-secondary--single' : '' %> mb-4">
+    <% if (hasMultipleNavTargets) { %>
+      <section class="itinerary-place-swap card border-0" aria-label="Place navigation">
+        <nav
+          class="itinerary-place-switcher"
+          aria-label="Jump to any day or place"
+          data-place-switcher
+          data-itinerary-id="<%= itinerary._id %>"
+          data-current-day="<%= day.dayNumber %>"
+          data-current-order="<%= stop.order %>"
+          data-nav-days="<%= JSON.stringify(switcherDays) %>"
+        >
+          <h2 class="itinerary-place-swap__title mb-1" id="placeSwitcherHeading">Go to another day or place</h2>
+          <p class="itinerary-place-swap__desc mb-3" data-place-switcher-summary>
+            Viewing Day <%= day.dayNumber %> · #<%= stop.order %> <%= stop.name %>. Pick any day and place below to view its schedule, facts, and nearby picks.
+          </p>
+          <div class="itinerary-place-switcher__grid">
+            <div class="itinerary-place-switcher__field">
+              <label class="form-label itinerary-place-switcher__label" for="placeNavDaySelect">Day</label>
+              <select class="form-select itinerary-place-switcher__select" id="placeNavDaySelect">
+                <% switcherDays.forEach(function(d) { %>
+                  <option value="<%= d.dayNumber %>" <%= d.dayNumber === day.dayNumber ? 'selected' : '' %>>
+                    Day <%= d.dayNumber %><% if (d.dateLabel) { %> · <%= new Date(d.dateLabel + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) %><% } %> (<%= d.stops.length %> <%= d.stops.length === 1 ? 'place' : 'places' %>)
+                  </option>
                 <% }); %>
               </select>
-              <button type="submit" class="btn btn-outline-danger wl-planner-btn itinerary-place-swap__submit">Swap this place</button>
-            </form>
-          </div>
-        <% } %>
-
-        <% if (hasMultipleNavTargets) { %>
-          <nav
-            class="itinerary-place-switcher <%= showSwapSection ? 'itinerary-place-switcher--divided' : '' %>"
-            aria-label="Jump to any day or place"
-            data-place-switcher
-            data-itinerary-id="<%= itinerary._id %>"
-            data-current-day="<%= day.dayNumber %>"
-            data-current-order="<%= stop.order %>"
-            data-nav-days="<%= JSON.stringify(switcherDays) %>"
-          >
-            <h2 class="itinerary-place-swap__title mb-1" id="placeSwitcherHeading">Go to another day or place</h2>
-            <p class="itinerary-place-swap__desc mb-3" data-place-switcher-summary>
-              Viewing Day <%= day.dayNumber %> · #<%= stop.order %> <%= stop.name %>. Pick any day and place below to view its schedule, facts, and nearby picks.
-            </p>
-            <div class="itinerary-place-switcher__grid">
-              <div class="itinerary-place-switcher__field">
-                <label class="form-label itinerary-place-switcher__label" for="placeNavDaySelect">Day</label>
-                <select class="form-select itinerary-place-switcher__select" id="placeNavDaySelect">
-                  <% switcherDays.forEach(function(d) { %>
-                    <option value="<%= d.dayNumber %>" <%= d.dayNumber === day.dayNumber ? 'selected' : '' %>>
-                      Day <%= d.dayNumber %><% if (d.dateLabel) { %> · <%= new Date(d.dateLabel + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) %><% } %> (<%= d.stops.length %> <%= d.stops.length === 1 ? 'place' : 'places' %>)
-                    </option>
-                  <% }); %>
-                </select>
-              </div>
-
-              <div class="itinerary-place-switcher__field itinerary-place-switcher__field--place">
-                <label class="form-label itinerary-place-switcher__label" for="placeNavStopSelect">Place</label>
-                <select class="form-select itinerary-place-switcher__select" id="placeNavStopSelect">
-                  <% (activeDayEntry ? activeDayEntry.stops : []).forEach(function(s) { %>
-                    <option value="<%= s.order %>" <%= s.order === stop.order ? 'selected' : '' %>>
-                      #<%= s.order %> · <%= s.name %><% if (s.optional) { %> (Optional)<% } else if (s.arrivalTime) { %> (<%= s.arrivalTime %>)<% } %>
-                    </option>
-                  <% }); %>
-                </select>
-              </div>
             </div>
-          </nav>
-        <% } %>
+
+            <div class="itinerary-place-switcher__field itinerary-place-switcher__field--place">
+              <label class="form-label itinerary-place-switcher__label" for="placeNavStopSelect">Place</label>
+              <select class="form-select itinerary-place-switcher__select" id="placeNavStopSelect">
+                <% (activeDayEntry ? activeDayEntry.stops : []).forEach(function(s) { %>
+                  <option value="<%= s.order %>" <%= s.order === stop.order ? 'selected' : '' %>>
+                    #<%= s.order %> · <%= s.name %><% if (s.optional) { %> (Optional)<% } else if (s.arrivalTime) { %> (<%= s.arrivalTime %>)<% } %>
+                  </option>
+                <% }); %>
+              </select>
+            </div>
+          </div>
+        </nav>
       </section>
     <% } %>
 

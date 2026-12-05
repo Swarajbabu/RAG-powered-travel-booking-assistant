@@ -1,0 +1,137 @@
+<%
+  const titleCase = (value) => String(value || "").replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
+  const costText = (cost) => cost && cost.lowInr != null && cost.highInr != null
+    ? `INR ${formatInr(cost.lowInr)}–${formatInr(cost.highInr)}` : "";
+  const coordinatesText = (coordinates) => Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every(Number.isFinite)
+    ? `${coordinates[1]}, ${coordinates[0]}` : "";
+  const webUrl = (value) => typeof value === "string" && /^https?:\/\/[^\s]+$/i.test(value) ? value : "";
+  const photoUrl = (value) => typeof value === "string" && !/itinerary-placeholder\.svg/i.test(value)
+    ? (webUrl(value) || (/^\/images\/[\w./%~-]+$/i.test(value) ? value : "")) : "";
+  const dateText = (value) => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("en-IN", { dateStyle: "long", timeZone: "UTC" }).format(date) : "";
+  };
+  const units = (value, unit) => value == null ? "" : `${value} ${unit}`;
+  const countChoice = itinerary.countMode === "per_day" ? units(itinerary.placesPerDay, "per day")
+    : itinerary.countMode === "total" ? units(itinerary.totalPlaces, "total") : itinerary.countMode === "auto" ? "Automatic" : "";
+  const tripRows = [
+    ["Start date", dateText(itinerary.startDate)], ["Trip length", units(itinerary.days, "days")],
+    ["Starting area", itinerary.startingArea], ["Starting coordinates", coordinatesText(itinerary.startCoordinates)],
+    ["Daily schedule", [itinerary.dailyStartTime, units(itinerary.dailyHours, "hours")].filter(Boolean).join(" · ")],
+    ["Travel mode", titleCase(itinerary.travelMode)], ["Pace", titleCase(itinerary.pace)],
+    ["Pace preference", titleCase(itinerary.paceSelection)], ["Places requested", countChoice],
+    ["Interests", (itinerary.interests || []).join(", ")], ["Food preferences", itinerary.foodPreference],
+    ["Daily budget", itinerary.dailyBudget == null ? "" : `INR ${formatInr(itinerary.dailyBudget)}`],
+    ["Estimated trip total per person", dayPlans.length && itineraryCost.daysWithEstimates === dayPlans.length
+      ? costText({ lowInr: itineraryCost.low, highInr: itineraryCost.high }) : ""],
+    ["Estimated route distance", units(itinerary.totalDistanceKm, "km")],
+    ["Estimated travel time", units(itinerary.totalTravelMins, "min")],
+    ["Average visit", units(itinerary.averageVisitMins, "min")],
+    ["Weather status", titleCase(itinerary.weatherStatus)], ["Plan source", titleCase(itinerary.sourceProvider)]
+  ];
+  const checkRows = itineraryCheck ? [
+    ["Overall check", titleCase(itineraryCheck.status)],
+    ["Days planned", itineraryCheck.returnedDayCount == null ? "" : `${itineraryCheck.returnedDayCount} / ${itineraryCheck.expectedDayCount ?? dayPlans.length}`],
+    ["Scheduled stops", itineraryCheck.scheduledStopCount], ["Optional stops", itineraryCheck.optionalStopCount],
+    ["Unique places", itineraryCheck.uniquePlaceCount], ["Repeated places", itineraryCheck.duplicatePlaceCount],
+    ["Days within the selected window", typeof itineraryCheck.allDaysWithinWindow === "boolean" ? (itineraryCheck.allDaysWithinWindow ? "Yes" : "No") : ""]
+  ] : [];
+  const printRows = (rows) => rows.filter(([, value]) => value !== "" && value != null);
+  const recommendationFormat = { titleCase, costText, coordinatesText, photoUrl, webUrl };
+%>
+<section class="wl-itinerary-print" aria-label="Complete itinerary for printing">
+  <header>
+    <h1><%= itinerary.destination %> itinerary</h1>
+    <% if (itinerary.generatedContentNotice) { %><p><%= itinerary.generatedContentNotice %></p><% } %>
+    <dl class="wl-print-facts">
+      <% printRows(tripRows).forEach(([label, value]) => { %><div><dt><%= label %></dt><dd><%= value %></dd></div><% }); %>
+    </dl>
+  </header>
+
+  <% if (checkRows.length || reviewWarnings.length) { %>
+    <section>
+      <h2>Itinerary checks and notes</h2>
+      <dl class="wl-print-facts">
+        <% printRows(checkRows).forEach(([label, value]) => { %><div><dt><%= label %></dt><dd><%= value %></dd></div><% }); %>
+      </dl>
+      <% if (reviewWarnings.length) { %><ul><% reviewWarnings.forEach((warning) => { %><li><%= warning %></li><% }); %></ul><% } %>
+    </section>
+  <% } %>
+
+  <% dayPlans.forEach((day) => { %>
+    <section class="wl-print-day">
+      <h2>Day <%= day.dayNumber %><% if (day.dateLabel) { %> · <%= dateText(day.dateLabel) || day.dateLabel %><% } %><% if (day.theme) { %> · <%= day.theme %><% } %></h2>
+      <% if (day.summary || day.description) { %><p><%= day.summary || day.description %></p><% } %>
+      <dl class="wl-print-facts">
+        <% printRows([
+          ["Pace", titleCase(day.pace)], ["Route distance", units(day.estimatedDistanceKm, "km")],
+          ["Travel time", units(day.estimatedTravelMins, "min")], ["Total visit time", units(day.visitTimeMins, "min")],
+          ["Average visit", units(day.averageVisitMins, "min")], ["Transition buffer", units(day.transitionBufferMins, "min")],
+          ["Planned time", units(day.plannedTimeMins, "min")], ["Available time", units(day.availableTimeMins, "min")],
+          ["Workload", units(day.workloadPercent, "%")], ["Estimated cost per person", costText(day.estimatedCostRange)]
+        ]).forEach(([label, value]) => { %><div><dt><%= label %></dt><dd><%= value %></dd></div><% }); %>
+      </dl>
+      <% const costNote = day.costEstimateBasis || day.estimatedCostRange?.label; %>
+      <% if (costNote) { %><p><%= costNote %></p><% } %>
+      <% if (day.warnings?.length) { %><ul><% day.warnings.forEach((warning) => { %><li><%= warning %></li><% }); %></ul><% } %>
+
+      <% if (!day.stops?.length) { %><p>No places were saved for this day.</p><% } %>
+      <% (day.stops || []).forEach((stop) => { %>
+        <article class="wl-print-stop">
+          <h3><% if (stop.order != null) { %><%= stop.order %>. <% } %><%= stop.name %><% if (stop.optional) { %> · Optional stop<% } %></h3>
+          <% if (stop.description) { %><p><%= stop.description %></p><% } %>
+          <dl class="wl-print-facts">
+            <% printRows([
+              ["Category", stop.category], ["Location", stop.locationName], ["Address", stop.address],
+              ["Coordinates", coordinatesText(stop.coordinates)], ["Opening hours", stop.openingHours],
+              ["Schedule", [stop.arrivalTime, stop.endTime].filter(Boolean).join("–")], ["Visit duration", units(stop.durationMins, "min")],
+              ["Best time", titleCase(stop.bestTimeOfDay)], ["Distance from previous stop", units(stop.distanceFromPrevKm, "km")],
+              ["Travel from previous stop", units(stop.travelMinsFromPrev, "min")], ["Estimated entry cost per person", costText(stop.estimatedCostRange)],
+              ["Why this place", stop.whyForYou], ["What to carry", (stop.whatToCarry || []).join(", ")],
+              ["Facilities", (stop.facilities || []).join(", ")], ["Nearby attractions", (stop.nearbyAttractions || []).join(", ")],
+              ["Tips", stop.tips], ["Cost estimate note", stop.estimatedCostRange?.label]
+            ]).forEach(([label, value]) => { %><div><dt><%= label %></dt><dd><%= value %></dd></div><% }); %>
+          </dl>
+          <% if (webUrl(stop.directionsUrl)) { %><p><strong>Directions:</strong> <a href="<%= webUrl(stop.directionsUrl) %>"><%= webUrl(stop.directionsUrl) %></a></p><% } %>
+          <% const photos = [...new Set([stop.imageUrl, ...(stop.images || [])].map(photoUrl).filter(Boolean))]; %>
+          <% if (photos.length) { %>
+            <div class="wl-print-photos">
+              <% photos.forEach((photo) => { %><img src="<%= photo %>" alt="Photo of <%= stop.name %>" loading="lazy"><% }); %>
+            </div>
+          <% } %>
+          <% if ((photos.length && stop.imageCredit) || webUrl(stop.imageCreditUrl)) { %>
+            <p class="wl-print-credit">
+              <% if (webUrl(stop.imageCreditUrl)) { %><a href="<%= webUrl(stop.imageCreditUrl) %>"><%= stop.imageCredit || "Photo source" %></a>
+              <% } else { %><%= stop.imageCredit %><% } %>
+            </p>
+          <% } %>
+          <%- include('print-recommendations', {
+            groups: [
+              ["Food nearby", stop.foods], ["Photo spots", stop.photoSpots], ["Shopping", stop.shoppingItems],
+              ["Local favorites", stop.localFavorites], ["Activities and experiences", stop.activities],
+              ...(stop.extraCategories || []).map((category) => [category.title || "More recommendations", category.items])
+            ], nested: true, ...recommendationFormat
+          }) %>
+        </article>
+      <% }); %>
+
+      <%- include('print-recommendations', {
+        groups: [["Meal ideas", day.meals], ["Local food ideas", day.foodRecommendations],
+          ["Shopping ideas", day.shoppingRecommendations], ["Photo opportunities", day.photoSpots]],
+        nested: false, ...recommendationFormat
+      }) %>
+    </section>
+  <% }); %>
+
+  <% if (itinerary.agentTrace?.length) { %>
+    <section>
+      <h2>Planning sources and checks</h2>
+      <ul>
+        <% itinerary.agentTrace.forEach((trace) => { %>
+          <li><strong><%= titleCase(trace.stage) %></strong> · <%= [titleCase(trace.status), trace.source, trace.message].filter(Boolean).join(" · ") %></li>
+        <% }); %>
+      </ul>
+    </section>
+  <% } %>
+</section>

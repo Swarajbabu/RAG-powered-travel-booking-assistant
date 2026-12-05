@@ -131,6 +131,52 @@ describe("itinerary results view", () => {
         )).toBe(true);
     });
 
+    test("prints every day and the full details of scheduled and optional places", async () => {
+        const html = await renderResults({
+            _id: "507f1f77bcf86cd799439011",
+            destination: "Varanasi",
+            days: 2,
+            dayPlans: [{
+                dayNumber: 1,
+                theme: "Ghats and temples",
+                stops: [{
+                    order: 1,
+                    name: "Morning river walk",
+                    address: "South river steps",
+                    openingHours: "Open from 06:00",
+                    whatToCarry: ["Water bottle"],
+                    facilities: ["Accessible entrance"],
+                    nearbyAttractions: ["River museum"],
+                    directionsUrl: "https://maps.example/river",
+                    foods: [{ name: "Riverside tea" }],
+                    photoSpots: [{ name: "East-facing lookout" }],
+                    shoppingItems: [{ name: "Silk stall" }],
+                    localFavorites: [{ name: "Hidden courtyard" }],
+                    activities: [{ name: "Morning boat ride" }],
+                    extraCategories: [{ title: "Cultural stops", items: [{ name: "Textile workshop" }] }]
+                }],
+                meals: [{ name: "Breakfast thali", mealPeriod: "breakfast" }],
+                foodRecommendations: [{ name: "Evening snack" }],
+                shoppingRecommendations: [{ item: "Craft market" }],
+                photoSpots: [{ name: "Sunset lookout", tip: "Arrive early." }]
+            }, {
+                dayNumber: 2,
+                theme: "Old City",
+                stops: [{ order: 1, name: "Old City library", optional: true, tips: "Ask about the reading room." }]
+            }]
+        });
+        const printout = html.split('class="wl-itinerary-print"')[1].split('<script>')[0];
+        for (const detail of [
+            "Day 1", "Day 2", "Morning river walk", "Old City library", "Optional stop",
+            "South river steps", "Open from 06:00", "Water bottle", "Accessible entrance",
+            "River museum", "https://maps.example/river", "Riverside tea", "East-facing lookout",
+            "Silk stall", "Hidden courtyard", "Morning boat ride", "Textile workshop",
+            "Breakfast thali", "Evening snack", "Craft market", "Sunset lookout", "Ask about the reading room."
+        ]) {
+            expect(printout).toContain(detail);
+        }
+    });
+
     test("labels missing itinerary checks instead of implying they passed", async () => {
         const html = await renderResults({
             destination: "Varanasi",
