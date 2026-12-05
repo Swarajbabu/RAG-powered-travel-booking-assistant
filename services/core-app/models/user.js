@@ -84,6 +84,8 @@ const userSchema = new Schema({
     }
 });
 
+userSchema.index({ resetPasswordToken: 1 });
+userSchema.index({ status: 1, role: 1 });
 userSchema.plugin(passportLocalMongoose);
 
 module.exports = mongoose.model("User",userSchema); 

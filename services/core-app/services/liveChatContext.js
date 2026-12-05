@@ -276,25 +276,27 @@ async function buildLiveChatContext({ question, pageContext = "", user = null })
                 RoomSharePool.countDocuments({ status: "open", checkOut: { $gte: now } }),
                 RoomSharePool.find({ status: "open", checkOut: { $gte: now } })
                     .populate("listing", "title location price")
-                    .select("destination city state checkIn checkOut maxParticipants maxBudget companionGender sleepSchedule smokingPreference participants")
+                    .select("destination checkIn checkOut maxParticipants pricePerPerson preferences participants")
                     .sort({ checkIn: 1 })
                     .limit(MAX_RESULTS)
+                    .lean()
             ]);
 
             liveContext.roomShares = {
                 openCount,
                 results: pools.map((p) => {
                     const acceptedCount = (p.participants || []).filter((m) => m.joinStatus === "accepted").length;
+                    const prefs = p.preferences || {};
                     return {
                         id: p._id.toString(),
                         stayTitle: p.listing ? p.listing.title : null,
-                        destination: p.destination || p.city || p.state || "Flexible",
+                        destination: p.destination || (p.listing && p.listing.location) || "Flexible",
                         checkIn: formatDate(p.checkIn),
                         checkOut: formatDate(p.checkOut),
                         spotsRemaining: Math.max(0, Number(p.maxParticipants || 2) - acceptedCount),
                         maxParticipants: p.maxParticipants,
-                        maxBudgetInr: p.maxBudget || null,
-                        companionGender: p.companionGender || "any",
+                        maxBudgetInr: prefs.maxBudget || p.pricePerPerson || null,
+                        companionGender: prefs.companionGender || "any",
                         url: `/room-shares/${p._id}`
                     };
                 })

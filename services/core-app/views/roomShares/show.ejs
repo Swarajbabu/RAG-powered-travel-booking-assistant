@@ -502,25 +502,27 @@
     }
 
     async function syncPoolState() {
-      if (isSyncing) return;
+      if (isSyncing || document.visibilityState === "hidden") return;
       isSyncing = true;
       try {
         const res = await fetch(`/room-shares/${poolId}/sync`, {
-          headers: { "Accept": "application/json" }
+          headers: { "Accept": "application/json" },
+          cache: "no-store"
         });
         if (!res.ok) {
-          isSyncing = false;
           return;
         }
         const data = await res.json();
         if (!data || !data.stateHash) {
-          isSyncing = false;
           return;
         }
 
         if (currentStateHash && data.stateHash !== currentStateHash) {
-          window.location.reload();
-          return;
+          const hasDraftOrModal = Boolean(document.querySelector(".modal.show")) || (chatInput && chatInput.value.trim().length > 0);
+          if (!hasDraftOrModal) {
+            window.location.reload();
+            return;
+          }
         }
 
         if (chatBox && Array.isArray(data.messages)) {
@@ -580,15 +582,19 @@
               }
             }
           } else {
-            chatForm.submit();
+            if (optRow) optRow.remove();
+            chatInput.value = text;
+            alert("Unable to send message right now. Please try again.");
           }
         } catch (err) {
-          chatForm.submit();
+          if (optRow) optRow.remove();
+          chatInput.value = text;
+          alert("Network error sending message. Please try again.");
         }
       });
     }
 
-    setInterval(syncPoolState, 1500);
+    setInterval(syncPoolState, 3000);
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {

@@ -12,6 +12,7 @@ const roomShareController = require("../controllers/roomShare.js");
 
 router.get("/room-shares", wrapAsync(roomShareController.listRoomShares));
 router.post("/room-shares", isLoggedIn, isEmailVerified, validateRoomShare, wrapAsync(roomShareController.createPoolFromHub));
+router.post("/room-shares/clear-all", isLoggedIn, wrapAsync(roomShareController.clearAllRoomShares));
 
 router.get("/listings/:id/room-shares/new", isLoggedIn, isEmailVerified, wrapAsync(roomShareController.renderCreatePool));
 router.post("/listings/:id/room-shares", isLoggedIn, isEmailVerified, validateRoomShare, wrapAsync(roomShareController.createPool));

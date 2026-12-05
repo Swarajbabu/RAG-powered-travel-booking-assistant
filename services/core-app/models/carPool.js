@@ -109,5 +109,6 @@ const carPoolSchema = new Schema({
 
 carPoolSchema.index({ status: 1, departureAt: 1 });
 carPoolSchema.index({ driver: 1, createdAt: -1 });
+carPoolSchema.index({ "passengers.user": 1 });
 
 module.exports = mongoose.model("CarPool", carPoolSchema);

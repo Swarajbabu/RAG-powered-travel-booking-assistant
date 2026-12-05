@@ -64,12 +64,14 @@ def extract_pdf_chunks(
 
 	for page_number, page in enumerate(reader.pages, start=1):
 		page_text = page.extract_text() or ""
+		audience = "admin" if "admin_guide" in pdf_path.name.lower() else "public"
 		for text in split_text_into_chunks(page_text, chunk_size, overlap):
-			hash_input = f"{document_id}\0{page_number}\0{chunk_index}\0{text}"
+			hash_input = f"{pdf_path.name}\0{document_id}\0{page_number}\0{chunk_index}\0{text}"
 			content_hash = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()
 			records.append({
 				"documentId": document_id,
 				"sourceFile": pdf_path.name,
+				"audience": audience,
 				"pageNumber": page_number,
 				"chunkIndex": chunk_index,
 				"text": text,

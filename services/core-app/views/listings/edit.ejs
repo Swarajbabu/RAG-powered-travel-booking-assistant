@@ -4,8 +4,8 @@
 <div class="listing-form-wrapper">
   <div class="listing-form-card">
     <div class="listing-form-header">
-      <i class="fa-solid fa-pen-to-square d-block"></i>
-      <h3>Edit Your Listing</h3>
+      <i class="fa-solid fa-pen-to-square d-block" aria-hidden="true"></i>
+      <h1 class="h3">Edit Your Listing</h1>
       <p>Update the details of your space</p>
     </div>
 
@@ -34,10 +34,10 @@
       <!-- Image -->
       <div class="form-section-title">Photos</div>
 
-      <div class="mb-3">
-        <label class="form-label form-icon-label">
-          <i class="fa-solid fa-photo-film"></i> Current Gallery (<%= galleryItems.length %> photo<%= galleryItems.length === 1 ? '' : 's' %>)
-        </label>
+      <fieldset class="mb-3">
+        <legend class="form-label form-icon-label fs-6">
+          <i class="fa-solid fa-photo-film" aria-hidden="true"></i> Current Gallery (<%= galleryItems.length %> photo<%= galleryItems.length === 1 ? '' : 's' %>)
+        </legend>
         <div class="image-preview-grid">
           <% galleryItems.forEach(function(item, idx) { %>
             <div class="d-flex flex-column align-items-center gap-1">
@@ -51,13 +51,13 @@
             </div>
           <% }); %>
         </div>
-      </div>
+      </fieldset>
 
       <div class="mb-3 file-upload-area">
         <label class="form-label form-icon-label" for="images">
-          <i class="fa-solid fa-images"></i> Add New Photos (optional)
+          <i class="fa-solid fa-images" aria-hidden="true"></i> Add New Photos (optional)
         </label>
-        <input type="file" name="listing[images]" id="images" class="form-control" accept="image/png,image/jpeg,image/jpg" multiple>
+        <input type="file" name="listing[images]" id="images" class="form-control" accept="image/png,image/jpeg,image/jpg,image/webp" multiple>
         <div class="form-text">Upload up to 10 photos to add to your gallery (check "Remove" above on any photos you want deleted).</div>
         <div id="imagePreviewGrid" class="image-preview-grid"></div>
       </div>
@@ -70,7 +70,7 @@
           <label class="form-label form-icon-label" for="price">
             <i class="fa-solid fa-indian-rupee-sign"></i> Price / Night
           </label>
-          <input type="number" name="listing[price]" id="price" value="<%= listings.price %>" min="0" placeholder="e.g. 1200" class="form-control" required>
+          <input type="number" name="listing[price]" id="price" value="<%= listings.price %>" min="1" placeholder="e.g. 1200" class="form-control" required>
           <div class="invalid-feedback">Price should be valid.</div>
         </div>
 
@@ -129,10 +129,10 @@
       </div>
 
       <% const currentAmenities = Array.isArray(listings.amenities) ? listings.amenities : []; %>
-      <div class="mb-3">
-        <label class="form-label form-icon-label">
-          <i class="fa-solid fa-list-check"></i> Amenities
-        </label>
+      <fieldset class="mb-3">
+        <legend class="form-label form-icon-label fs-6">
+          <i class="fa-solid fa-list-check" aria-hidden="true"></i> Amenities
+        </legend>
         <div class="row g-2">
           <% (amenitiesList || []).forEach(function(amenity, idx) { %>
             <div class="col-6 col-sm-4">
@@ -143,7 +143,7 @@
             </div>
           <% }); %>
         </div>
-      </div>
+      </fieldset>
 
       <div class="mb-3">
         <label class="form-label form-icon-label" for="houseRules">
@@ -162,25 +162,38 @@
         </div>
       </div>
 
-      <button class="btn btn-listing-submit mt-3">
-        <i class="fa-solid fa-check me-2"></i>Update Listing
+      <button type="submit" class="btn btn-listing-submit mt-3" id="updateListingSubmitBtn">
+        <i class="fa-solid fa-check me-2" aria-hidden="true"></i>Update Listing
       </button>
     </form>
   </div>
 </div>
 
-<script src="/js/script.js"></script>
 <script>
   (() => {
+    const form = document.querySelector(".listing-form-card form");
+    const submitBtn = document.getElementById("updateListingSubmitBtn");
+    if (form && submitBtn) {
+      form.addEventListener("submit", () => {
+        if (form.checkValidity()) {
+          submitBtn.disabled = true;
+        }
+      });
+    }
+
     const input = document.getElementById("images");
     const grid = document.getElementById("imagePreviewGrid");
     if (!input || !grid) return;
 
+    let activeObjectUrls = [];
     input.addEventListener("change", () => {
+      activeObjectUrls.forEach((u) => URL.revokeObjectURL(u));
+      activeObjectUrls = [];
       grid.innerHTML = "";
       const files = Array.from(input.files || []).slice(0, 10);
       files.forEach((file) => {
         const url = URL.createObjectURL(file);
+        activeObjectUrls.push(url);
         const thumb = document.createElement("div");
         thumb.className = "image-preview-thumb";
         const img = document.createElement("img");

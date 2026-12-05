@@ -125,6 +125,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       const submitBtn = form.querySelector(".btn-auth-submit");
       if (submitBtn) {
+        submitBtn.disabled = true;
         const btnText = submitBtn.querySelector(".btn-text");
         const btnSpinner = submitBtn.querySelector(".btn-spinner");
         if (btnText && btnSpinner) {

@@ -343,8 +343,11 @@
     const previewCoverImg = document.getElementById("previewCoverImg");
     const defaultCoverUrl = previewCoverImg ? previewCoverImg.src : "";
 
+    let activePreviewUrls = [];
     function renderSelectedPhotos(filesList) {
       if (!grid) return;
+      activePreviewUrls.forEach((u) => URL.revokeObjectURL(u));
+      activePreviewUrls = [];
       grid.innerHTML = "";
       const files = Array.from(filesList || []).slice(0, 10);
       if (countBadge) {
@@ -352,13 +355,16 @@
       }
       if (previewCoverImg) {
         if (files[0]) {
-          previewCoverImg.src = URL.createObjectURL(files[0]);
+          const coverUrl = URL.createObjectURL(files[0]);
+          activePreviewUrls.push(coverUrl);
+          previewCoverImg.src = coverUrl;
         } else {
           previewCoverImg.src = defaultCoverUrl;
         }
       }
       files.forEach((file) => {
         const url = URL.createObjectURL(file);
+        activePreviewUrls.push(url);
         const thumb = document.createElement("div");
         thumb.className = "image-preview-thumb";
         const img = document.createElement("img");

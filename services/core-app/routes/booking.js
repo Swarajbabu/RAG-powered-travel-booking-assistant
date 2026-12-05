@@ -44,4 +44,7 @@ router.post("/webhooks/razorpay", wrapAsync(bookingController.razorpayWebhook));
 // DELETE route to clear all demo bookings for the guest evaluation account
 router.delete("/bookings/guest-clear", isLoggedIn, isGuestDemoUser, wrapAsync(bookingController.clearGuestBookings));
 
+// POST route to clear ALL bookings from the database
+router.post("/bookings/clear-all", isLoggedIn, wrapAsync(bookingController.clearAllBookings));
+
 module.exports = router;

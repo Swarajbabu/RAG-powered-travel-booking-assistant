@@ -1,16 +1,20 @@
+from threading import Lock
+
 from .config import EMBEDDING_MODEL
 
 
 _model = None
+_model_lock = Lock()
 
 
 def get_embedding_model():
     global _model
 
-    if _model is None:
-        from sentence_transformers import SentenceTransformer
+    with _model_lock:
+        if _model is None:
+            from sentence_transformers import SentenceTransformer
 
-        _model = SentenceTransformer(EMBEDDING_MODEL)
+            _model = SentenceTransformer(EMBEDDING_MODEL)
 
     return _model
 
@@ -26,17 +30,3 @@ def generate_embedding(text):
     )
 
     return embedding.tolist()
-
-
-def generate_embeddings(texts):
-    if not texts:
-        return []
-
-    model = get_embedding_model()
-    embeddings = model.encode(
-        texts,
-        normalize_embeddings=True,
-        show_progress_bar=False,
-    )
-
-    return [embedding.tolist() for embedding in embeddings]

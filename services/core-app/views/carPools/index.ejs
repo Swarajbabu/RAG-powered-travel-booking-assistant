@@ -34,6 +34,12 @@
           <span>Log in to post a trip</span>
         </a>
       <% } %>
+      <form action="/car-pools/clear-all" method="POST" class="m-0 w-100" onsubmit="return confirm('Delete ALL carpooling records from the database? This action cannot be undone.');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-outline-danger w-100 rounded-pill fw-semibold" style="min-height: 44px;">
+          <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i>Clear All Data
+        </button>
+      </form>
     </aside>
   </header>
 

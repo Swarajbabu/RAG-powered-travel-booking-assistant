@@ -14,6 +14,8 @@ def connect_to_collection(
 		connection_string,
 		appname="wanderlust-rag-ingestion",
 		serverSelectionTimeoutMS=15000,
+		connectTimeoutMS=10000,
+		socketTimeoutMS=15000,
 	)
 	try:
 		client.admin.command("ping")

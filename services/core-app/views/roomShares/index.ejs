@@ -50,6 +50,12 @@
           <%= showFormInitially ? 'ON' : 'OFF' %>
         </span>
       </button>
+      <form action="/room-shares/clear-all" method="POST" class="m-0 w-100" onsubmit="return confirm('Delete ALL room sharing records from the database? This action cannot be undone.');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-outline-danger w-100 rounded-pill fw-semibold" style="min-height: 44px;">
+          <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i>Clear All Data
+        </button>
+      </form>
     </aside>
   </header>
 
@@ -499,11 +505,12 @@
       });
     }
 
-    // Auto-refresh room-shares hub on tab re-entry
+    // Auto-refresh room-shares hub on tab re-entry only when the create form is closed
     let lastActiveTime = Date.now();
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
-        if (Date.now() - lastActiveTime > 20000) {
+        const isCreating = collapseEl && collapseEl.classList.contains("show");
+        if (!isCreating && Date.now() - lastActiveTime > 20000) {
           window.location.reload();
         }
         lastActiveTime = Date.now();

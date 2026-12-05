@@ -1,11 +1,19 @@
 const User = require("../models/user.js");
 const Listing = require("../models/listing.js");
 const Booking = require("../models/booking.js");
+const Itinerary = require("../models/itinerary.js");
+const ItineraryGenerationJob = require("../models/itineraryGenerationJob.js");
+const RoomSharePool = require("../models/roomShare.js");
+const CarPool = require("../models/carPool.js");
+const Review = require("../models/review.js");
+const RefundRequest = require("../models/refundRequest.js");
+const PaymentReconciliation = require("../models/paymentReconciliation.js");
 const mongoose = require("mongoose");
 const crypto = require("crypto");
 const bcrypt = require("bcrypt");
 const emailTransporter = require("../config/email");
 const logger = require("../config/logger");
+const { getSafeRedirectPath } = require("../utils/safeRedirect");
 
 module.exports.renderSignupForm = (req, res) => {
     res.render("./users/signup.ejs", { title: "Sign Up" });
@@ -54,8 +62,11 @@ module.exports.Signup = async (req, res, next) => {
     } catch (e) {
         if (e.code === 11000) {
             req.flash("error", "A user with that email or username is already registered.");
-        } else {
+        } else if (e.name === "UserExistsError" || e.name === "MissingUsernameError" || e.name === "MissingPasswordError") {
             req.flash("error", e.message);
+        } else {
+            logger.error(`Signup failed (${e.name}): ${e.message}`);
+            req.flash("error", "Unable to create your account right now. Please try again.");
         }
         res.redirect("/signup");
     }
@@ -79,7 +90,9 @@ module.exports.login = async (req, res, next) => {
         await User.findByIdAndUpdate(req.user._id, { lastLoginAt: new Date() });
     }
     req.flash("success", "Welcome back to Wanderlust! You are logged in!");
-    const redirectUrl = res.locals.redirectUrl || (req.user && req.user.role === "admin" ? "/admin" : "/listings");
+    const fallbackUrl = req.user && req.user.role === "admin" ? "/admin" : "/listings";
+    const redirectUrl = getSafeRedirectPath(res.locals.redirectUrl, fallbackUrl);
+    if (req.session) delete req.session.redirectUrl;
     res.redirect(redirectUrl);
 };
 
@@ -206,8 +219,9 @@ module.exports.resetPassword = async (req, res) => {
 };
 
 module.exports.googleCallback = async (req, res) => {
-    const redirectUrl = req.session.redirectUrl || "/listings";
-    delete req.session.redirectUrl;
+    const rawRedirect = res.locals.redirectUrl || (req.session && req.session.redirectUrl);
+    const redirectUrl = getSafeRedirectPath(rawRedirect, "/listings");
+    if (req.session) delete req.session.redirectUrl;
     res.redirect(redirectUrl);
 };
 
@@ -232,13 +246,16 @@ module.exports.guestLogin = async (req, res, next) => {
             await guestUser.save();
         }
 
+        const redirectUrl = getSafeRedirectPath(
+            (req.body && req.body.redirectUrl) || (req.query && req.query.redirectUrl) || res.locals.redirectUrl || (req.session && req.session.redirectUrl),
+            "/listings"
+        );
         req.login(guestUser, (err) => {
             if (err) {
                 return next(err);
             }
             req.flash("success", "Welcome, Guest Evaluator! You can explore, book stays, and test the platform.");
-            const redirectUrl = req.session.redirectUrl || "/listings";
-            delete req.session.redirectUrl;
+            if (req.session) delete req.session.redirectUrl;
             res.redirect(redirectUrl);
         });
     } catch (err) {
@@ -246,6 +263,27 @@ module.exports.guestLogin = async (req, res, next) => {
         req.flash("error", "Unable to complete guest login. Please try again.");
         res.redirect("/login");
     }
+};
+
+module.exports.clearGuestDemoData = async (req, res) => {
+    const guestUserId = req.user._id;
+    await Promise.all([
+        Booking.deleteMany({}),
+        Itinerary.deleteMany({}),
+        ItineraryGenerationJob.deleteMany({}),
+        RoomSharePool.deleteMany({}),
+        CarPool.deleteMany({}),
+        RefundRequest.deleteMany({}),
+        PaymentReconciliation.deleteMany({}),
+        Review.deleteMany({ author: guestUserId }),
+        Listing.deleteMany({ owner: guestUserId }),
+        User.findByIdAndUpdate(guestUserId, { $set: { wishlist: [], bio: "", phone: "" } })
+    ]);
+
+    logger.info("Cleared all demo bookings, room shares, car pools, itineraries, and guest profile data");
+    req.flash("success", "All demo bookings, room shares, car pools, and trips have been cleared.");
+    const redirectUrl = getSafeRedirectPath(req.get("referer"), "/listings");
+    return res.redirect(redirectUrl);
 };
 
 module.exports.toggleWishlist = async (req, res) => {
@@ -258,18 +296,25 @@ module.exports.toggleWishlist = async (req, res) => {
         return res.status(404).json({ error: "Listing not found" });
     }
 
-    const user = await User.findById(req.user._id);
-    const alreadySaved = (user.wishlist || []).some((wId) => wId.equals(id));
-    if (alreadySaved) {
-        await User.findByIdAndUpdate(req.user._id, { $pull: { wishlist: id } });
-    } else {
-        await User.findByIdAndUpdate(req.user._id, { $addToSet: { wishlist: id } });
+    const removed = await User.findOneAndUpdate(
+        { _id: req.user._id, wishlist: id },
+        { $pull: { wishlist: id } },
+        { returnDocument: "after", select: "wishlist" }
+    );
+    if (removed) {
+        return res.json({
+            saved: false,
+            count: removed.wishlist ? removed.wishlist.length : 0
+        });
     }
-
-    const updated = await User.findById(req.user._id).select("wishlist");
-    res.json({
-        saved: !alreadySaved,
-        count: updated && updated.wishlist ? updated.wishlist.length : 0
+    const added = await User.findByIdAndUpdate(
+        req.user._id,
+        { $addToSet: { wishlist: id } },
+        { returnDocument: "after", select: "wishlist" }
+    );
+    return res.json({
+        saved: true,
+        count: added && added.wishlist ? added.wishlist.length : 0
     });
 };
 
@@ -337,8 +382,8 @@ module.exports.updateProfile = async (req, res) => {
     await user.save();
 
     if (currentPassword && newPassword) {
-        if (newPassword.length < 6) {
-            req.flash("error", "New password must be at least 6 characters long.");
+        if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128) {
+            req.flash("error", "New password must be between 8 and 128 characters long.");
             return res.redirect("/profile");
         }
         try {

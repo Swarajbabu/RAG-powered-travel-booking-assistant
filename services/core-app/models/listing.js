@@ -120,6 +120,8 @@ ListingSchema.index({ price: 1 });
 ListingSchema.index({ owner: 1 });
 ListingSchema.index({ geometry: "2dsphere" });
 ListingSchema.index({ moderationStatus: 1, isFeatured: -1 });
+ListingSchema.index({ allowRoomSharing: 1, maxGuests: 1 });
+ListingSchema.index({ reviews: 1 });
 
 ListingSchema.post("findOneAndDelete", async function (listing) {
     if (listing) {

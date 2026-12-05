@@ -195,6 +195,8 @@ const roomSharePoolSchema = new Schema({
 
 roomSharePoolSchema.index({ listing: 1, status: 1, checkIn: 1, checkOut: 1 });
 roomSharePoolSchema.index({ status: 1, checkIn: 1 });
+roomSharePoolSchema.index({ status: 1, checkOut: 1 });
+roomSharePoolSchema.index({ "participants.user": 1, status: 1 });
 roomSharePoolSchema.index({ initiator: 1, createdAt: -1 });
 
 roomSharePoolSchema.index({ "participants.razorpayOrderId": 1 });

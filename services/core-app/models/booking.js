@@ -108,6 +108,10 @@ bookingSchema.pre("save", function () {
 
 bookingSchema.index({ guest: 1, createdAt: -1 });
 bookingSchema.index({ listing: 1, status: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ status: 1, checkOut: 1, checkIn: 1 });
+bookingSchema.index({ status: 1, createdAt: -1 });
+bookingSchema.index({ refundStatus: 1 });
+bookingSchema.index({ guest: 1, listing: 1, status: 1, checkOut: 1 });
 
 bookingSchema.index({ razorpayOrderId: 1 });
 

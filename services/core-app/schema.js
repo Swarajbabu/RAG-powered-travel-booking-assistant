@@ -12,8 +12,14 @@ module.exports.ListingSchema = Joi.object({
         description: Joi.string().required(),
         location: Joi.string().required(),
         country: Joi.string().required(),
-        price: Joi.number().required().min(0),
-        image: Joi.string().allow("", null),
+        price: Joi.number().required().min(1),
+        image: Joi.alternatives().try(
+            Joi.string().allow("", null),
+            Joi.object({
+                url: Joi.string().allow("", null),
+                filename: Joi.string().allow("", null)
+            })
+        ).optional(),
         category: Joi.string().valid(...CATEGORIES).optional(),
         maxGuests: Joi.number().integer().min(1).max(20).optional(),
         bedrooms: Joi.number().integer().min(0).max(20).optional(),
@@ -24,6 +30,7 @@ module.exports.ListingSchema = Joi.object({
     }).required(),
     deleteImages: Joi.array().items(Joi.string()).single().optional(),
     _amenitiesSubmitted: Joi.string().optional(),
+    _roomShareSubmitted: Joi.string().optional(),
 });
 
 module.exports.reviewSchema = Joi.object({

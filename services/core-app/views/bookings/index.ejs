@@ -47,14 +47,12 @@
         <i class="fa-solid fa-compass" aria-hidden="true"></i>
         <span>Explore More Stays</span>
       </a>
-      <% if (currUser && currUser.username === "guest_user" && bookingsList.length > 0) { %>
-        <form action="/bookings/guest-clear?_method=DELETE" method="POST" class="m-0" onsubmit="return confirm('Clear all demo bookings for this guest session?');">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="btn btn-outline-danger w-100 rounded-pill fw-semibold" style="min-height: 44px;">
-            <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i>Clear Demo Bookings
-          </button>
-        </form>
-      <% } %>
+      <form action="/bookings/clear-all" method="POST" class="m-0 w-100" onsubmit="return confirm('Delete ALL booking records from the database? This action cannot be undone.');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="btn btn-outline-danger w-100 rounded-pill fw-semibold" style="min-height: 44px;">
+          <i class="fa-solid fa-trash-can me-1" aria-hidden="true"></i>Clear All Data
+        </button>
+      </form>
     </aside>
   </header>
 
@@ -101,7 +99,7 @@
           <div class="col">
             <article class="bk-card <%= pool.status === 'partially_booked' ? 'is-partial' : '' %>">
               <div class="bk-card-media">
-                <img src="<%= pool.listing && pool.listing.image && pool.listing.image.url ? pool.listing.image.url : '/images/default.jpg' %>" alt="<%= pool.listing ? pool.listing.title : 'Shared Stay' %>" loading="lazy">
+                <img src="<%= pool.listing && pool.listing.image && pool.listing.image.url ? pool.listing.image.url : '/images/itinerary/scenery.jpg' %>" alt="<%= pool.listing ? pool.listing.title : 'Shared Stay' %>" loading="lazy">
                 <span class="badge <%= poolBadgeClass %> bk-status-overlay"><%= poolStatusText %></span>
               </div>
 
@@ -182,7 +180,9 @@
                     </div>
                     <div class="modal-body">
                       <p class="small text-secondary mb-2">Enter the reason for cancelling (e.g. companion is not responding). Paid shares will be refunded automatically.</p>
-                      <textarea name="cancellationReason" rows="3" minlength="5" maxlength="500" class="form-control rounded-3" placeholder="e.g. Companion is not responding or hasn't completed payment..." required></textarea>
+                      <label for="cancelSharedReason<%= pool._id %>" class="form-label small fw-semibold text-dark">Cancellation reason</label>
+                      <textarea id="cancelSharedReason<%= pool._id %>" name="cancellationReason" rows="3" minlength="5" maxlength="500" class="form-control rounded-3" placeholder="e.g. Companion is not responding or hasn't completed payment..." required></textarea>
+                      <div class="invalid-feedback">Please provide a reason (at least 5 characters).</div>
                     </div>
                     <div class="modal-footer border-top-0 pt-0">
                       <button type="button" class="btn btn-light rounded-pill px-3" style="min-height: 44px;" data-bs-dismiss="modal">Keep</button>
@@ -245,7 +245,7 @@
         <div class="col bk-card-col" data-bk-status="<%= booking.status %>">
           <article class="bk-card">
             <div class="bk-card-media">
-              <img src="<%= booking.listing && booking.listing.image && booking.listing.image.url ? booking.listing.image.url : '/images/default.jpg' %>" alt="<%= booking.listing ? booking.listing.title : 'Stay Reservation' %>" loading="lazy">
+              <img src="<%= booking.listing && booking.listing.image && booking.listing.image.url ? booking.listing.image.url : '/images/itinerary/scenery.jpg' %>" alt="<%= booking.listing ? booking.listing.title : 'Stay Reservation' %>" loading="lazy">
               <% if (booking.status === "confirmed") { %>
                 <span class="badge bg-success bk-status-overlay">Confirmed</span>
               <% } else if (booking.status === "cancelled") { %>
@@ -365,7 +365,7 @@
                   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                   <div class="modal-body py-3">
                     <div class="d-flex align-items-center gap-3 p-2 bg-light rounded-3 mb-3 border">
-                      <img src="<%= booking.listing && booking.listing.image && booking.listing.image.url ? booking.listing.image.url : '/images/default.jpg' %>" style="width: 54px; height: 54px; object-fit: cover; border-radius: 8px;" alt="<%= booking.listing ? booking.listing.title : '' %>">
+                      <img src="<%= booking.listing && booking.listing.image && booking.listing.image.url ? booking.listing.image.url : '/images/itinerary/scenery.jpg' %>" style="width: 54px; height: 54px; object-fit: cover; border-radius: 8px;" alt="<%= booking.listing ? booking.listing.title : '' %>">
                       <div>
                         <div class="fw-bold text-dark"><%= booking.listing ? booking.listing.title : 'Stay' %></div>
                         <div class="text-muted small">&#8377;<%= Number(booking.listing ? booking.listing.price : 1000).toLocaleString("en-IN") %> / night</div>
@@ -510,16 +510,22 @@
 
     const inD = new Date(inEl.value);
     const outD = new Date(outEl.value);
-    if (outD <= inD) return;
+    const nightsEl = document.getElementById("modalNights" + bookingId);
+    const taxEl = document.getElementById("modalTax" + bookingId);
+    const totalEl = document.getElementById("modalTotal" + bookingId);
+    if (outD <= inD) {
+      outEl.setCustomValidity("Check-out date must be after check-in date.");
+      if (nightsEl) nightsEl.innerText = "Invalid range";
+      if (taxEl) taxEl.innerText = "—";
+      if (totalEl) totalEl.innerText = "—";
+      return;
+    }
+    outEl.setCustomValidity("");
 
     const nights = Math.max(1, Math.ceil((outD - inD) / (1000 * 60 * 60 * 24)));
     const base = nights * Number(pricePerNight || 1000);
     const tax = Math.round(base * 0.18);
     const total = base + tax;
-
-    const nightsEl = document.getElementById("modalNights" + bookingId);
-    const taxEl = document.getElementById("modalTax" + bookingId);
-    const totalEl = document.getElementById("modalTotal" + bookingId);
 
     if (nightsEl) nightsEl.innerText = `${nights} night${nights > 1 ? 's' : ''}`;
     if (taxEl) taxEl.innerText = `₹${tax.toLocaleString("en-IN")}`;

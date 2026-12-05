@@ -2,8 +2,7 @@ const cloudinary = require("cloudinary").v2;
 const { CloudinaryStorage } = require("multer-storage-cloudinary");
 if (process.env.NODE_ENV !== "test") {
     require("dotenv").config({
-        path: require("path").resolve(__dirname, "../../.env"),
-        override: true
+        path: require("path").resolve(__dirname, "../../.env")
     });
 }
 
@@ -17,7 +16,7 @@ const storage = new CloudinaryStorage({
   cloudinary: cloudinary,
   params: {
     folder: 'Wenderlust_DEV',
-    allowedFormats: ["png","jpg","jpeg"],
+    allowed_formats: ["png", "jpg", "jpeg", "webp"],
   },
 });
 

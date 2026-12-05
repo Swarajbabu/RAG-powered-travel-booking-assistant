@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const CarPool = require("../models/carPool");
 const ExpressError = require("../utils/ExpressError");
 
@@ -23,8 +24,8 @@ function canAccessChat(trip, userId) {
 
 module.exports.listCarPools = async (req, res) => {
     const filters = {
-        origin: String(req.query.origin || "").trim(),
-        destination: String(req.query.destination || "").trim(),
+        origin: String(req.query.origin || "").trim().slice(0, 100),
+        destination: String(req.query.destination || "").trim().slice(0, 100),
         date: String(req.query.date || "").trim()
     };
     const query = { status: "open", departureAt: { $gte: new Date() } };
@@ -42,7 +43,9 @@ module.exports.listCarPools = async (req, res) => {
 
     const trips = await CarPool.find(query)
         .sort({ departureAt: 1 })
-        .populate("driver", "username emailVerified");
+        .limit(60)
+        .populate("driver", "username emailVerified")
+        .lean();
 
     res.render("carPools/index.ejs", {
         trips,
@@ -81,6 +84,9 @@ function buildTripStateHash(trip) {
 }
 
 module.exports.showTrip = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.tripId)) {
+        throw new ExpressError(404, "Car-pool trip not found.");
+    }
     const trip = await CarPool.findById(req.params.tripId)
         .populate("driver", "username email phone emailVerified")
         .populate("passengers.user", "username email phone emailVerified")
@@ -116,6 +122,9 @@ function hasSeatFor(statuses) {
 }
 
 module.exports.requestJoin = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.tripId)) {
+        throw new ExpressError(404, "Car-pool trip not found.");
+    }
     const trip = await CarPool.findById(req.params.tripId).select("driver passengers status departureAt");
     if (!trip) throw new ExpressError(404, "Car-pool trip not found.");
     const redirect = `/car-pools/${trip._id}`;
@@ -167,6 +176,9 @@ module.exports.requestJoin = async (req, res) => {
 };
 
 module.exports.updatePassengerStatus = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.tripId) || !mongoose.isValidObjectId(req.params.passengerId)) {
+        throw new ExpressError(404, "Car-pool trip not found.");
+    }
     const trip = await CarPool.findById(req.params.tripId).select("driver");
     if (!trip) throw new ExpressError(404, "Car-pool trip not found.");
     const redirect = `/car-pools/${trip._id}`;
@@ -199,6 +211,10 @@ module.exports.updatePassengerStatus = async (req, res) => {
 
 module.exports.postMessage = async (req, res) => {
     const wantsJson = Boolean(req.xhr || req.is("json") || (req.headers.accept && req.headers.accept.includes("application/json")));
+    if (!mongoose.isValidObjectId(req.params.tripId)) {
+        if (wantsJson) return res.status(404).json({ error: "Car-pool trip not found." });
+        throw new ExpressError(404, "Car-pool trip not found.");
+    }
     const trip = await CarPool.findById(req.params.tripId).populate("driver", "_id");
     if (!trip) {
         if (wantsJson) return res.status(404).json({ error: "Car-pool trip not found." });
@@ -236,6 +252,9 @@ module.exports.postMessage = async (req, res) => {
 };
 
 module.exports.syncTripStateJson = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.tripId)) {
+        return res.status(404).json({ error: "Car-pool trip not found." });
+    }
     const trip = await CarPool.findById(req.params.tripId)
         .populate("driver", "_id username")
         .populate("messages.sender", "username");
@@ -264,6 +283,9 @@ module.exports.syncTripStateJson = async (req, res) => {
 };
 
 module.exports.setContactSharing = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.tripId)) {
+        throw new ExpressError(404, "Car-pool trip not found.");
+    }
     const trip = await CarPool.findById(req.params.tripId);
     if (!trip) throw new ExpressError(404, "Car-pool trip not found.");
     const shouldShare = req.body.shareContact === true || req.body.shareContact === "true";
@@ -282,4 +304,14 @@ module.exports.setContactSharing = async (req, res) => {
     await trip.save();
     req.flash("success", shouldShare ? "Your contact-sharing preference was saved." : "Your contact details are no longer shared.");
     res.redirect(`/car-pools/${trip._id}`);
+};
+
+module.exports.clearAllCarPools = async (req, res) => {
+    try {
+        const result = await CarPool.deleteMany({});
+        req.flash("success", `All carpooling data has been cleared (${result.deletedCount} record(s) removed).`);
+    } catch (err) {
+        req.flash("error", "Unable to clear carpooling data. Please try again.");
+    }
+    return res.redirect("/car-pools");
 };

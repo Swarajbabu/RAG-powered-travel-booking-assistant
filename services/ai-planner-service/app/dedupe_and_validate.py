@@ -145,7 +145,9 @@ def validate_final_itinerary(
     all_stops = [stop for day in day_plans for stop in day.get("stops", [])]
     normalized_place_names = [normalize_entity_key(stop.get("name", "")) for stop in all_stops]
     unique_place_count = len({name for name in normalized_place_names if name})
-    duplicate_place_count = max(0, len(normalized_place_names) - unique_place_count)
+    name_duplicates = max(0, len(normalized_place_names) - unique_place_count)
+    place_issue_count = sum(1 for issue in duplicate_issues if issue.kind == "place")
+    duplicate_place_count = max(name_duplicates, place_issue_count)
 
     all_days_within_window = all(
         day.get("plannedTimeMins", 0) <= day.get("availableTimeMins", 0)

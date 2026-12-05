@@ -204,7 +204,10 @@ window.initCascadingStayPicker = function initCascadingStayPicker(config) {
   }
 
   populateStates(initial.state || "", initial.city || "");
-  if (initial.listingId && staySelect.querySelector(`option[value="${initial.listingId}"]`)) {
+  const safeInitialListingId = initial.listingId && typeof CSS !== "undefined" && CSS.escape
+    ? CSS.escape(String(initial.listingId))
+    : String(initial.listingId || "").replace(/"/g, '\\"');
+  if (initial.listingId && staySelect.querySelector(`option[value="${safeInitialListingId}"]`)) {
     staySelect.value = initial.listingId;
     const stay = tree.stays.find((s) => s._id === initial.listingId) || null;
     if (typeof onStayChange === "function") onStayChange(stay);

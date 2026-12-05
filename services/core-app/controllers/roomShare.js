@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
@@ -8,14 +9,16 @@ const { scorePoolCompatibility } = require("../services/companionMatcher");
 const { activePoolFilter, hasReservationConflict, isBookableListing, withListingReservation } = require("../services/reservations");
 const { finalizeRoomSharePayment, hasActiveHold, validSignature } = require("../services/reservationPayments");
 const { buildLocationTree, findInitialSelection } = require("../utils/locationHierarchy");
+const { getSafeRedirectPath } = require("../utils/safeRedirect");
 
 const { cancelRoomShare } = require("../services/roomShareCancellation");
 const { processRefund } = require("../services/refunds");
 const POOL_PAYMENT_LOCK_TTL_MS = 30 * 60 * 1000;
 const razorpayInstance = getRazorpayInstance();
 
-function escapeRegex(str) {
-    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function getTodayUtcMidnight() {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
 function getAcceptedParticipants(pool) {
@@ -106,7 +109,9 @@ module.exports.listRoomShares = async (req, res) => {
             .limit(120),
         Listing.find({ allowRoomSharing: true, maxGuests: { $gte: 2 } })
             .select("title location country category price maxGuests")
-            .sort({ location: 1, title: 1 }),
+            .sort({ location: 1, title: 1 })
+            .limit(200)
+            .lean(),
         myPoolsPromise
     ]);
 
@@ -196,8 +201,7 @@ async function handleCreatePoolForListing({ req, res, listing, errorRedirectUrl,
     const { category, checkIn, checkOut, maxParticipants, companionGender, smokingPreference, sleepSchedule, note, maxBudget } = req.body.share;
     const reqIn = new Date(checkIn);
     const reqOut = new Date(checkOut);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = getTodayUtcMidnight();
 
     if (reqIn < today) {
         req.flash("error", "Check-in date cannot be in the past.");
@@ -335,8 +339,7 @@ module.exports.createPoolFromHub = async (req, res) => {
 
     const reqIn = new Date(checkIn);
     const reqOut = new Date(checkOut);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = getTodayUtcMidnight();
     if (reqIn < today) {
         req.flash("error", "Check-in date cannot be in the past.");
         return res.redirect("/room-shares?create=1");
@@ -383,6 +386,9 @@ module.exports.createPoolFromHub = async (req, res) => {
 module.exports.selectStayForPool = async (req, res) => {
     const { poolId } = req.params;
     const { listingId } = req.body;
+    if (!mongoose.isValidObjectId(poolId)) {
+        throw new ExpressError(404, "Room share pool not found");
+    }
     const pool = await RoomSharePool.findById(poolId);
     if (!pool) {
         throw new ExpressError(404, "Room share pool not found");
@@ -397,12 +403,18 @@ module.exports.selectStayForPool = async (req, res) => {
     }
 
     const listing = await Listing.findById(listingId);
-    if (!listing || !listing.allowRoomSharing || Number(listing.maxGuests || 1) < 2) {
+    if (!listing || !isBookableListing(listing) || !listing.allowRoomSharing || Number(listing.maxGuests || 1) < 2) {
         req.flash("error", "Please pick a share-enabled stay.");
         return res.redirect(`/room-shares/${poolId}`);
     }
     if (listing.owner && listing.owner.equals(req.user._id)) {
         req.flash("error", "You cannot select a listing you own for solo split booking.");
+        return res.redirect(`/room-shares/${poolId}`);
+    }
+    const acceptedParticipants = getAcceptedParticipants(pool);
+    const listingMaxGuests = Number(listing.maxGuests || 4);
+    if (acceptedParticipants.length > listingMaxGuests) {
+        req.flash("error", `This stay accommodates up to ${listingMaxGuests} guests, but your group already has ${acceptedParticipants.length} accepted members.`);
         return res.redirect(`/room-shares/${poolId}`);
     }
 
@@ -424,11 +436,12 @@ module.exports.selectStayForPool = async (req, res) => {
         return res.redirect(`/room-shares/${poolId}`);
     }
 
-    const acceptedCount = Math.max(2, getAcceptedParticipants(pool).length);
+    const acceptedCount = Math.max(2, acceptedParticipants.length);
     const { basePrice, taxAmount, totalPrice } = calculateBookingPricing(pool.checkIn, pool.checkOut, listing.price);
     const perPerson = Math.ceil(totalPrice / acceptedCount);
 
     pool.listing = listing._id;
+    pool.maxParticipants = Math.max(2, Math.min(Number(pool.maxParticipants || listingMaxGuests), listingMaxGuests));
     pool.destination = [listing.location, listing.country].filter(Boolean).join(", ");
     pool.basePrice = basePrice;
     pool.taxAmount = taxAmount;
@@ -448,6 +461,10 @@ module.exports.selectStayForPool = async (req, res) => {
 
 module.exports.showPool = async (req, res) => {
     const { poolId } = req.params;
+    if (!mongoose.isValidObjectId(poolId)) {
+        req.flash("error", "Room share pool not found.");
+        return res.redirect("/room-shares");
+    }
     const pool = await RoomSharePool.findById(poolId)
         .populate({
             path: "listing",
@@ -482,7 +499,9 @@ module.exports.showPool = async (req, res) => {
         if (req.user) stayFilter.owner = { $ne: req.user._id };
         destinationStays = await Listing.find(stayFilter)
             .select("title location country price category maxGuests")
-            .sort({ location: 1, price: 1 });
+            .sort({ location: 1, price: 1 })
+            .limit(100)
+            .lean();
     }
 
     const locationTree = buildLocationTree(destinationStays);
@@ -527,6 +546,9 @@ module.exports.showPool = async (req, res) => {
 
 module.exports.requestJoin = async (req, res) => {
     const { poolId } = req.params;
+    if (!mongoose.isValidObjectId(poolId)) {
+        throw new ExpressError(404, "Room share pool not found");
+    }
     const pool = await RoomSharePool.findById(poolId)
         .populate("listing", "owner maxGuests")
         .populate("initiator", "username emailVerified travelProfile");
@@ -562,16 +584,48 @@ module.exports.requestJoin = async (req, res) => {
         return res.redirect(`/room-shares/${poolId}`);
     }
 
-    pool.participants.push({
-        user: req.user._id,
-        role: "partner",
-        joinStatus: "pending",
-        paymentStatus: "unpaid",
-        amountDue: pool.pricePerPerson,
-        introMessage: req.body.introMessage ? String(req.body.introMessage).trim().slice(0, 300) : ""
-    });
-
-    await pool.save();
+    const updated = await RoomSharePool.findOneAndUpdate(
+        {
+            _id: poolId,
+            status: "open",
+            participants: {
+                $not: {
+                    $elemMatch: { user: req.user._id, joinStatus: { $in: ["pending", "accepted"] } }
+                }
+            },
+            $expr: {
+                $lt: [
+                    {
+                        $size: {
+                            $filter: {
+                                input: { $ifNull: ["$participants", []] },
+                                as: "p",
+                                cond: { $eq: ["$$p.joinStatus", "accepted"] }
+                            }
+                        }
+                    },
+                    "$maxParticipants"
+                ]
+            }
+        },
+        {
+            $push: {
+                participants: {
+                    user: req.user._id,
+                    role: "partner",
+                    joinStatus: "pending",
+                    paymentStatus: "unpaid",
+                    amountDue: pool.pricePerPerson,
+                    introMessage: req.body.introMessage ? String(req.body.introMessage).trim().slice(0, 300) : ""
+                }
+            }
+        },
+        { returnDocument: "after" }
+    );
+    if (!updated) {
+        req.flash("error", "This room-share pool is no longer available or you already have an active request.");
+        return res.redirect(`/room-shares/${poolId}`);
+    }
     req.flash("success", "Join request sent! The organizer will review your compatibility profile.");
     res.redirect(`/room-shares/${poolId}`);
 };
@@ -579,6 +633,9 @@ module.exports.requestJoin = async (req, res) => {
 module.exports.updateParticipantStatus = async (req, res) => {
     const { poolId, participantId } = req.params;
     const { action } = req.body;
+    if (!mongoose.isValidObjectId(poolId) || !mongoose.isValidObjectId(participantId)) {
+        throw new ExpressError(404, "Room share pool not found");
+    }
     const pool = await RoomSharePool.findById(poolId);
     if (!pool) {
         throw new ExpressError(404, "Room share pool not found");
@@ -594,12 +651,21 @@ module.exports.updateParticipantStatus = async (req, res) => {
             req.flash("error", "Only invited partners can leave this pool before payment.");
             return res.redirect(`/room-shares/${poolId}`);
         }
-        if (pool.status !== "open" || participant.paymentStatus === "paid") {
+        const leftPool = await RoomSharePool.findOneAndUpdate(
+            {
+                _id: poolId,
+                status: "open",
+                participants: {
+                    $elemMatch: { _id: participantId, user: req.user._id, paymentStatus: { $ne: "paid" } }
+                }
+            },
+            { $set: { "participants.$.joinStatus": "left" } },
+            { returnDocument: "after" }
+        );
+        if (!leftPool) {
             req.flash("error", "Cannot leave once pool payment is locked or paid.");
             return res.redirect(`/room-shares/${poolId}`);
         }
-        participant.joinStatus = "left";
-        await pool.save();
         req.flash("success", "You left the room-share pool.");
         return res.redirect(`/room-shares/${poolId}`);
     }
@@ -614,22 +680,53 @@ module.exports.updateParticipantStatus = async (req, res) => {
     }
 
     if (action === "accept") {
-        const acceptedCount = getAcceptedParticipants(pool).length;
-        if (acceptedCount >= pool.maxParticipants) {
-            req.flash("error", "All spots in this pool are already filled.");
+        const acceptedPool = await RoomSharePool.findOneAndUpdate(
+            {
+                _id: poolId,
+                status: "open",
+                participants: { $elemMatch: { _id: participantId, joinStatus: "pending" } },
+                $expr: {
+                    $lt: [
+                        {
+                            $size: {
+                                $filter: {
+                                    input: { $ifNull: ["$participants", []] },
+                                    as: "p",
+                                    cond: { $eq: ["$$p.joinStatus", "accepted"] }
+                                }
+                            }
+                        },
+                        "$maxParticipants"
+                    ]
+                }
+            },
+            { $set: { "participants.$.joinStatus": "accepted" } },
+            { returnDocument: "after" }
+        );
+        if (!acceptedPool) {
+            req.flash("error", "All spots in this pool are already filled or this request changed.");
             return res.redirect(`/room-shares/${poolId}`);
         }
-        participant.joinStatus = "accepted";
-        const newCount = acceptedCount + 1;
-        if (pool.totalPrice > 0) {
-            pool.pricePerPerson = Math.ceil(pool.totalPrice / Math.max(2, newCount));
-            participant.amountDue = pool.pricePerPerson;
+        if (acceptedPool.totalPrice > 0) {
+            const newCount = getAcceptedParticipants(acceptedPool).length;
+            const perPerson = Math.ceil(acceptedPool.totalPrice / Math.max(2, newCount));
+            await RoomSharePool.updateOne(
+                { _id: poolId, status: "open" },
+                {
+                    $set: {
+                        pricePerPerson: perPerson,
+                        "participants.$[accepted].amountDue": perPerson
+                    }
+                },
+                { arrayFilters: [{ "accepted.joinStatus": "accepted" }] }
+            );
         }
-        await pool.save();
         req.flash("success", "Travel companion accepted! Lock the pool when everyone is ready to pay.");
     } else if (action === "reject") {
-        participant.joinStatus = "rejected";
-        await pool.save();
+        await RoomSharePool.updateOne(
+            { _id: poolId, status: "open", "participants._id": participantId },
+            { $set: { "participants.$.joinStatus": "rejected" } }
+        );
         req.flash("success", "Request declined.");
     } else {
         throw new ExpressError(400, "Invalid participant action.");
@@ -640,6 +737,9 @@ module.exports.updateParticipantStatus = async (req, res) => {
 
 module.exports.lockPool = async (req, res) => {
     const { poolId } = req.params;
+    if (!mongoose.isValidObjectId(poolId)) {
+        throw new ExpressError(404, "Room share pool not found");
+    }
     const before = await RoomSharePool.findById(poolId).select("listing initiator");
     if (!before) throw new ExpressError(404, "Room share pool not found");
     if (!before.initiator.equals(req.user._id) || !before.listing) {
@@ -662,6 +762,10 @@ module.exports.lockPool = async (req, res) => {
         const accepted = getAcceptedParticipants(pool);
         if (accepted.length < 2) {
             return "Accept at least one travel companion before locking for split payment.";
+        }
+        const listingMaxGuests = Number(listing.maxGuests || 4);
+        if (accepted.length > listingMaxGuests) {
+            return `This stay accommodates up to ${listingMaxGuests} guests, so reduce accepted members before locking.`;
         }
         if (await hasReservationConflict({ listingId: listing._id, checkIn: pool.checkIn, checkOut: pool.checkOut, poolId, session })) {
             return "Dates were reserved elsewhere. Please pick different dates.";
@@ -820,7 +924,7 @@ module.exports.cancelPool = async (req, res) => {
         : null;
     if ((rawReason !== null && rawReason.length < 5) || (pool.status === "partially_booked" && (!rawReason || rawReason.length < 5))) {
         req.flash("error", "Please select or enter a cancellation reason (at least 5 characters).");
-        return res.redirect(req.get("Referrer") || `/room-shares/${poolId}`);
+        return res.redirect(getSafeRedirectPath(req.get("Referrer"), `/room-shares/${poolId}`));
     }
     const finalReason = rawReason
         ? rawReason.slice(0, 500)
@@ -969,4 +1073,16 @@ module.exports.syncPoolStateJson = async (req, res) => {
         } : null,
         messages: formattedMessages
     });
+};
+
+module.exports.clearAllRoomShares = async (req, res) => {
+    try {
+        const result = await RoomSharePool.deleteMany({});
+        logger.info(`Cleared all room sharing data (${result.deletedCount} pool(s) deleted)`);
+        req.flash("success", `All room sharing data has been cleared (${result.deletedCount} record(s) removed).`);
+    } catch (err) {
+        logger.error("Failed to clear room sharing data: " + err.message);
+        req.flash("error", "Unable to clear room sharing data. Please try again.");
+    }
+    return res.redirect("/room-shares");
 };

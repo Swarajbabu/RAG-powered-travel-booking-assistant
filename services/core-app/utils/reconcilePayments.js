@@ -6,16 +6,14 @@ const PaymentReconciliation = require("../models/paymentReconciliation");
 const { getRazorpayInstance } = require("../utils/bookingHelpers");
 const { cancelRoomShare } = require("../services/roomShareCancellation");
 const { processRefund } = require("../services/refunds");
+const logger = require("../config/logger");
 
-require("dotenv").config({ path: path.resolve(__dirname, "../../../.env") });
-
-async function reconcilePayments() {
-    if (!process.env.MONGODB_ATLAS || !process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
-        throw new Error("MongoDB and Razorpay settings are required.");
+async function runReconciliationCycle({ client = null } = {}) {
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+        return { skipped: true, expiredPools: 0, refunds: 0, outstanding: 0 };
     }
 
-    const client = getRazorpayInstance();
-    await mongoose.connect(process.env.MONGODB_ATLAS, { serverSelectionTimeoutMS: 10000 });
+    const razorpay = client || getRazorpayInstance();
     const now = new Date();
 
     const expiredPools = await RoomSharePool.find({
@@ -31,16 +29,40 @@ async function reconcilePayments() {
         nextAttemptAt: { $lte: new Date() },
         $or: [{ leaseUntil: null }, { leaseUntil: { $lte: new Date() } }]
     }).select("_id").sort({ nextAttemptAt: 1 }).limit(100);
-    for (const refund of refunds) await processRefund(client, refund._id);
+    for (const refund of refunds) {
+        await processRefund(razorpay, refund._id);
+    }
 
     const outstanding = await PaymentReconciliation.countDocuments({ resolvedAt: null });
-    console.log(`Checked ${expiredPools.length} expired holds and ${refunds.length} queued refunds. ${outstanding} captures need staff reconciliation.`);
+    return {
+        skipped: false,
+        expiredPools: expiredPools.length,
+        refunds: refunds.length,
+        outstanding
+    };
 }
 
-reconcilePayments()
-    .catch((error) => {
-        console.error(`Payment reconciliation stopped (${error.name}).`);
-        process.exitCode = 1;
-    })
-    .finally(() => mongoose.disconnect());
+async function reconcilePayments() {
+    require("dotenv").config({ path: path.resolve(__dirname, "../../../.env") });
+    if (!process.env.MONGODB_ATLAS || !process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+        throw new Error("MongoDB and Razorpay settings are required.");
+    }
 
+    await mongoose.connect(process.env.MONGODB_ATLAS, { serverSelectionTimeoutMS: 10000 });
+    const summary = await runReconciliationCycle();
+    logger.info(
+        `Checked ${summary.expiredPools} expired holds and ${summary.refunds} queued refunds. ${summary.outstanding} captures need staff reconciliation.`
+    );
+    return summary;
+}
+
+if (require.main === module) {
+    reconcilePayments()
+        .catch((error) => {
+            console.error(`Payment reconciliation stopped (${error.name}).`);
+            process.exitCode = 1;
+        })
+        .finally(() => mongoose.disconnect());
+}
+
+module.exports = { reconcilePayments, runReconciliationCycle };

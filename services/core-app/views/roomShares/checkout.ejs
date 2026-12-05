@@ -72,6 +72,10 @@
       },
       theme: { color: "#fe424d" }
     };
+    if (typeof Razorpay !== "function") {
+      alert("Payment gateway failed to load. Please check your internet connection and reload the page.");
+      return;
+    }
     const rzp = new Razorpay(options);
     rzp.open();
   });

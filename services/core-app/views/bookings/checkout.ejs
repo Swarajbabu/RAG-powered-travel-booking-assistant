@@ -218,9 +218,16 @@
       }
   };
 
-  const rzp1 = new Razorpay(options);
-  document.getElementById("rzp-button").onclick = function (e) {
-      rzp1.open();
-      e.preventDefault();
-  };
+  const rzpButton = document.getElementById("rzp-button");
+  if (rzpButton) {
+      rzpButton.onclick = function (e) {
+          e.preventDefault();
+          if (typeof Razorpay !== "function") {
+              alert("Payment gateway failed to load. Please check your internet connection and reload the page.");
+              return;
+          }
+          const rzp1 = new Razorpay(options);
+          rzp1.open();
+      };
+  }
 </script>

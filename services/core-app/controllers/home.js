@@ -42,11 +42,13 @@ module.exports.renderUserDashboard = async (req, res) => {
             .lean(),
         Booking.find({ guest: userId })
             .sort({ checkIn: -1, createdAt: -1 })
+            .limit(30)
             .populate("listing", "title location country price image images")
             .lean(),
         TripItinerary.find({ user: userId })
-            .sort({ updatedAt: -1 })
-            .select("destination days pace travelMode totalDistanceKm totalTravelMins startDate updatedAt")
+            .sort({ updatedAt: -1, createdAt: -1 })
+            .limit(20)
+            .select("destination days pace travelMode totalDistanceKm totalTravelMins startDate createdAt updatedAt")
             .lean(),
         ItineraryGenerationJob.find({ user: userId })
             .sort({ createdAt: -1 })
@@ -57,6 +59,7 @@ module.exports.renderUserDashboard = async (req, res) => {
             $or: [{ initiator: userId }, { "participants.user": userId }]
         })
             .sort({ checkIn: -1, createdAt: -1 })
+            .limit(25)
             .populate("listing", "title location country image")
             .populate("initiator", "username")
             .lean(),
@@ -64,6 +67,7 @@ module.exports.renderUserDashboard = async (req, res) => {
             $or: [{ driver: userId }, { "passengers.user": userId }]
         })
             .sort({ departureAt: -1, createdAt: -1 })
+            .limit(25)
             .populate("driver", "username")
             .lean(),
         Listing.countDocuments({ owner: userId })

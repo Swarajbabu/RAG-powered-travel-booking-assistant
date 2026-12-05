@@ -86,7 +86,7 @@ describe("Admin Role, Control Center & Moderation Tests", () => {
         const prevDemoMode = process.env.ENABLE_DEMO_MODE;
         process.env.ENABLE_DEMO_MODE = "true";
         try {
-            const guestRes = await request(app).get("/guest-login");
+            const guestRes = await request(app).post("/guest-login");
             const guestCookie = guestRes.headers["set-cookie"];
             const guestAdminRes = await request(app).get("/admin").set("Cookie", guestCookie);
             expect(guestAdminRes.statusCode).toBe(403);

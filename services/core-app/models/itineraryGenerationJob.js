@@ -88,7 +88,7 @@ const itineraryGenerationJobSchema = new Schema({
     },
     itinerary: {
         type: Schema.Types.ObjectId,
-        ref: "Itinerary",
+        ref: "TripItinerary",
         default: null
     },
     errorMessage: { type: String, default: "", maxlength: 500 },

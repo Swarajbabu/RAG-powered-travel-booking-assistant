@@ -2,7 +2,7 @@ import asyncio
 import re
 import time
 from html import unescape
-from urllib.parse import quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 
@@ -186,7 +186,7 @@ async def _reserve_candidate(
             )
         return True
     if reservation_lock is None:
-        reservation_lock = asyncio.Lock()
+        reservation_lock = _get_default_reservation_lock()
     async with reservation_lock:
         if image_key in reserved_image_urls:
             return False
@@ -202,6 +202,26 @@ async def _reserve_candidate(
                 assigned_item_name=item_name,
             )
         return True
+
+
+def _safe_http_url(url: str, fallback: str = "") -> str:
+    candidate = str(url or "").strip()
+    if not candidate:
+        return fallback
+    parsed = urlparse(candidate)
+    if parsed.scheme.lower() in {"http", "https"} and parsed.netloc:
+        return candidate
+    return fallback
+
+
+_DEFAULT_RESERVATION_LOCK: asyncio.Lock | None = None
+
+
+def _get_default_reservation_lock() -> asyncio.Lock:
+    global _DEFAULT_RESERVATION_LOCK
+    if _DEFAULT_RESERVATION_LOCK is None:
+        _DEFAULT_RESERVATION_LOCK = asyncio.Lock()
+    return _DEFAULT_RESERVATION_LOCK
 
 
 def _image_from_page(page: dict) -> dict[str, str] | None:
@@ -467,9 +487,9 @@ async def find_wikipedia_image(
             candidate = {
                 "imageUrl": src,
                 "imageCredit": f"Wikipedia · {title}",
-                "imageCreditUrl": str(
-                    page.get("fullurl")
-                    or f"https://en.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}"
+                "imageCreditUrl": _safe_http_url(
+                    page.get("fullurl"),
+                    f"https://en.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}",
                 ),
             }
             if await _reserve_candidate(
@@ -580,8 +600,9 @@ async def find_openverse_image(
             candidate = {
                 "imageUrl": img_url,
                 "imageCredit": " · ".join(credit_parts),
-                "imageCreditUrl": str(
-                    item.get("foreign_landing_url") or item.get("detail_url") or img_url
+                "imageCreditUrl": _safe_http_url(
+                    item.get("foreign_landing_url") or item.get("detail_url"),
+                    img_url,
                 ),
             }
             if await _reserve_candidate(

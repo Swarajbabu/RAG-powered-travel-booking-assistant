@@ -312,7 +312,7 @@
     }
 
     async function syncTripState() {
-      if (isSyncing) return;
+      if (isSyncing || document.visibilityState === "hidden") return;
       isSyncing = true;
       try {
         const res = await fetch(`/car-pools/${tripId}/sync`, {
@@ -324,8 +324,11 @@
         if (!data || !data.stateHash) return;
 
         if (currentStateHash && data.stateHash !== currentStateHash) {
-          window.location.reload();
-          return;
+          const hasDraftOrModal = Boolean(document.querySelector(".modal.show")) || (chatInput && chatInput.value.trim().length > 0);
+          if (!hasDraftOrModal) {
+            window.location.reload();
+            return;
+          }
         }
 
         if (log && Array.isArray(data.messages)) {
@@ -380,15 +383,19 @@
               }
             }
           } else {
-            chatForm.submit();
+            if (optRow) optRow.remove();
+            chatInput.value = message;
+            alert("Unable to send message right now. Please try again.");
           }
         } catch (err) {
-          chatForm.submit();
+          if (optRow) optRow.remove();
+          chatInput.value = message;
+          alert("Network error sending message. Please try again.");
         }
       });
     }
 
-    setInterval(syncTripState, 1500);
+    setInterval(syncTripState, 3000);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") syncTripState();
     });

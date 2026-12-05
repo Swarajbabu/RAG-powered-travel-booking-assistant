@@ -55,17 +55,20 @@ async function processRefund(provider, paymentId) {
     if (!request) return;
 
     let refund;
+    let transientError = false;
     try {
         refund = await requestRefund(provider, request);
         if (!refund?.id) throw new Error("Refund provider returned no refund ID.");
     } catch {
+        transientError = true;
         logger.warn("Refund attempt could not be confirmed and remains queued.");
     }
 
-    const status = refund?.status === "processed" ? "processed"
-        : refund && refund.status !== "failed" ? "pending" : "failed";
+    const status = refund?.status === "processed"
+        ? "processed"
+        : (refund?.status === "failed" ? "failed" : (transientError ? "pending" : "pending"));
     const refundId = refund?.id || request.providerRefundId;
-    const nextAttemptAt = new Date(Date.now() + (status === "failed" ? HOUR_MS : 5 * 60 * 1000));
+    const nextAttemptAt = new Date(Date.now() + (transientError || status === "failed" ? 15 * 60 * 1000 : 5 * 60 * 1000));
 
     await mongoose.connection.transaction(async (session) => {
         const saved = await RefundRequest.updateOne(

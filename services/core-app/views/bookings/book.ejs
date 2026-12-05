@@ -85,7 +85,7 @@
 
         <!-- Interactive Date Slot Selector -->
         <div class="luxe-date-selector-box" id="selectorBoxContainer">
-          <div class="luxe-date-slot active-picking" id="slotCheckIn" onclick="setPickingSlot('checkIn')" role="button" tabindex="0" title="Click to choose Check-In Date">
+          <div class="luxe-date-slot active-picking" id="slotCheckIn" onclick="setPickingSlot('checkIn')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setPickingSlot('checkIn');}" role="button" tabindex="0" title="Click to choose Check-In Date">
             <div class="luxe-date-slot-label">Check-In Date</div>
             <div class="luxe-date-slot-value" id="dispCheckIn">Select Date</div>
             <div class="luxe-date-slot-sub" id="dispCheckInSub">From 3:00 PM</div>
@@ -95,7 +95,7 @@
             <span class="luxe-nights-pill" id="dispNightsPill">0 Nights Stay</span>
           </div>
 
-          <div class="luxe-date-slot" id="slotCheckOut" onclick="setPickingSlot('checkOut')" role="button" tabindex="0" title="Click to choose Check-Out Date">
+          <div class="luxe-date-slot" id="slotCheckOut" onclick="setPickingSlot('checkOut')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();setPickingSlot('checkOut');}" role="button" tabindex="0" title="Click to choose Check-Out Date">
             <div class="luxe-date-slot-label">Check-Out Date</div>
             <div class="luxe-date-slot-value" id="dispCheckOut">Select Date</div>
             <div class="luxe-date-slot-sub" id="dispCheckOutSub">Until 11:00 AM</div>
@@ -254,7 +254,7 @@
 
         <!-- Hero Stay Image Card (from Database) -->
         <div class="luxe-hero-preview">
-          <img src="<%= listing.image && listing.image.url ? listing.image.url : '/images/default.jpg' %>" alt="<%= listing.title %>" class="luxe-hero-img">
+          <img src="<%= listing.image && listing.image.url ? listing.image.url : '/images/itinerary/scenery.jpg' %>" alt="<%= listing.title %>" class="luxe-hero-img">
           <div class="luxe-hero-overlay">
             <h4 class="luxe-hero-title"><%= listing.title %></h4>
             <div class="luxe-hero-location">
@@ -318,19 +318,24 @@
               <i class="fa-solid fa-lock me-1"></i>
               <span id="btnSubmitText">Confirm & Proceed to Payment</span>
             </button>
+          </form>
             <% } else { %>
+          </form>
             <!-- Seamless 1-Click Guest Login & Reservation for Evaluators -->
             <div class="d-grid gap-2">
-              <a href="/guest-login?redirectUrl=/listings/<%= listing._id %>/book" class="btn btn-dark py-3 rounded-3 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2">
-                <i class="fa-solid fa-bolt text-warning"></i>
-                <span>1-Click Guest Login & Reserve</span>
-              </a>
+              <form action="/guest-login" method="POST" class="d-grid m-0">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <input type="hidden" name="redirectUrl" value="/listings/<%= listing._id %>/book">
+                <button type="submit" class="btn btn-dark py-3 rounded-3 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2">
+                  <i class="fa-solid fa-bolt text-warning" aria-hidden="true"></i>
+                  <span>1-Click Guest Login & Reserve</span>
+                </button>
+              </form>
               <a href="/login?redirectUrl=/listings/<%= listing._id %>/book" class="btn btn-outline-secondary py-2 rounded-3 small fw-semibold">
                 Log in with credentials
               </a>
             </div>
             <% } %>
-          </form>
 
           <!-- Guarantee Card -->
           <div class="luxe-guarantee-card">
@@ -362,7 +367,7 @@
       const outD = b.checkOut ? new Date(b.checkOut).toISOString().split('T')[0] : null;
       return inD && outD ? { checkIn: inD, checkOut: outD } : null;
     } catch(e) { return null; }
-  }).filter(Boolean)) %>
+  }).filter(Boolean)).replace(/</g, '\\u003c') %>
 </script>
 
 <!-- Dynamic Dual-Month Calendar & Calculation Engine -->
@@ -474,6 +479,7 @@
       if (!disabled) {
         cell.setAttribute("role", "button");
         cell.setAttribute("tabindex", "0");
+        cell.setAttribute("aria-label", `${curr.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}, available`);
         cell.addEventListener("click", () => handleSlotClick(key));
         cell.addEventListener("keydown", (e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -481,6 +487,9 @@
             handleSlotClick(key);
           }
         });
+      } else {
+        cell.setAttribute("aria-disabled", "true");
+        cell.setAttribute("aria-label", `${curr.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}, ${booked ? 'booked' : 'unavailable'}`);
       }
 
       grid.appendChild(cell);

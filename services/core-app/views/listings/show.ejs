@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="/css/show.css">
 <script>
   const mapToken = "<%= process.env.MAP_TOKEN %>";
-  const coordinates = JSON.parse('<%- JSON.stringify(listings.geometry && listings.geometry.coordinates && listings.geometry.coordinates.length === 2 ? listings.geometry.coordinates : [78.4867, 17.3850]) %>');
+  const coordinates = <%- JSON.stringify(listings.geometry && listings.geometry.coordinates && listings.geometry.coordinates.length === 2 ? listings.geometry.coordinates : [78.4867, 17.3850]).replace(/</g, '\\u003c') %>;
   const listingTitle = <%- JSON.stringify(listings.title || "").replace(/</g, '\\u003c') %>;
 </script>
 
@@ -325,8 +325,8 @@
           <form action="/listings/<%= listings._id %>/reviews" method="post" novalidate class="needs-validation">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="mb-3">
-              <label for="rating" class="form-label fw-semibold">Rating</label>
               <fieldset class="starability-slot">
+                <legend class="form-label fw-semibold">Rating</legend>
                 <input type="radio" id="no-rate" class="input-no-rate" name="review[rating]" value="1" checked aria-label="No rating." />
                 <input type="radio" id="first-rate1" name="review[rating]" value="1" />
                 <label for="first-rate1" title="Terrible">1 star</label>
@@ -453,7 +453,7 @@
 </div>
 
 <!-- Full-Screen Photo Lightbox -->
-<div class="photo-lightbox" id="photoLightbox" aria-hidden="true">
+<div class="photo-lightbox" id="photoLightbox" role="dialog" aria-modal="true" aria-label="Property photo gallery" aria-hidden="true">
   <div class="lightbox-topbar">
     <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close gallery">
       <i class="fa-solid fa-xmark"></i>
@@ -476,21 +476,28 @@
 <script>
     // ---- Photo Gallery Lightbox ----
     (() => {
-      const galleryUrls = <%- JSON.stringify(gallery.map(img => img.url)) %>;
+      const galleryUrls = <%- JSON.stringify(gallery.map(img => img.url)).replace(/</g, '\\u003c') %>;
       const lightbox = document.getElementById("photoLightbox");
       const lightboxImage = document.getElementById("lightboxImage");
       const lightboxCounter = document.getElementById("lightboxCounter");
       const lightboxThumbstrip = document.getElementById("lightboxThumbstrip");
       let currentIndex = 0;
+      let lastFocusedEl = null;
 
       if (!lightbox || galleryUrls.length === 0) return;
 
-      lightboxThumbstrip.innerHTML = galleryUrls.map((url, i) =>
-        `<img src="${url}" data-index="${i}" alt="Photo ${i + 1} thumbnail">`
-      ).join("");
+      const safeGalleryUrl = (url) => (typeof url === "string" && /^https?:\/\/|^\//i.test(url.trim()) ? url.trim() : "/images/itinerary/scenery.jpg");
+      lightboxThumbstrip.replaceChildren();
+      galleryUrls.forEach((url, i) => {
+        const thumb = document.createElement("img");
+        thumb.src = safeGalleryUrl(url);
+        thumb.dataset.index = String(i);
+        thumb.alt = `Photo ${i + 1} thumbnail`;
+        lightboxThumbstrip.appendChild(thumb);
+      });
 
       function renderLightbox() {
-        lightboxImage.src = galleryUrls[currentIndex];
+        lightboxImage.src = safeGalleryUrl(galleryUrls[currentIndex]);
         lightboxImage.alt = `Photo ${currentIndex + 1} of ${galleryUrls.length}`;
         lightboxCounter.innerText = `${currentIndex + 1} / ${galleryUrls.length}`;
         lightboxThumbstrip.querySelectorAll("img").forEach((thumb, i) => {
@@ -499,17 +506,23 @@
       }
 
       function openLightbox(index) {
+        lastFocusedEl = document.activeElement;
         currentIndex = index;
         renderLightbox();
         lightbox.classList.add("open");
         lightbox.setAttribute("aria-hidden", "false");
         document.body.style.overflow = "hidden";
+        const closeBtn = document.getElementById("lightboxClose");
+        if (closeBtn) closeBtn.focus();
       }
 
       function closeLightbox() {
         lightbox.classList.remove("open");
         lightbox.setAttribute("aria-hidden", "true");
         document.body.style.overflow = "";
+        if (lastFocusedEl && typeof lastFocusedEl.focus === "function") {
+          lastFocusedEl.focus();
+        }
       }
 
       function showPrev() {

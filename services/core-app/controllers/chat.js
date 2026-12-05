@@ -8,9 +8,18 @@ function parseHistory(history) {
         throw new Error("Chat history must be an array.");
     }
 
-    return history.slice(-4).filter((turn) => (
-        turn && typeof turn.role === "string" && typeof turn.content === "string"
-    ));
+    return history
+        .slice(-4)
+        .filter((turn) => (
+            turn
+            && (turn.role === "user" || turn.role === "assistant")
+            && typeof turn.content === "string"
+            && turn.content.trim().length > 0
+        ))
+        .map((turn) => ({
+            role: turn.role,
+            content: turn.content.trim().slice(0, 2000)
+        }));
 }
 
 async function sendMessage(req, res) {
@@ -60,6 +69,7 @@ async function sendMessage(req, res) {
                 : "anonymous",
             history,
             pageContext,
+            audience: req.user && req.user.role === "admin" ? "admin" : "public",
             ...(liveContext ? { liveContext } : {})
         });
 

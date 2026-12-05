@@ -1025,7 +1025,8 @@ def test_plan_reports_missing_groq_configuration(monkeypatch):
     response = anyio.run(post_plan, {"X-Service-Secret": "test-secret"})
 
     assert response.status_code == 503
-    assert response.json()["detail"] == "GROQ_API_KEY is not configured."
+    assert response.json()["detail"] == "AI planner provider is temporarily unavailable."
+    assert "GROQ_API_KEY" not in response.json()["detail"]
 
 
 def test_agent_recovers_valid_failed_generation_without_retrying(monkeypatch):
@@ -1382,3 +1383,22 @@ def test_10_incomplete_research_category_reprocesses_only_affected_task(monkeypa
     assert calls["Place 1"] == 1
     assert calls["Place 2"] >= 2
     assert result["orchestrationMeta"]["researchTasks"]["completedPlaces"] == 2
+
+
+
+def test_plan_request_rejects_overflow_start_date_and_empty_interest(monkeypatch):
+    monkeypatch.setattr(main, "PLANNER_SERVICE_SECRET", "test-secret")
+
+    overflow = anyio.run(
+        post_plan,
+        {"X-Service-Secret": "test-secret"},
+        {**VALID_REQUEST, "startDate": "9999-12-28", "days": 7},
+    )
+    assert overflow.status_code == 422
+
+    empty_interest = anyio.run(
+        post_plan,
+        {"X-Service-Secret": "test-secret"},
+        {**VALID_REQUEST, "interests": [""]},
+    )
+    assert empty_interest.status_code == 422

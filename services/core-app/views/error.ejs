@@ -7,7 +7,7 @@
     </div>
     <p class="text-uppercase fw-bold small mb-1" style="color: #8b3b34; letter-spacing: 0.08em;">Error <%= err.statusCode || 500 %></p>
     <h1 class="h3 fw-bold text-dark mb-2">Something went wrong</h1>
-    <p class="text-secondary mb-4"><%= err.message || "An unexpected error occurred while processing your request." %></p>
+    <p class="text-secondary mb-4"><%= err.publicMessage || ((err.statusCode && err.statusCode < 500) ? err.message : null) || "An unexpected error occurred while processing your request." %></p>
     <div class="d-grid d-sm-flex justify-content-sm-center gap-2">
       <a href="/listings" class="btn btn-danger rounded-pill px-4 fw-semibold">Back to Explore</a>
       <a href="/help" class="btn btn-outline-dark rounded-pill px-4 fw-semibold">Help Centre</a>

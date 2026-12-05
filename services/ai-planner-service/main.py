@@ -1,7 +1,8 @@
+import hmac
 import logging
 import re
 from urllib.parse import urlparse
-from datetime import date, time
+from datetime import date, time, timedelta
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Header, HTTPException
@@ -35,7 +36,7 @@ class PlanRequest(BaseModel):
     countMode: Literal["auto", "per_day", "total"] = "auto"
     placesPerDay: int | None = Field(default=None, ge=2, le=8)
     totalPlaces: int | None = Field(default=None, ge=1, le=56)
-    interests: list[str] = Field(default_factory=list, max_length=8)
+    interests: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(default_factory=list, max_length=8)
     dailyStartTime: str = Field(default="09:00", pattern=r"^\d{2}:\d{2}$")
     pace: Literal["auto", "relaxed", "balanced", "packed"] = "auto"
     travelMode: Literal["driving", "walking", "transit"] = "driving"
@@ -66,6 +67,11 @@ class PlanRequest(BaseModel):
         start_minutes = start.hour * 60 + start.minute
         if start_minutes + self.hoursPerDay * 60 > 24 * 60:
             raise ValueError("Daily start time and exploration hours cannot pass midnight.")
+        if self.startDate is not None:
+            try:
+                _ = self.startDate + timedelta(days=self.days - 1)
+            except OverflowError as exc:
+                raise ValueError("startDate plus trip days exceeds supported date range.") from exc
         return self
 
 
@@ -269,11 +275,14 @@ class PlanResponse(BaseModel):
                     stop.coordinates,
                     stop.locationName,
                 )
+                extra_items = [item for extra in stop.extraCategories for item in extra.items]
                 for item in (
                     stop.foods
                     + stop.photoSpots
                     + stop.shoppingItems
                     + stop.localFavorites
+                    + stop.activities
+                    + extra_items
                     + day.meals
                 ):
                     item.locationName = item.locationName or f"{item.name}, {self.destination}"
@@ -288,7 +297,11 @@ class PlanResponse(BaseModel):
 
 
 def verify_service_secret(x_service_secret: str | None) -> None:
-    if not PLANNER_SERVICE_SECRET or x_service_secret != PLANNER_SERVICE_SECRET:
+    if (
+        not PLANNER_SERVICE_SECRET
+        or not isinstance(x_service_secret, str)
+        or not hmac.compare_digest(x_service_secret, PLANNER_SERVICE_SECRET)
+    ):
         raise HTTPException(status_code=401, detail="Invalid service secret")
 
 
@@ -329,6 +342,8 @@ async def create_plan(
             )
         if not x_progress_job_id or not re.fullmatch(r"[a-fA-F0-9]{24}", x_progress_job_id):
             raise HTTPException(status_code=400, detail="Invalid progress job id.")
+        if x_progress_attempt_id is not None and not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", x_progress_attempt_id):
+            raise HTTPException(status_code=400, detail="Invalid progress attempt id.")
 
     try:
         if not x_progress_callback_url:
@@ -353,10 +368,13 @@ async def create_plan(
                     request,
                     progress_callback=report_progress,
                 )
-    except ValueError as error:
+    except (ValueError, OverflowError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except PlannerProviderError as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        logger.warning("Planner provider unavailable: %s", error)
+        detail = "AI planner provider is temporarily unavailable." if "GROQ_API_KEY" in str(error) else str(error)
+        raise HTTPException(status_code=503, detail=detail) from error
     except PlannerOutputError as error:
+        logger.warning("Planner output invalid: %s", error)
         raise HTTPException(status_code=502, detail=str(error)) from error
     return result

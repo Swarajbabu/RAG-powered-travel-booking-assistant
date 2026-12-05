@@ -121,7 +121,7 @@
     </div>
 
     <div class="d-flex align-items-center gap-2 flex-wrap listings-controls">
-        <button class="btn btn-outline-dark fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#advancedFiltersPanel" aria-expanded="<%= hasAdvancedFilters ? 'true' : 'false' %>">
+        <button class="btn btn-outline-dark fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#advancedFiltersPanel" aria-controls="advancedFiltersPanel" aria-expanded="<%= hasAdvancedFilters ? 'true' : 'false' %>">
             <i class="fa-solid fa-sliders me-1" aria-hidden="true"></i>Filters<% if (activeFilterCount > 0) { %><span class="listings-filter-badge"><%= activeFilterCount %></span><% } %>
         </button>
         <button class="btn btn-dark fw-semibold" type="button" id="toggleMapViewBtn" aria-pressed="false">

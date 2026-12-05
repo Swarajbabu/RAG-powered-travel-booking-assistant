@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Listing = require("../models/listing");
 const mbxGeocoding = require('@mapbox/mapbox-sdk/services/geocoding');
 const mapToken = process.env.MAP_TOKEN;
@@ -74,7 +75,8 @@ async function deleteCloudinaryImages(images) {
 
 module.exports.index = async (req, res) => {
     let { q, category, minPrice, maxPrice, guests, checkIn, checkOut, sort, amenity, page = 1 } = req.query;
-    page = parseInt(page);
+    q = typeof q === "string" ? q.trim().slice(0, 100) : "";
+    page = parseInt(page, 10);
     if (isNaN(page) || page < 1) page = 1;
     const limit = 12;
 
@@ -213,6 +215,7 @@ module.exports.index = async (req, res) => {
         filters: { q, category, minPrice, maxPrice, guests, checkIn, checkOut, sort, amenities: selectedAmenities },
         amenitiesList: Listing.AMENITIES,
         categories: Listing.CATEGORIES,
+        includeMapbox: true,
         title: "Explore Vacation Stays"
     });
 };
@@ -241,6 +244,14 @@ module.exports.createListing = async (req, res) => {
     const uploadedImages = req.files.map((f) => ({ url: f.path, filename: f.filename }));
     const images = padWithDefaultImages(uploadedImages);
     const listingData = { ...req.body.listing };
+    if (typeof listingData.image === "string") {
+        const rawImageUrl = listingData.image.trim();
+        if (rawImageUrl) {
+            listingData.image = { url: rawImageUrl, filename: "" };
+        } else {
+            delete listingData.image;
+        }
+    }
     if (req.body._amenitiesSubmitted) {
         listingData.amenities = normalizeStringArray(listingData.amenities);
     }
@@ -261,6 +272,10 @@ module.exports.createListing = async (req, res) => {
 
 module.exports.showListing = async (req, res) => {
     const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+        req.flash("error", "Listing you requested for doesn't exist!");
+        return res.redirect("/listings");
+    }
     const listings = await Listing.findById(id)
         .populate({
             path: "reviews",
@@ -343,6 +358,7 @@ module.exports.showListing = async (req, res) => {
         hasReviewed,
         hasCompletedStay,
         isWishlisted,
+        includeMapbox: true,
         title: listings.title
     });
 };
@@ -379,6 +395,14 @@ module.exports.renderEditForm = async (req, res) => {
 module.exports.updateListing = async (req, res) => {
     const { id } = req.params;
     const updateData = { ...req.body.listing };
+    if (typeof updateData.image === "string") {
+        const rawImageUrl = updateData.image.trim();
+        if (rawImageUrl) {
+            updateData.image = { url: rawImageUrl, filename: "" };
+        } else {
+            delete updateData.image;
+        }
+    }
     if (req.body._amenitiesSubmitted) {
         updateData.amenities = normalizeStringArray(updateData.amenities);
     }
@@ -386,7 +410,7 @@ module.exports.updateListing = async (req, res) => {
         updateData.allowRoomSharing = Boolean(updateData.allowRoomSharing);
     }
 
-    const listing = await Listing.findByIdAndUpdate(id, updateData, { new: true });
+    const listing = await Listing.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
     if (!listing) {
         req.flash("error", "Listing you requested for doesn't exist!");
         return res.redirect("/listings");

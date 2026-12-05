@@ -1,10 +1,10 @@
 import asyncio
 import json
+import math
 import sys
 from datetime import time
 from itertools import groupby
 from math import ceil
-from time import perf_counter
 from typing import Awaitable, Callable, Literal
 from urllib.parse import quote
 
@@ -25,7 +25,7 @@ TRANSITION_BUFFER_MINS = 20
 RELAXED_PACE_MAX_WORKLOAD = 65
 BALANCED_PACE_MAX_WORKLOAD = 80
 GROQ_REQUEST_RETRIES = 1
-GROQ_RETRYABLE_HTTP_STATUSES = {502, 503, 504}
+GROQ_RETRYABLE_HTTP_STATUSES = {429, 502, 503, 504}
 ATTRACTION_OUTPUT_TOKENS_PER_STOP = 800
 ATTRACTION_OUTPUT_TOKEN_ALLOWANCE = 2048
 MEDIA_CONCURRENCY = 3
@@ -194,25 +194,6 @@ def build_day_counts(request) -> list[int]:
     return [base + (1 if day < remainder else 0) for day in range(request.days)]
 
 
-def _request_data(request, **extra) -> str:
-    data = {
-        "destination": request.destination,
-        "days": request.days,
-        "hoursPerDay": request.hoursPerDay,
-        "dailyStartTime": request.dailyStartTime,
-        "travelMode": request.travelMode,
-        "countMode": request.countMode,
-        "interests": request.interests,
-        "foodPreference": request.foodPreference,
-        "startingArea": request.startingArea,
-        "foodPreference": request.foodPreference,
-        "startingArea": request.startingArea,
-        "pace": request.pace,
-        **extra,
-    }
-    return json.dumps(data, ensure_ascii=True)
-
-
 def _extract_batch_items(payload_text: str) -> list[dict]:
     result = json.loads(payload_text)
     if isinstance(result, list):
@@ -263,9 +244,6 @@ async def _call_agent(
         "Use any supplied food preference for food suggestions without claiming allergy safety. "
         "Use a supplied starting area as a geographic preference for the first suggestions. "
         "When interests are empty, choose a balanced mix of local highlights. "
-        "Use any supplied food preference for food suggestions without claiming allergy safety. "
-        "Use a supplied starting area as a geographic preference for the first suggestions. "
-        "When no interests are selected, choose a balanced mix of local highlights. "
         "Prefer widely recognized suggestions and omit claims you are unsure about. "
         "Use the supplied start date and daily budget as planning preferences when present, "
         "but do not invent seasonal schedules or exact prices. "
@@ -408,7 +386,7 @@ async def _geocode(
     if (
         not isinstance(center, list)
         or len(center) != 2
-        or not all(isinstance(value, (int, float)) for value in center)
+        or not all(isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) for value in center)
     ):
         return None
     return [float(center[0]), float(center[1])]
@@ -481,7 +459,11 @@ async def _route_coordinates(
         duration = leg.get("duration")
         if (
             not isinstance(distance, (int, float))
+            or isinstance(distance, bool)
+            or not math.isfinite(distance)
             or not isinstance(duration, (int, float))
+            or isinstance(duration, bool)
+            or not math.isfinite(duration)
             or distance < 0
             or duration < 0
         ):
@@ -567,7 +549,11 @@ def _schedule_stops(
             "estimatedCostRange": ({
                 **stop.estimatedCostRange.model_dump(),
                 "label": "AI-generated estimate per person for attraction entry and specific expenses; not a verified price.",
-            } if stop.estimatedCostRange else None),
+            } if stop.estimatedCostRange else {
+                "lowInr": 0,
+                "highInr": 0,
+                "label": "AI-generated estimate per person for attraction entry and specific expenses; not a verified price.",
+            }),
             "foods": [],
             "photoSpots": [],
             "shoppingItems": [],
@@ -588,27 +574,6 @@ def _schedule_stops(
         "estimatedDistanceKm": round(distance_km, 1),
         "estimatedTravelMins": travel_minutes,
     }
-
-
-async def _report_progress(
-    callback: Callable[[dict], Awaitable[None]] | None,
-    stage: str,
-    status: str,
-    progress_percent: int,
-    message: str,
-    duration_ms: int | None = None,
-) -> None:
-    if callback is None:
-        return
-    progress = {
-        "stage": stage,
-        "status": status,
-        "progressPercent": progress_percent,
-        "message": message,
-    }
-    if duration_ms is not None:
-        progress["durationMs"] = duration_ms
-    await callback(progress)
 
 
 async def generate_itinerary(

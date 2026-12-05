@@ -13,8 +13,9 @@ const requiredEnvVars = [
 ];
 
 function validateEnv() {
-    const required = process.env.NODE_ENV === "production"
-        ? [...requiredEnvVars, "PUBLIC_APP_ORIGIN"]
+    const isProd = process.env.NODE_ENV === "production";
+    const required = isProd
+        ? [...requiredEnvVars, "PUBLIC_APP_ORIGIN", "RAZORPAY_WEBHOOK_SECRET", "SMTP_USER", "SMTP_PASS"]
         : requiredEnvVars;
     const missingVars = required.filter(varName => !process.env[varName]);
 
@@ -26,9 +27,13 @@ function validateEnv() {
         );
     }
 
+    if (isProd && String(process.env.SECRET || "").length < 32) {
+        throw new Error("SECRET must be at least 32 characters in production.");
+    }
+
     if (process.env.PUBLIC_APP_ORIGIN) {
         const parsed = new URL(process.env.PUBLIC_APP_ORIGIN);
-        const expectedProtocol = process.env.NODE_ENV === "production" ? ["https:"] : ["http:", "https:"];
+        const expectedProtocol = isProd ? ["https:"] : ["http:", "https:"];
         if (!expectedProtocol.includes(parsed.protocol) || parsed.username || parsed.password
             || parsed.pathname !== "/" || parsed.search || parsed.hash) {
             throw new Error("PUBLIC_APP_ORIGIN must be the application's public origin.");

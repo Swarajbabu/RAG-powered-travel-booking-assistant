@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const RoomSharePool = require("../models/roomShare");
@@ -9,6 +10,18 @@ const {
     getRazorpayInstance,
     calculateBookingPricing
 } = require("../utils/bookingHelpers");
+
+function getTodayUtcMidnight() {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+function maskEmail(email) {
+    const str = String(email || "").trim();
+    const at = str.indexOf("@");
+    if (at <= 1) return "***";
+    return `${str.slice(0, 2)}***${str.slice(at)}`;
+}
 const {
     getReservedDates,
     hasReservationConflict,
@@ -40,7 +53,7 @@ async function sendBookingConfirmationEmail(bookingId) {
         };
 
         await emailTransporter.sendMail(mailOptions);
-        logger.info(`Booking confirmation email sent to guest ${booking.guest.email} for booking ${bookingId}`);
+        logger.info(`Booking confirmation email sent to ${maskEmail(booking.guest.email)} for booking ${bookingId}`);
     } catch (err) {
         logger.error(`Failed to send booking confirmation email for booking ${bookingId}: ${err.message}`);
     }
@@ -64,7 +77,7 @@ async function sendBookingCancellationEmail(bookingId, cancellationReason, amoun
         };
 
         await emailTransporter.sendMail(mailOptions);
-        logger.info(`Booking cancellation email sent to guest ${booking.guest.email} for booking ${bookingId}`);
+        logger.info(`Booking cancellation email sent to ${maskEmail(booking.guest.email)} for booking ${bookingId}`);
     } catch (err) {
         logger.error(`Failed to send booking cancellation email for booking ${bookingId}: ${err.message}`);
     }
@@ -74,12 +87,14 @@ async function sendBookingCancellationEmail(bookingId, cancellationReason, amoun
 
 module.exports.createBooking = async (req, res) => {
     const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+        throw new ExpressError(404, "Listing Not Found");
+    }
     const { checkIn, checkOut, guests, specialRequests } = req.body.booking;
     const requestedGuests = Math.max(1, Number(guests || 1));
     const requestedCheckIn = new Date(checkIn);
     const requestedCheckOut = new Date(checkOut);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = getTodayUtcMidnight();
 
     if (requestedCheckIn < today) {
         req.flash("error", "Check-in date cannot be in the past.");
@@ -101,6 +116,9 @@ module.exports.createBooking = async (req, res) => {
         }
 
         const { basePrice, taxAmount, totalPrice } = calculateBookingPricing(requestedCheckIn, requestedCheckOut, listing.price);
+        if (!Number.isFinite(totalPrice) || totalPrice <= 0) {
+            return { error: "This listing cannot be booked with a zero total price." };
+        }
         const booking = new Booking({
             listing: id,
             guest: req.user._id,
@@ -129,7 +147,7 @@ module.exports.createBooking = async (req, res) => {
 
 module.exports.getBookedDates = async (req, res) => {
     const { id } = req.params;
-    if (!isBookableListing(await Listing.findById(id).select("moderationStatus"))) {
+    if (!mongoose.isValidObjectId(id) || !isBookableListing(await Listing.findById(id).select("moderationStatus").lean())) {
         throw new ExpressError(404, "Listing Not Found");
     }
     const reservations = await getReservedDates(id);
@@ -139,9 +157,11 @@ module.exports.getBookedDates = async (req, res) => {
 // Render dedicated separate booking page with date-wise availability
 module.exports.renderBookingPage = async (req, res) => {
     const { id } = req.params;
-    const listing = await Listing.findById(id)
-        .populate("owner")
-        .populate({ path: "reviews", populate: { path: "author" } });
+    const listing = mongoose.isValidObjectId(id)
+        ? await Listing.findById(id)
+            .populate("owner")
+            .populate({ path: "reviews", populate: { path: "author" } })
+        : null;
     if (!isBookableListing(listing)) {
         req.flash("error", "Listing you requested for does not exist!");
         return res.redirect("/listings");
@@ -203,8 +223,7 @@ module.exports.editBookingDates = async (req, res) => {
 
     const requestedCheckIn = new Date(checkIn);
     const requestedCheckOut = new Date(checkOut);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = getTodayUtcMidnight();
 
     if (requestedCheckIn < today || requestedCheckOut <= requestedCheckIn) {
         req.flash("error", requestedCheckIn < today ? "Check-in date cannot be in the past." : "Check-out date must be after check-in date.");
@@ -396,6 +415,19 @@ module.exports.clearGuestBookings = async (req, res) => {
         req.flash("success", "Unpaid demo bookings without a payment order have been cleared.");
     }
     res.redirect("/bookings");
+};
+
+// Clear ALL bookings from the database
+module.exports.clearAllBookings = async (req, res) => {
+    try {
+        const result = await Booking.deleteMany({});
+        logger.info(`Cleared all bookings (${result.deletedCount} booking(s) deleted)`);
+        req.flash("success", `All booking data has been cleared (${result.deletedCount} record(s) removed).`);
+    } catch (err) {
+        logger.error("Failed to clear bookings: " + err.message);
+        req.flash("error", "Unable to clear booking data. Please try again.");
+    }
+    return res.redirect("/bookings");
 };
 
 module.exports.renderReceipt = async (req, res) => {

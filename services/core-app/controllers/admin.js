@@ -14,6 +14,7 @@ const RefundRequest = require("../models/refundRequest");
 const { cancelBooking } = require("../services/bookingCancellation");
 const { cancelRoomShare } = require("../services/roomShareCancellation");
 const { removeUnreservedListing } = require("../services/reservations");
+const { getSafeRedirectPath } = require("../utils/safeRedirect");
 
 const PAGE_LIMIT = 15;
 
@@ -240,7 +241,7 @@ module.exports.updateUserRole = async (req, res) => {
     });
 
     req.flash("success", `Updated ${targetUser.username}'s role to ${role}.`);
-    return res.redirect(req.get("Referrer") || "/admin/users");
+    return res.redirect(getSafeRedirectPath(req.get("Referrer"), "/admin/users"));
 };
 
 module.exports.updateUserStatus = async (req, res) => {
@@ -271,7 +272,7 @@ module.exports.updateUserStatus = async (req, res) => {
     });
 
     req.flash("success", `Account status for ${targetUser.username} set to ${status}.`);
-    return res.redirect(req.get("Referrer") || "/admin/users");
+    return res.redirect(getSafeRedirectPath(req.get("Referrer"), "/admin/users"));
 };
 
 module.exports.verifyUserEmail = async (req, res) => {
@@ -295,11 +296,11 @@ module.exports.verifyUserEmail = async (req, res) => {
     });
 
     req.flash("success", `Verified email for ${targetUser.username}.`);
-    return res.redirect(req.get("Referrer") || "/admin/users");
+    return res.redirect(getSafeRedirectPath(req.get("Referrer"), "/admin/users"));
 };
 
 module.exports.renderListings = async (req, res) => {
-    const q = String(req.query.q || "").trim();
+    const q = String(req.query.q || "").trim().slice(0, 100);
     const moderation = String(req.query.moderation || "").trim();
     const featured = String(req.query.featured || "").trim();
     const page = parsePage(req.query.page);
@@ -361,7 +362,7 @@ module.exports.updateListingModeration = async (req, res) => {
     });
 
     req.flash("success", `"${listing.title}" marked as ${moderationStatus}.`);
-    return res.redirect(req.get("Referrer") || "/admin/listings");
+    return res.redirect(getSafeRedirectPath(req.get("Referrer"), "/admin/listings"));
 };
 
 module.exports.toggleListingFeatured = async (req, res) => {
@@ -383,7 +384,7 @@ module.exports.toggleListingFeatured = async (req, res) => {
     });
 
     req.flash("success", `"${listing.title}" ${listing.isFeatured ? "featured" : "removed from featured"}.`);
-    return res.redirect(req.get("Referrer") || "/admin/listings");
+    return res.redirect(getSafeRedirectPath(req.get("Referrer"), "/admin/listings"));
 };
 
 module.exports.deleteListing = async (req, res) => {
@@ -607,7 +608,7 @@ module.exports.deleteReview = async (req, res) => {
     });
 
     req.flash("success", "Review removed from listing.");
-    return res.redirect(req.get("Referrer") || "/admin/reviews");
+    return res.redirect(getSafeRedirectPath(req.get("Referrer"), "/admin/reviews"));
 };
 
 module.exports.renderCommunity = async (req, res) => {

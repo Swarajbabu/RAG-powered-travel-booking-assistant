@@ -86,6 +86,7 @@ function getItineraryDocument(job, plan) {
         warnings: plan.warnings,
         totalDistanceKm: plan.totalDistanceKm,
         totalTravelMins: plan.totalTravelMins,
+        averageVisitMins: plan.averageVisitMins || 0,
         dayPlans: plan.dayPlans
     };
 }
@@ -385,11 +386,11 @@ function deriveScheduleAndPace({ listing, user }) {
 
     let travelMode = "driving";
     const amenities = Array.isArray(listing?.amenities) ? listing.amenities : [];
-    if (listing && ["Iconic Cities", "Rooms", "Creative spaces"].includes(listing.category) && !amenities.includes("Free parking")) {
+    if (listing && ["Iconic Cities", "Rooms", "Creative spaces"].includes(listing.category) && !amenities.includes("Free Parking")) {
         travelMode = "transit";
     }
 
-    return { pace: "auto", dailyHours, dailyStartTime, travelMode };
+    return { pace, dailyHours, dailyStartTime, travelMode };
 }
 
 function buildPlannerPrefill({ booking = null, listing = null, user = null, queryDays = null }) {
@@ -699,7 +700,10 @@ module.exports.resolveCardImage = async (req, res) => {
 module.exports.listItineraries = async (req, res) => {
     const itineraries = await TripItinerary.find({ user: req.user._id })
         .sort({ createdAt: -1 })
-        .populate("listing", "title location");
+        .select("-dayPlans")
+        .limit(50)
+        .populate("listing", "title location")
+        .lean();
     res.render("itineraries/index.ejs", {
         itineraries,
         title: "Saved AI Itineraries"
@@ -707,6 +711,9 @@ module.exports.listItineraries = async (req, res) => {
 };
 
 module.exports.showItinerary = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+        throw new ExpressError(404, "Itinerary not found.");
+    }
     const itinerary = await TripItinerary.findById(req.params.id).populate("listing booking");
     if (!itinerary) {
         throw new ExpressError(404, "Itinerary not found.");
@@ -724,6 +731,7 @@ module.exports.showItinerary = async (req, res) => {
     }
     res.render("itineraries/show.ejs", {
         itinerary,
+        includeMapbox: true,
         title: `${itinerary.destination} (${itinerary.days}-Day Itinerary)`
     });
 };
@@ -807,4 +815,20 @@ module.exports.deleteItinerary = async (req, res) => {
     await TripItinerary.findByIdAndDelete(itinerary._id);
     req.flash("success", "Itinerary deleted.");
     res.redirect("/itineraries");
+};
+
+module.exports.clearAllItineraries = async (req, res) => {
+    try {
+        const [itineraryResult, jobResult] = await Promise.all([
+            TripItinerary.deleteMany({}),
+            ItineraryGenerationJob.deleteMany({})
+        ]);
+        const totalRemoved = itineraryResult.deletedCount + jobResult.deletedCount;
+        logger.info(`Cleared all trip planner data (${itineraryResult.deletedCount} itineraries, ${jobResult.deletedCount} jobs deleted)`);
+        req.flash("success", `All trip planner data has been cleared (${totalRemoved} record(s) removed).`);
+    } catch (err) {
+        logger.error("Failed to clear trip planner data: " + err.message);
+        req.flash("error", "Unable to clear trip planner data. Please try again.");
+    }
+    return res.redirect("/itineraries");
 };

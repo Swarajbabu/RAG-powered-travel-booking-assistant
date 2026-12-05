@@ -292,7 +292,7 @@ const itinerarySchema = new Schema({
         type: Date,
         default: Date.now
     }
-});
+}, { timestamps: true });
 
 itinerarySchema.index({ user: 1, createdAt: -1 });
 

@@ -25,6 +25,15 @@
       </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
+      <% if (profileUser.username === "guest_user") { %>
+        <form action="/guest-data/clear" method="POST" class="m-0" onsubmit="return confirm('Clear all bookings, trips, saved stays, and demo data for the guest account?');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="pf-btn-secondary border-warning text-dark">
+            <i class="fa-solid fa-broom text-warning" aria-hidden="true"></i>
+            <span>Clear Demo Data</span>
+          </button>
+        </form>
+      <% } %>
       <a href="/room-shares" class="pf-btn-secondary">
         <i class="fa-solid fa-user-group text-danger" aria-hidden="true"></i>
         <span>Browse Room Shares</span>
@@ -285,6 +294,8 @@
         if (!target) return;
         const showing = target.type === "text";
         target.type = showing ? "password" : "text";
+        btn.setAttribute("aria-pressed", String(!showing));
+        btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
         if (icon) {
           icon.classList.toggle("fa-eye", showing);
           icon.classList.toggle("fa-eye-slash", !showing);

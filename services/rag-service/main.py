@@ -1,4 +1,8 @@
+import asyncio
+import hmac
+import json
 import logging
+import time
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -6,7 +10,7 @@ from threading import Lock
 from typing import Any, Literal
 
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 try:
     from .app.config import (
@@ -20,10 +24,11 @@ try:
         RETRIEVAL_COUNT,
     )
     from .app.embeddings import generate_embedding, get_embedding_model
-    from .app.gemini import generate_grounded_answer
+    from .app.gemini import close_gemini_client, generate_grounded_answer
     from .app.ingestion import ingest_pdf_directory
     from .app.mongo import connect_to_collection, incompatible_embedding_filter
     from .app.retrieval import retrieve_chunks
+    from .app.services import execute_rag_chat, has_live_data
 except ImportError:
     from app.config import (
         ATLAS_VECTOR_INDEX,
@@ -36,56 +41,64 @@ except ImportError:
         RETRIEVAL_COUNT,
     )
     from app.embeddings import generate_embedding, get_embedding_model
-    from app.gemini import generate_grounded_answer
+    from app.gemini import close_gemini_client, generate_grounded_answer
     from app.ingestion import ingest_pdf_directory
     from app.mongo import connect_to_collection, incompatible_embedding_filter
     from app.retrieval import retrieve_chunks
+    from app.services import execute_rag_chat, has_live_data
 
 
 logger = logging.getLogger(__name__)
 _mongo_client = None
 _rag_collection = None
 _collection_lock = Lock()
+_ready_cache_until = 0.0
+_ready_cache_lock = Lock()
 MAX_INGEST_FILE_BYTES = 25 * 1024 * 1024
+MAX_LIVE_CONTEXT_BYTES = 32768
+READY_CACHE_TTL_SECONDS = 5.0
 
 
 @asynccontextmanager
 async def lifespan(_app):
     global _mongo_client, _rag_collection
     try:
-        get_embedding_model()
+        await asyncio.to_thread(get_embedding_model)
         yield
     finally:
-        if _mongo_client is not None:
-            _mongo_client.close()
-            _mongo_client = None
-            _rag_collection = None
+        with _collection_lock:
+            if _mongo_client is not None:
+                _mongo_client.close()
+                _mongo_client = None
+                _rag_collection = None
+        close_gemini_client()
 
 
 app = FastAPI(title="Wanderlust RAG Service", version="0.2.0", lifespan=lifespan)
 
 
+class ChatHistoryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
 class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     question: str = Field(min_length=1, max_length=2000)
     sessionId: str = Field(min_length=1, max_length=128)
-    history: list[dict[str, str]] = Field(default_factory=list, max_length=4)
+    history: list[ChatHistoryItem] = Field(default_factory=list, max_length=4)
     pageContext: str = Field(default="", max_length=500)
     language: Literal["en"] = "en"
+    audience: Literal["public", "admin"] = "public"
     liveContext: dict[str, Any] | None = None
 
 
 class ChatSource(BaseModel):
     title: str
     page: int | None = None
-
-
-def has_live_data(live_context: dict[str, Any] | None) -> bool:
-    if not isinstance(live_context, dict):
-        return False
-    return any(
-        bool(live_context.get(key))
-        for key in ("currentListing", "stays", "roomShares", "carPools", "personal", "adminOverview")
-    )
 
 
 class ChatResponse(BaseModel):
@@ -104,7 +117,11 @@ def get_collection():
 
 
 def verify_service_secret(x_service_secret: str | None) -> None:
-    if not RAG_SERVICE_SECRET or x_service_secret != RAG_SERVICE_SECRET:
+    if (
+        not RAG_SERVICE_SECRET
+        or not isinstance(x_service_secret, str)
+        or not hmac.compare_digest(x_service_secret, RAG_SERVICE_SECRET)
+    ):
         raise HTTPException(status_code=401, detail="Invalid service secret")
 
 
@@ -115,6 +132,11 @@ def health():
 
 @app.get("/ready")
 def readiness():
+    global _ready_cache_until
+    now = time.monotonic()
+    with _ready_cache_lock:
+        if now < _ready_cache_until:
+            return {"status": "ready"}
     try:
         if not GEMINI_API_KEY or not RAG_SERVICE_SECRET:
             raise RuntimeError("RAG credentials are not configured")
@@ -137,6 +159,8 @@ def readiness():
     except Exception as error:
         logger.warning("RAG readiness check failed (%s)", type(error).__name__)
         raise HTTPException(status_code=503, detail="RAG service is not ready") from None
+    with _ready_cache_lock:
+        _ready_cache_until = time.monotonic() + READY_CACHE_TTL_SECONDS
     return {"status": "ready"}
 
 
@@ -151,26 +175,34 @@ def ingest_pdf(
     if not filename or Path(filename).suffix.lower() != ".pdf":
         raise HTTPException(status_code=400, detail="Upload a PDF file")
 
-    with tempfile.TemporaryDirectory() as temporary_directory:
-        pdf_path = Path(temporary_directory) / filename
-        total_bytes = 0
-        with pdf_path.open("wb") as destination:
-            while chunk := file.file.read(1024 * 1024):
-                total_bytes += len(chunk)
-                if total_bytes > MAX_INGEST_FILE_BYTES:
-                    raise HTTPException(status_code=413, detail="PDF must be 25 MB or smaller")
-                destination.write(chunk)
+    try:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            pdf_path = Path(temporary_directory) / filename
+            total_bytes = 0
+            with pdf_path.open("wb") as destination:
+                while chunk := file.file.read(1024 * 1024):
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_INGEST_FILE_BYTES:
+                        raise HTTPException(status_code=413, detail="PDF must be 25 MB or smaller")
+                    destination.write(chunk)
 
-        with pdf_path.open("rb") as uploaded_pdf:
-            if not uploaded_pdf.read(5).startswith(b"%PDF-"):
-                raise HTTPException(status_code=400, detail="Upload a valid PDF file")
+            with pdf_path.open("rb") as uploaded_pdf:
+                if not uploaded_pdf.read(5).startswith(b"%PDF-"):
+                    raise HTTPException(status_code=400, detail="Upload a valid PDF file")
 
-        documents = ingest_pdf_directory(
-            documents_dir=pdf_path.parent,
-            collection=get_collection(),
-            model=get_embedding_model(),
-            embedding_model=EMBEDDING_MODEL,
-        )
+            documents = ingest_pdf_directory(
+                documents_dir=pdf_path.parent,
+                collection=get_collection(),
+                model=get_embedding_model(),
+                embedding_model=EMBEDDING_MODEL,
+            )
+    except HTTPException:
+        raise
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except Exception as error:
+        logger.warning("RAG ingestion failed (%s)", type(error).__name__)
+        raise HTTPException(status_code=503, detail="RAG ingestion failed") from None
 
     return {"status": "ok", "documents": documents}
 
@@ -186,59 +218,30 @@ def chat(
     if not question:
         raise HTTPException(status_code=422, detail="Question is required")
 
+    if request.liveContext is not None:
+        if len(json.dumps(request.liveContext, ensure_ascii=False)) > MAX_LIVE_CONTEXT_BYTES:
+            raise HTTPException(status_code=413, detail="Live context payload is too large")
+
     try:
-        live_available = has_live_data(request.liveContext)
-        try:
-            question_embedding = generate_embedding(question)
-            chunks = retrieve_chunks(
-                get_collection(),
-                question_embedding,
-                limit=RETRIEVAL_COUNT,
-                index_name=ATLAS_VECTOR_INDEX,
-                embedding_model=EMBEDDING_MODEL,
-            )
-        except Exception as error:
-            logger.warning("RAG vector retrieval failed (%s)", type(error).__name__)
-            if not live_available:
-                raise
-            chunks = []
-
-        if not chunks and not live_available:
-            return ChatResponse(
-                answer="I could not find reliable information about that in the Wanderlust documents.",
-                sources=[],
-            )
-
-        if not GEMINI_API_KEY:
-            raise RuntimeError("GEMINI_API_KEY is not configured")
-
-        answer = generate_grounded_answer(
+        answer, raw_sources = execute_rag_chat(
             question=question,
-            chunks=chunks,
-            api_key=GEMINI_API_KEY,
-            model=GEMINI_MODEL,
-            live_context=request.liveContext if live_available else None,
-            history=request.history,
+            history=[turn.model_dump() for turn in request.history],
+            audience=request.audience,
+            live_context=request.liveContext,
+            embedding_dimensions=EMBEDDING_DIMENSIONS,
+            retrieval_count=RETRIEVAL_COUNT,
+            atlas_vector_index=ATLAS_VECTOR_INDEX,
+            embedding_model=EMBEDDING_MODEL,
+            gemini_api_key=GEMINI_API_KEY,
+            gemini_model=GEMINI_MODEL,
+            generate_embedding_fn=generate_embedding,
+            get_collection_fn=get_collection,
+            retrieve_chunks_fn=retrieve_chunks,
+            generate_grounded_answer_fn=generate_grounded_answer,
         )
-
-        sources = []
-        if live_available:
-            sources.append(ChatSource(title="Live Platform Data", page=None))
-
-        seen = set()
-        for chunk in chunks:
-            source_key = (chunk.get("sourceFile"), chunk.get("pageNumber"))
-            if source_key in seen:
-                continue
-            seen.add(source_key)
-            sources.append(ChatSource(
-                title=str(chunk["sourceFile"]),
-                page=int(chunk["pageNumber"]),
-            ))
-
         return ChatResponse(
             answer=answer,
-            sources=sources,
+            sources=[ChatSource(**src) for src in raw_sources],
         )
     except HTTPException:
         raise

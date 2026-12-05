@@ -1,7 +1,10 @@
+const mongoose = require("mongoose");
 const Listing = require("./models/listing");
 const Review = require("./models/review");
 const Booking = require("./models/booking");
 const RoomSharePool = require("./models/roomShare");
+const { cloudinary } = require("./cloudconfig.js");
+const { getSafeRedirectPath } = require("./utils/safeRedirect.js");
 const {
     ListingSchema,
     reviewSchema,
@@ -27,7 +30,16 @@ const {
 } = require("./schema.js");
 const ExpressError = require("./utils/ExpressError.js");
 
-const DEMO_PRIVILEGED_USERNAMES = new Set(["guest_user", "wanderlust_admin", "Wonderlust_host"]);
+const DEMO_PRIVILEGED_USERNAMES = new Set(["wanderlust_admin", "Wonderlust_host"]);
+
+function wantsJsonResponse(req) {
+    return Boolean(
+        req.xhr
+        || (req.originalUrl && req.originalUrl.startsWith("/api/"))
+        || (req.headers.accept && req.headers.accept.includes("application/json") && !req.accepts("html"))
+        || (req.headers["content-type"] && req.headers["content-type"].includes("application/json") && !req.accepts("html"))
+    );
+}
 
 // Centralized privilege check: real admins always pass; demo usernames only bypass ownership when ENABLE_DEMO_MODE=true.
 function hasAdminOrDemoPrivilege(user) {
@@ -39,32 +51,49 @@ function hasAdminOrDemoPrivilege(user) {
 }
 
 module.exports.hasAdminOrDemoPrivilege = hasAdminOrDemoPrivilege;
+module.exports.wantsJsonResponse = wantsJsonResponse;
+
+async function cleanupUploadedFiles(files) {
+    if (!Array.isArray(files) || files.length === 0) return;
+    await Promise.allSettled(
+        files
+            .map((file) => file && file.filename)
+            .filter(Boolean)
+            .map((filename) => cloudinary.uploader.destroy(filename))
+    );
+}
 
 function createJoiValidator(schema, { redirectFallback = null } = {}) {
-    return (req, res, next) => {
+    return async (req, res, next) => {
         const bodyCopy = { ...req.body };
         delete bodyCopy._csrf;
         delete bodyCopy._method;
-        const { error } = schema.validate(bodyCopy);
+        const { error, value } = schema.validate(bodyCopy);
         if (error) {
+            await cleanupUploadedFiles(req.files);
             const errMsg = error.details.map((el) => el.message).join(",");
             if (redirectFallback) {
                 req.flash("error", errMsg);
-                return res.redirect(req.get("Referrer") || redirectFallback);
+                return res.redirect(getSafeRedirectPath(req.get("Referrer"), redirectFallback));
             }
-            throw new ExpressError(400, errMsg);
+            return next(new ExpressError(400, errMsg));
         }
-        next();
+        if (value && typeof value === "object") {
+            if (req.body && req.body._csrf) value._csrf = req.body._csrf;
+            if (req.body && req.body._method) value._method = req.body._method;
+            req.body = value;
+        }
+        return next();
     };
 }
 
 // Middleware to check if the user is currently logged in.
 module.exports.isLoggedIn = (req, res, next) => {
     if (!req.isAuthenticated()) {
-        if (req.xhr || (req.headers["content-type"] === "application/json" && !req.accepts("html"))) {
+        if (wantsJsonResponse(req)) {
             return res.status(401).json({ error: "Authentication required" });
         }
-        req.session.redirectUrl = req.originalUrl;
+        req.session.redirectUrl = getSafeRedirectPath(req.originalUrl, "/listings");
         req.flash("error", "You must be logged in to continue!");
         return res.redirect("/login");
     }
@@ -83,29 +112,37 @@ module.exports.isEmailVerified = (req, res, next) => {
 
 // Middleware to save the page URL the user was trying to access before being redirected to login.
 module.exports.saveRedirectUrl = (req, res, next) => {
-    if (req.session.redirectUrl) {
-        res.locals.redirectUrl = req.session.redirectUrl;
+    if (req.session && req.session.redirectUrl) {
+        res.locals.redirectUrl = getSafeRedirectPath(req.session.redirectUrl, "/listings");
     }
     next();
 };
 
 // Middleware to authorize edit/delete actions by verifying if the logged-in user is the owner of the listing.
 module.exports.isOwner = async (req, res, next) => {
-    const { id } = req.params;
-    const listing = await Listing.findById(id);
-    if (!listing) {
-        req.flash("error", "Listing you requested for does not exist!");
-        return res.redirect("/listings");
+    try {
+        const { id } = req.params;
+        if (!mongoose.isValidObjectId(id)) {
+            req.flash("error", "Listing you requested for does not exist!");
+            return res.redirect("/listings");
+        }
+        const listing = await Listing.findById(id);
+        if (!listing) {
+            req.flash("error", "Listing you requested for does not exist!");
+            return res.redirect("/listings");
+        }
+        const isAllowed = Boolean(
+            res.locals.currUser &&
+            (listing.owner.equals(res.locals.currUser._id) || hasAdminOrDemoPrivilege(res.locals.currUser))
+        );
+        if (!isAllowed) {
+            req.flash("error", "You are not the owner of this listing");
+            return res.redirect(`/listings/${id}`);
+        }
+        return next();
+    } catch (err) {
+        return next(err);
     }
-    const isAllowed = Boolean(
-        res.locals.currUser &&
-        (listing.owner.equals(res.locals.currUser._id) || hasAdminOrDemoPrivilege(res.locals.currUser))
-    );
-    if (!isAllowed) {
-        req.flash("error", "You are not the owner of this listing");
-        return res.redirect(`/listings/${id}`);
-    }
-    next();
 };
 
 // Joi body validators
@@ -175,21 +212,29 @@ module.exports.isActiveAccount = (req, res, next) => {
 
 // Middleware to authorize review deletion by verifying if the logged-in user is the author of the review.
 module.exports.isReviewAuthor = async (req, res, next) => {
-    const { id, reviewId } = req.params;
-    const review = await Review.findById(reviewId);
-    if (!review) {
-        req.flash("error", "Review you requested for does not exist!");
-        return res.redirect(`/listings/${id}`);
+    try {
+        const { id, reviewId } = req.params;
+        if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(reviewId)) {
+            req.flash("error", "Review you requested for does not exist!");
+            return res.redirect("/listings");
+        }
+        const review = await Review.findById(reviewId);
+        if (!review) {
+            req.flash("error", "Review you requested for does not exist!");
+            return res.redirect(`/listings/${id}`);
+        }
+        const isAllowed = Boolean(
+            res.locals.currUser &&
+            (review.author.equals(res.locals.currUser._id) || hasAdminOrDemoPrivilege(res.locals.currUser))
+        );
+        if (!isAllowed) {
+            req.flash("error", "You do not have permission to delete this review!");
+            return res.redirect(`/listings/${id}`);
+        }
+        return next();
+    } catch (err) {
+        return next(err);
     }
-    const isAllowed = Boolean(
-        res.locals.currUser &&
-        (review.author.equals(res.locals.currUser._id) || hasAdminOrDemoPrivilege(res.locals.currUser))
-    );
-    if (!isAllowed) {
-        req.flash("error", "You do not have permission to delete this review!");
-        return res.redirect(`/listings/${id}`);
-    }
-    next();
 };
 
 // Middleware to authorize booking modification by verifying if the logged-in user is the guest.

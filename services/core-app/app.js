@@ -28,8 +28,9 @@ const configurePassport = require("./config/passport");
 // Custom Error Class & Controller Helpers
 const ExpressError = require("./utils/ExpressError.js");
 const wrapAsync = require("./utils/wrapAsync.js");
+const { getSafeRedirectPath } = require("./utils/safeRedirect.js");
 const homeController = require("./controllers/home.js");
-const { hasAdminOrDemoPrivilege, isActiveAccount, isLoggedIn } = require("./middleware.js");
+const { hasAdminOrDemoPrivilege, isActiveAccount, isLoggedIn, wantsJsonResponse } = require("./middleware.js");
 
 // Router requires
 const router_listing = require("./routes/listing.js");
@@ -126,9 +127,11 @@ app.use(isActiveAccount);
 
 // Expose flash messages, CSRF tokens, and current user to locals
 app.use((req, res, next) => {
-    res.locals.csrfToken = process.env.NODE_ENV === "test" ? "mock-csrf-token" : generateCsrfToken(req, res);
-    res.locals.success = req.flash("success");
-    res.locals.error = req.flash("error");
+    const isHealthProbe = req.path === "/favicon.ico" || req.path === "/health" || req.path === "/api/health" || req.path === "/ready";
+    res.locals.csrfToken = process.env.NODE_ENV === "test" || isHealthProbe ? "mock-csrf-token" : generateCsrfToken(req, res);
+    const hasFlashMessages = Boolean(req.session && req.session.flash && Object.keys(req.session.flash).length > 0);
+    res.locals.success = hasFlashMessages ? req.flash("success") : [];
+    res.locals.error = hasFlashMessages ? req.flash("error") : [];
     res.locals.currUser = req.user || null;
     res.locals.isPrivilegedUser = hasAdminOrDemoPrivilege(req.user);
     res.locals.isAdmin = Boolean(req.user && req.user.role === "admin");
@@ -175,11 +178,11 @@ app.all("*", (req, res, next) => {
 app.use((err, req, res, next) => {
     if (err === invalidCsrfTokenError) {
         logger.warn("Request rejected by CSRF protection.");
-        if (req.originalUrl && req.originalUrl.startsWith("/api/")) {
+        if (wantsJsonResponse(req)) {
             return res.status(403).json({ error: "Session refreshed. Please reload the page and try again." });
         }
         req.flash("error", "Session expired or invalid CSRF token. Please try again.");
-        return res.redirect(req.get("Referrer") || "/listings");
+        return res.redirect(getSafeRedirectPath(req.get("Referrer"), "/listings"));
     }
     next(err);
 });
@@ -187,8 +190,24 @@ app.use((err, req, res, next) => {
 // General Error Handler
 app.use((err, req, res, next) => {
     const statusCode = err.statusCode || err.statuscode || 500;
+    const isProduction = process.env.NODE_ENV === "production";
+    const publicMessage = statusCode >= 500 && isProduction
+        ? "An unexpected error occurred while processing your request."
+        : (err.message || "An unexpected error occurred while processing your request.");
     logger.error(`Error ${statusCode}: ${err.message}\n${err.stack}`);
-    res.status(statusCode).render("error.ejs", { err });
+    if (res.headersSent) {
+        return next(err);
+    }
+    if (wantsJsonResponse(req)) {
+        return res.status(statusCode).json({ error: publicMessage });
+    }
+    res.status(statusCode).render("error.ejs", {
+        err: {
+            statusCode,
+            message: publicMessage,
+            publicMessage
+        }
+    });
 });
 
 module.exports = app;
@@ -197,10 +216,18 @@ if (require.main === module) {
     const port = process.env.PORT || 8080;
     connectDB().then(() => {
         const { startGenerationWorker } = require("./controllers/itinerary");
+        const { runReconciliationCycle } = require("./utils/reconcilePayments");
         const worker = startGenerationWorker();
+        const reconcileInterval = setInterval(() => {
+            runReconciliationCycle().catch((error) => {
+                logger.warn(`Scheduled payment reconciliation skipped (${error.name}).`);
+            });
+        }, 5 * 60 * 1000);
+        if (typeof reconcileInterval.unref === "function") reconcileInterval.unref();
         const server = app.listen(port, () => logger.info(`Server Started in: ${port}`));
         const stop = () => {
             clearInterval(worker);
+            clearInterval(reconcileInterval);
             server.close(() => mongoose.disconnect());
         };
         process.once("SIGTERM", stop);

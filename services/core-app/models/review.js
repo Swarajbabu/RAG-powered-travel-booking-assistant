@@ -11,13 +11,16 @@ const reviewSchema = new Schema({
     },
     createdAt: {
         type: Date,
-        default: Date.now(),
+        default: Date.now,
     },
     author: {
         type: Schema.Types.ObjectId,
         ref: "User"
     }
 });
+
+reviewSchema.index({ createdAt: -1 });
+reviewSchema.index({ author: 1 });
 
 const Review = mongoose.model("Review",reviewSchema);
 

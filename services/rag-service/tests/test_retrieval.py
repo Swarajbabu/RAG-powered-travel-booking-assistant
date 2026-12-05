@@ -59,3 +59,34 @@ def test_retrieve_chunks_preserves_distinct_text_after_shared_prefix():
     ])
 
     assert len(retrieve_chunks(collection, [0.1] * 384)) == 2
+
+
+
+def test_retrieve_chunks_excludes_admin_guide_for_public_audience():
+    collection = MockCollection([
+        {
+            "documentId": "11-admin-guide",
+            "sourceFile": "11. admin_guide.pdf",
+            "audience": "admin",
+            "pageNumber": 1,
+            "chunkIndex": 0,
+            "text": "Internal admin moderation and webhook rules.",
+            "score": 0.91,
+        },
+        {
+            "documentId": "02-user-manual",
+            "sourceFile": "02. user_manual.pdf",
+            "audience": "public",
+            "pageNumber": 1,
+            "chunkIndex": 0,
+            "text": "Travelers can book stays and cancel from My Bookings.",
+            "score": 0.85,
+        },
+    ])
+
+    public_chunks = retrieve_chunks(collection, [0.1] * 384, audience="public")
+    assert len(public_chunks) == 1
+    assert public_chunks[0]["sourceFile"] == "02. user_manual.pdf"
+
+    admin_chunks = retrieve_chunks(collection, [0.1] * 384, audience="admin")
+    assert len(admin_chunks) == 2

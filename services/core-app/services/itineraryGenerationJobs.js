@@ -136,17 +136,29 @@ async function updateGenerationProgress(jobId, progress, attemptId) {
 }
 
 async function markGenerationJobFailed(job, message) {
-    job.status = "failed";
-    job.leaseUntil = null;
-    job.errorMessage = message;
-    const currentStage = job.stages.find((stage) => stage.key === job.currentStage);
-    if (currentStage) {
-        currentStage.status = "failed";
-        currentStage.message = message;
-        currentStage.updatedAt = new Date();
+    const safeMessage = String(message || "Unable to complete itinerary generation.").slice(0, 500);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+        const target = attempt === 0
+            ? job
+            : await require("../models/itineraryGenerationJob").findById(job._id);
+        if (!target || target.status === "completed") return;
+        target.status = "failed";
+        target.leaseUntil = null;
+        target.errorMessage = safeMessage;
+        const currentStage = target.stages.find((stage) => stage.key === target.currentStage);
+        if (currentStage) {
+            currentStage.status = "failed";
+            currentStage.message = safeMessage;
+            currentStage.updatedAt = new Date();
+        }
+        target.expiresAt = new Date(Date.now() + JOB_RETENTION_MS);
+        try {
+            await target.save();
+            return;
+        } catch (error) {
+            if (error.name !== "VersionError" || attempt === 2) throw error;
+        }
     }
-    job.expiresAt = new Date(Date.now() + JOB_RETENTION_MS);
-    await job.save();
 }
 
 module.exports = {
