@@ -38,12 +38,24 @@
     </div>
     <p class="wl-generation-progress__percent"><span data-progress-percent><%= job.progressPercent %></span>% complete</p>
     <% const orch = job.orchestration || {}; %>
-    <div class="d-flex flex-wrap gap-2 small text-muted mb-3" data-worker-telemetry aria-live="polite">
+    <% const initialAgents = Array.isArray(orch.activeAgents) && orch.activeAgents.length ? orch.activeAgents : [{ id: "planner", name: "Multi-Agent Planner", detail: orch.phaseLabel || "Initializing agents", status: "running" }]; %>
+    <div class="d-flex flex-wrap gap-2 small text-muted mb-2" data-worker-telemetry aria-live="polite">
       <span class="badge text-bg-light border" data-orch-phase><%= orch.phaseLabel || "Initializing agents" %></span>
       <span class="badge text-bg-light border">Places researched: <strong data-orch-completed><%= orch.completedPlaces || 0 %></strong> / <strong data-orch-total><%= orch.totalPlaces || 0 %></strong></span>
-      <span class="badge text-bg-light border">Pending: <strong data-orch-pending><%= orch.pendingPlaces || 0 %></strong></span>
+      <span class="badge text-bg-light border">Pending: <strong data-orch-pending><%= (orch.pendingPlaces || 0) + (orch.runningPlaces || 0) %></strong></span>
       <span class="badge text-bg-light border" data-orch-failed-wrap <%= (orch.failedPlaces || 0) ? '' : 'hidden' %>>Failed: <strong data-orch-failed><%= orch.failedPlaces || 0 %></strong></span>
       <span class="badge text-bg-light border" data-orch-fixes-wrap <%= (orch.duplicateCorrections || 0) ? '' : 'hidden' %>>Duplicate corrections: <strong data-orch-fixes><%= orch.duplicateCorrections || 0 %></strong></span>
+    </div>
+    <div class="wl-active-agents" data-orch-agents aria-live="polite" aria-label="Currently active planner agents">
+      <% initialAgents.forEach(function(agent) { %>
+        <div class="wl-active-agent is-<%= agent.status || 'running' %>">
+          <span class="wl-active-agent__dot" aria-hidden="true"></span>
+          <span class="wl-active-agent__name"><%= agent.name %></span>
+          <% if (agent.detail) { %>
+            <span class="wl-active-agent__detail"><%= agent.detail %></span>
+          <% } %>
+        </div>
+      <% }); %>
     </div>
 
     <ol class="wl-generation-stages" data-generation-stages>

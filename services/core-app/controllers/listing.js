@@ -196,6 +196,9 @@ module.exports.index = async (req, res) => {
                 price: Number(l.price || 0),
                 image: (l.image && l.image.url) ? l.image.url : "https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60",
                 category: l.category || "",
+                maxGuests: Number(l.maxGuests || 4),
+                allowRoomSharing: Boolean(l.allowRoomSharing),
+                isFeatured: Boolean(l.isFeatured),
                 isSaved: wishlistIds.includes(l._id.toString())
             })),
             mapListings,

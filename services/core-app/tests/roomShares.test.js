@@ -172,6 +172,16 @@ describe("Solo Room Share & Companion Matching Tests", () => {
         };
         const mismatchResult = scorePoolCompatibility(incompatibleGenderUser, mockPool);
         expect(mismatchResult.compatible).toBe(false);
+
+        const openGenderPool = {
+            ...mockPool,
+            preferences: { companionGender: "any", smokingPreference: "no_preference", sleepSchedule: "flexible" }
+        };
+        const defaultProfileUser = {
+            emailVerified: true,
+            travelProfile: { gender: "prefer_not_to_say", preferredCompanionGender: "any" }
+        };
+        expect(scorePoolCompatibility(defaultProfileUser, openGenderPool).compatible).toBe(true);
     });
 
     test("Pool creation fails on non-shareable listing", async () => {

@@ -16,11 +16,63 @@
     let pollingTimer = null;
     let finished = false;
 
+    const agentsContainer = root.querySelector("[data-orch-agents]");
+
+    const renderActiveAgents = (orch, activeStage, jobStatus) => {
+        if (!agentsContainer) return;
+        let agents = Array.isArray(orch?.activeAgents) ? orch.activeAgents.filter(Boolean) : [];
+        if (agents.length === 0 && Array.isArray(orch?.activeWorkers) && orch.activeWorkers.length > 0) {
+            agents = orch.activeWorkers.map((worker) => {
+                const label = String(worker.workerId || "worker").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+                return {
+                    name: `Place Research ${label}`,
+                    detail: `Researching ${worker.placeName || "place"} (Day ${worker.dayNumber || 1})`,
+                    status: worker.status || "running"
+                };
+            });
+        }
+        if (agents.length === 0) {
+            agents = [{
+                name: activeStage ? activeStage.title : "Multi-Agent Planner",
+                detail: orch?.phaseLabel || (jobStatus === "completed" ? "All agents completed" : "Working on your itinerary"),
+                status: jobStatus === "completed" ? "completed" : jobStatus === "failed" ? "failed" : "running"
+            }];
+        }
+
+        const fragment = document.createDocumentFragment();
+        for (const agent of agents) {
+            const pill = document.createElement("div");
+            const state = agent.status || "running";
+            pill.className = `wl-active-agent is-${state}`;
+
+            const dot = document.createElement("span");
+            dot.className = "wl-active-agent__dot";
+            dot.setAttribute("aria-hidden", "true");
+            pill.appendChild(dot);
+
+            const name = document.createElement("span");
+            name.className = "wl-active-agent__name";
+            name.textContent = agent.name || "Planner Agent";
+            pill.appendChild(name);
+
+            if (agent.detail) {
+                const detail = document.createElement("span");
+                detail.className = "wl-active-agent__detail";
+                detail.textContent = agent.detail;
+                pill.appendChild(detail);
+            }
+            fragment.appendChild(pill);
+        }
+        agentsContainer.replaceChildren(fragment);
+    };
+
     const renderStatus = (status) => {
         const progress = Math.max(0, Math.min(100, Number(status.progressPercent) || 0));
         progressElement.setAttribute("aria-valuenow", String(progress));
         progressElement.querySelector("span").style.width = `${progress}%`;
         percentElement.textContent = String(progress);
+
+        const activeStage = (status.stages || []).find((stage) => stage.status === "running");
 
         if (status.orchestration) {
             const orch = status.orchestration;
@@ -39,6 +91,7 @@
             const fixesWrap = root.querySelector("[data-orch-fixes-wrap]");
             if (fixesWrap) fixesWrap.hidden = !(orch.duplicateCorrections > 0);
         }
+        renderActiveAgents(status.orchestration, activeStage, status.status);
 
         for (const stage of status.stages || []) {
             const row = root.querySelector(`[data-stage-key="${stage.key}"]`);
@@ -80,7 +133,6 @@
             return;
         }
 
-        const activeStage = (status.stages || []).find((stage) => stage.status === "running");
         messageElement.textContent = activeStage
             ? activeStage.title
             : status.status === "queued"

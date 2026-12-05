@@ -111,9 +111,65 @@ describe("Saved itineraries and planner routes", () => {
 
         expect(ownerPage.status).toBe(200);
         expect(ownerPage.text).toContain("Finding places and meals");
+        expect(ownerPage.text).toContain("data-orch-agents");
+        expect(ownerPage.text).toContain("Requirement Processing Agent");
         expect(ownerStatus.status).toBe(200);
         expect(ownerStatus.body.status).toBe("queued");
         expect(otherStatus.status).toBe(404);
+    });
+
+    test("planner progress callbacks update orchestration activeAgents for the status API", async () => {
+        const originalPlannerSecret = process.env.PLANNER_SERVICE_SECRET;
+        process.env.PLANNER_SERVICE_SECRET = "test-planner-secret";
+        try {
+            const job = await ItineraryGenerationJob.create({
+                user: travellerUser._id,
+                plannerRequest: { destination: "Jaipur, India", days: 2 }
+            });
+            const callbackRes = await request(app)
+                .post("/internal/itinerary-progress")
+                .set("X-Service-Secret", "test-planner-secret")
+                .send({
+                    jobId: job._id.toString(),
+                    stage: "place_meal_recommendations",
+                    status: "running",
+                    progressPercent: 28,
+                    message: "Researching Amber Fort",
+                    orchestration: {
+                        phaseLabel: "Researching Amber Fort",
+                        totalPlaces: 4,
+                        completedPlaces: 1,
+                        runningPlaces: 2,
+                        pendingPlaces: 1,
+                        activeWorkers: [
+                            { workerId: "worker-1", placeName: "Amber Fort", dayNumber: 1, status: "running" },
+                            { workerId: "worker-2", placeName: "Hawa Mahal", dayNumber: 1, status: "running" }
+                        ],
+                        activeAgents: [
+                            { id: "worker-1", name: "Place Research Worker 1", detail: "Researching Amber Fort (Day 1)", status: "running" },
+                            { id: "worker-2", name: "Place Research Worker 2", detail: "Researching Hawa Mahal (Day 1)", status: "running" }
+                        ]
+                    }
+                });
+            expect(callbackRes.status).toBe(202);
+
+            const ownerStatus = await request(app)
+                .get(`/itineraries/generation/${job._id}/status`)
+                .set("Cookie", travellerCookie);
+            expect(ownerStatus.status).toBe(200);
+            expect(ownerStatus.body.orchestration.activeAgents).toHaveLength(2);
+            expect(ownerStatus.body.orchestration.activeAgents[0].name).toBe("Place Research Worker 1");
+
+            const ownerPage = await request(app)
+                .get(`/itineraries/generation/${job._id}`)
+                .set("Cookie", travellerCookie);
+            expect(ownerPage.status).toBe(200);
+            expect(ownerPage.text).toContain("Place Research Worker 1");
+            expect(ownerPage.text).toContain("Researching Amber Fort (Day 1)");
+        } finally {
+            if (originalPlannerSecret === undefined) delete process.env.PLANNER_SERVICE_SECRET;
+            else process.env.PLANNER_SERVICE_SECRET = originalPlannerSecret;
+        }
     });
 
     test("planner progress callbacks require the internal service secret", async () => {

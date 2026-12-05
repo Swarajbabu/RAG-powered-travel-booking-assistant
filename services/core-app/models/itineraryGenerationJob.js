@@ -63,6 +63,13 @@ const itineraryGenerationJobSchema = new Schema({
             pendingPlaces: 0,
             failedPlaces: 0,
             activePlaceNames: [],
+            activeWorkers: [],
+            activeAgents: [{
+                id: "requirement_agent",
+                name: "Requirement Processing Agent",
+                detail: "Preparing trip profile and planner pipeline",
+                status: "running"
+            }],
             duplicateCorrections: 0,
             backtrackCount: 0
         })

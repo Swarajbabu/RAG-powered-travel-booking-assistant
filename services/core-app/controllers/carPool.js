@@ -67,6 +67,19 @@ module.exports.createTrip = async (req, res) => {
     res.redirect(`/car-pools/${trip._id}`);
 };
 
+function buildTripStateHash(trip) {
+    const passengersFingerprint = (trip.passengers || []).map((passenger) => {
+        const pId = passenger.user && passenger.user._id ? passenger.user._id.toString() : (passenger.user ? passenger.user.toString() : "");
+        return `${pId}:${passenger.status}:${passenger.contactSharedAt ? 1 : 0}`;
+    }).join("|");
+    return [
+        trip.status,
+        Number(trip.availableSeats || 0),
+        trip.driverContactSharedAt ? 1 : 0,
+        passengersFingerprint
+    ].join("::");
+}
+
 module.exports.showTrip = async (req, res) => {
     const trip = await CarPool.findById(req.params.tripId)
         .populate("driver", "username email phone emailVerified")
@@ -79,12 +92,14 @@ module.exports.showTrip = async (req, res) => {
     const isMember = isDriver || Boolean(
         currentPassenger && ["pending", "accepted"].includes(currentPassenger.status)
     );
+    const tripStateHash = buildTripStateHash(trip);
 
     res.render("carPools/show.ejs", {
         trip,
         isDriver,
         isMember,
         currentPassenger,
+        tripStateHash,
         title: `${trip.origin} to ${trip.destination}`
     });
 };
@@ -161,16 +176,69 @@ module.exports.updatePassengerStatus = async (req, res) => {
 };
 
 module.exports.postMessage = async (req, res) => {
+    const wantsJson = Boolean(req.xhr || req.is("json") || (req.headers.accept && req.headers.accept.includes("application/json")));
     const trip = await CarPool.findById(req.params.tripId).populate("driver", "_id");
-    if (!trip) throw new ExpressError(404, "Car-pool trip not found.");
+    if (!trip) {
+        if (wantsJson) return res.status(404).json({ error: "Car-pool trip not found." });
+        throw new ExpressError(404, "Car-pool trip not found.");
+    }
     if (!canAccessChat(trip, req.user._id)) {
+        if (wantsJson) return res.status(403).json({ error: "Request a seat before using trip chat." });
         req.flash("error", "Request a seat before using trip chat.");
         return res.redirect(`/car-pools/${trip._id}`);
     }
 
-    trip.messages.push({ sender: req.user._id, text: req.body.message });
+    const cleanMessage = typeof req.body.message === "string" ? req.body.message.trim().slice(0, 500) : "";
+    if (!cleanMessage) {
+        if (wantsJson) return res.status(400).json({ error: "Please enter a message." });
+        req.flash("error", "Please enter a message.");
+        return res.redirect(`/car-pools/${trip._id}#trip-chat`);
+    }
+
+    trip.messages.push({ sender: req.user._id, text: cleanMessage });
     await trip.save();
+
+    if (wantsJson) {
+        const added = trip.messages[trip.messages.length - 1];
+        return res.status(201).json({
+            success: true,
+            message: {
+                _id: added._id,
+                sender: req.user.username,
+                text: added.text,
+                createdAt: added.createdAt
+            }
+        });
+    }
     res.redirect(`/car-pools/${trip._id}#trip-chat`);
+};
+
+module.exports.syncTripStateJson = async (req, res) => {
+    const trip = await CarPool.findById(req.params.tripId)
+        .populate("driver", "_id username")
+        .populate("messages.sender", "username");
+    if (!trip) {
+        return res.status(404).json({ error: "Car-pool trip not found." });
+    }
+
+    const canChat = Boolean(req.user && canAccessChat(trip, req.user._id));
+    const formattedMessages = canChat
+        ? (trip.messages || []).map((m) => ({
+            _id: m._id,
+            sender: m.sender ? m.sender.username : "member",
+            text: m.text,
+            createdAt: m.createdAt
+        }))
+        : [];
+
+    res.set("Cache-Control", "no-store");
+    return res.json({
+        tripId: trip._id,
+        status: trip.status,
+        stateHash: buildTripStateHash(trip),
+        canChat,
+        messages: formattedMessages
+    });
 };
 
 module.exports.setContactSharing = async (req, res) => {

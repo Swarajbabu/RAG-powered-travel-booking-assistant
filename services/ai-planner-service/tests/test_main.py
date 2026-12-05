@@ -817,6 +817,28 @@ def test_generator_enriches_and_distributes_total_places(monkeypatch):
     assert [event["progressPercent"] for event in progress_events] == sorted(
         event["progressPercent"] for event in progress_events
     )
+    reported_agent_names = {
+        agent["name"]
+        for event in progress_events
+        for agent in (event.get("orchestration") or {}).get("activeAgents", [])
+    }
+    assert {
+        "Requirement Processing Agent",
+        "Destination Discovery Agent",
+        "Meals Recommendation Agent",
+        "Selection & Clustering Agent",
+        "Route & Schedule Agent",
+        "Image Research Agent",
+        "Validation & Cost Agent",
+    } <= reported_agent_names
+    assert any(
+        name.startswith("Place Research Worker")
+        for name in reported_agent_names
+    )
+    assert any(
+        len((event.get("orchestration") or {}).get("activeWorkers", [])) >= 1
+        for event in progress_events
+    )
     assert {stage["stage"] for stage in result["agentTrace"]} >= {
         "destination_discovery",
         "attraction_recommendations",

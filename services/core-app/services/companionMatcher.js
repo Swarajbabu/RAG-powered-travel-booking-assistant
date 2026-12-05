@@ -21,7 +21,8 @@ function computeDateOverlapDays(poolCheckIn, poolCheckOut, searchCheckIn, search
 
 function areGendersCompatible(candidateUser, initiatorUser, poolPrefGender) {
     const candPref = candidateUser?.travelProfile?.preferredCompanionGender || "any";
-    const poolRequiresSame = poolPrefGender === "same_gender" || initiatorUser?.travelProfile?.preferredCompanionGender === "same_gender";
+    const effectivePoolPref = poolPrefGender || initiatorUser?.travelProfile?.preferredCompanionGender || "any";
+    const poolRequiresSame = effectivePoolPref === "same_gender";
     const candRequiresSame = candPref === "same_gender";
 
     if (!poolRequiresSame && !candRequiresSame) return true;

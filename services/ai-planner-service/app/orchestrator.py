@@ -242,6 +242,44 @@ async def run_multi_agent_itinerary(
 ) -> dict[str, Any]:
     """Central Stateful Orchestrator executing Discovery -> Selection -> Parallel Workers -> Image/Dedupe -> Validation."""
     run_started = perf_counter()
+    progress_lock = asyncio.Lock()
+    highest_progress = 0
+
+    async def report_stage_progress(
+        stage: str,
+        status: str,
+        progress_percent: int,
+        message: str,
+        duration_ms: int | None = None,
+        orchestration: dict[str, Any] | None = None,
+    ) -> None:
+        nonlocal highest_progress
+        if progress_callback is None:
+            return
+        async with progress_lock:
+            highest_progress = max(highest_progress, progress_percent)
+            await emit_progress(
+                progress_callback,
+                stage,
+                status,
+                highest_progress,
+                message,
+                duration_ms=duration_ms,
+                orchestration=orchestration,
+            )
+
+    def build_worker_agents(counters: dict[str, Any], phase_prefix: str = "Researching") -> list[dict[str, str]]:
+        agents = []
+        for worker in counters.get("activeWorkers", []):
+            worker_label = str(worker.get("workerId", "worker")).replace("-", " ").title()
+            action_verb = "Retrying" if worker.get("status") == "retrying" else phase_prefix
+            agents.append({
+                "id": str(worker.get("workerId", "worker")),
+                "name": f"Place Research {worker_label}",
+                "detail": f"{action_verb} {worker.get('placeName', 'place')} (Day {worker.get('dayNumber', 1)})",
+                "status": str(worker.get("status", "running")),
+            })
+        return agents
 
     # ── Agent 1: User Requirement Processing Agent ──
     profile = build_travel_profile(request, planner_mod.build_day_counts)
@@ -255,13 +293,21 @@ async def run_multi_agent_itinerary(
         "message": "Processed user form submission into structured travel profile.",
     })
     state.snapshot_checkpoint("requirement_processing", 0, f"Target {total_stops_needed} stops over {profile.days} days.")
-    await emit_progress(
-        progress_callback,
+    await report_stage_progress(
         "request_validation",
         "completed",
         5,
         "Trip details passed requirement agent validation.",
-        orchestration={"phaseLabel": "Processing trip requirements", **state.task_counters()},
+        orchestration={
+            "phaseLabel": "Processing trip requirements",
+            "activeAgents": [{
+                "id": "requirement_agent",
+                "name": "Requirement Processing Agent",
+                "detail": f"Validated {profile.days}-day profile ({total_stops_needed} stops)",
+                "status": "completed",
+            }],
+            **state.task_counters(),
+        },
     )
 
     request_json = json.dumps({
@@ -284,17 +330,33 @@ async def run_multi_agent_itinerary(
         timeout=httpx.Timeout(connect=10.0, read=45.0, write=20.0, pool=10.0)
     ) as client:
         # ── Agent 2: Destination Discovery Agent + Meals Agent ──
-        await emit_progress(
-            progress_callback,
+        discovery_started = perf_counter()
+        candidate_count = max(10, min(40, total_stops_needed + max(4, total_stops_needed // 3)))
+        meal_periods = ["breakfast", "lunch", "dinner"]
+        await report_stage_progress(
             "place_meal_recommendations",
             "running",
             12,
             f"Discovering diverse attractions across {profile.destination}…",
-            orchestration={"phaseLabel": "Discovering destination places", **state.task_counters()},
+            orchestration={
+                "phaseLabel": "Discovering places & meals",
+                "activeAgents": [
+                    {
+                        "id": "discovery_agent",
+                        "name": "Destination Discovery Agent",
+                        "detail": f"Finding attractions in {profile.destination}",
+                        "status": "running",
+                    },
+                    {
+                        "id": "meals_agent",
+                        "name": "Meals Recommendation Agent",
+                        "detail": f"Planning {profile.days * len(meal_periods)} daily meals",
+                        "status": "running",
+                    },
+                ],
+                **state.task_counters(),
+            },
         )
-        discovery_started = perf_counter()
-        candidate_count = max(10, min(40, total_stops_needed + max(4, total_stops_needed // 3)))
-        meal_periods = ["breakfast", "lunch", "dinner"]
 
         async def discover_candidates(exclude_list: list[str] | None = None, count_override: int | None = None) -> list[CandidatePlace]:
             target_n = count_override or candidate_count
@@ -459,6 +521,30 @@ async def run_multi_agent_itinerary(
             "durationMs": discovery_ms,
             "message": f"Generated {len(parsed_meals)} meal suggestions across {profile.days} days.",
         })
+        await report_stage_progress(
+            "place_meal_recommendations",
+            "running",
+            16,
+            f"Selected {len(state.selected_places)} stops; launching parallel research workers…",
+            orchestration={
+                "phaseLabel": "Spatial selection complete · Starting place workers",
+                "activeAgents": [
+                    {
+                        "id": "selection_agent",
+                        "name": "Selection & Clustering Agent",
+                        "detail": f"Selected & clustered {len(state.selected_places)} stops across {profile.days} days",
+                        "status": "completed",
+                    },
+                    {
+                        "id": "research_pool",
+                        "name": "Place Research Worker Pool",
+                        "detail": f"Queued {len(state.selected_places)} places across {min(WORKER_POOL_CONCURRENCY, max(1, len(state.selected_places)))} workers",
+                        "status": "running",
+                    },
+                ],
+                **state.task_counters(),
+            },
+        )
 
         # Create dynamic independent Place Research Tasks (1 per selected stop, 1..N)
         ordered_candidates: list[tuple[int, int, CandidatePlace]] = []
@@ -541,15 +627,40 @@ async def run_multi_agent_itinerary(
                     except asyncio.QueueEmpty:
                         return
                     task = state.research_tasks[tid]
-                    await emit_progress(
-                        progress_callback,
+                    task.worker_id = worker_id
+                    task.status = "retrying" if task.retry_count > 0 else "running"
+                    start_counters = state.task_counters()
+                    start_agents = build_worker_agents(start_counters)
+                    await report_stage_progress(
                         "place_meal_recommendations",
                         "running",
-                        min(42, 16 + round((state.task_counters()["completedPlaces"] / max(1, total_tasks)) * 24)),
+                        min(42, 16 + round((start_counters["completedPlaces"] / max(1, total_tasks)) * 24)),
                         f"Researching Place {task.order} (Day {task.day_number}): {task.place_name}",
-                        orchestration={"phaseLabel": f"Researching {task.place_name}", **state.task_counters()},
+                        orchestration={
+                            "phaseLabel": f"Researching {task.place_name}",
+                            "activeAgents": start_agents,
+                            **start_counters,
+                        },
                     )
                     await research_single_place(task, worker_id, exclude_names=exclude_names)
+                    done_counters = state.task_counters()
+                    done_agents = build_worker_agents(done_counters) or [{
+                        "id": worker_id,
+                        "name": f"Place Research {worker_id.replace('-', ' ').title()}",
+                        "detail": f"Finished {task.place_name} ({done_counters['completedPlaces']}/{done_counters['totalPlaces']})",
+                        "status": "completed" if task.status == "completed" else task.status,
+                    }]
+                    await report_stage_progress(
+                        "place_meal_recommendations",
+                        "running",
+                        min(43, 17 + round((done_counters["completedPlaces"] / max(1, total_tasks)) * 25)),
+                        f"Researched {done_counters['completedPlaces']} of {done_counters['totalPlaces']} places",
+                        orchestration={
+                            "phaseLabel": f"Researched {done_counters['completedPlaces']} / {done_counters['totalPlaces']} places",
+                            "activeAgents": done_agents,
+                            **done_counters,
+                        },
+                    )
                     queue.task_done()
 
             num_workers = min(WORKER_POOL_CONCURRENCY, max(1, len(task_ids)))
@@ -563,24 +674,40 @@ async def run_multi_agent_itinerary(
             research_ms,
             f"Completed {counters_after_research['completedPlaces']}/{counters_after_research['totalPlaces']} place research tasks.",
         )
-        await emit_progress(
-            progress_callback,
+        await report_stage_progress(
             "place_meal_recommendations",
             "partial" if counters_after_research["failedPlaces"] else "completed",
             44,
             f"Researched {counters_after_research['completedPlaces']} of {counters_after_research['totalPlaces']} selected places.",
             research_ms,
-            orchestration={"phaseLabel": "Completed independent place research", **counters_after_research},
+            orchestration={
+                "phaseLabel": "Completed independent place research",
+                "activeAgents": [{
+                    "id": "research_pool",
+                    "name": "Place Research Worker Pool",
+                    "detail": f"Completed {counters_after_research['completedPlaces']}/{counters_after_research['totalPlaces']} places",
+                    "status": "completed" if not counters_after_research["failedPlaces"] else "partial",
+                }],
+                **counters_after_research,
+            },
         )
 
         # ── Mapbox Route Estimation & Scheduling ──
-        await emit_progress(
-            progress_callback,
+        await report_stage_progress(
             "map_route_estimates",
             "running",
             48,
             "Calculating distances, coordinates, and daily travel times…",
-            orchestration={"phaseLabel": "Estimating routes and coordinates", **state.task_counters()},
+            orchestration={
+                "phaseLabel": "Estimating routes and coordinates",
+                "activeAgents": [{
+                    "id": "route_agent",
+                    "name": "Route & Schedule Agent",
+                    "detail": f"Computing {profile.travel_mode} routes via Mapbox across {profile.days} day(s)",
+                    "status": "running",
+                }],
+                **state.task_counters(),
+            },
         )
         map_started = perf_counter()
         route_results = await asyncio.gather(*(
@@ -610,14 +737,22 @@ async def run_multi_agent_itinerary(
                 else ("Some coordinates or routes are unavailable." if planner_mod.MAP_TOKEN else "Mapbox is not configured.")
             ),
         })
-        await emit_progress(
-            progress_callback,
+        await report_stage_progress(
             "map_route_estimates",
             "unavailable" if not planner_mod.MAP_TOKEN else ("completed" if maps_complete else "partial"),
             62,
             "Finished resolving available coordinates and route estimates.",
             map_ms,
-            orchestration={"phaseLabel": "Routes & schedules computed", **state.task_counters()},
+            orchestration={
+                "phaseLabel": "Routes & schedules computed",
+                "activeAgents": [{
+                    "id": "route_agent",
+                    "name": "Route & Schedule Agent",
+                    "detail": "Resolved place coordinates and route travel estimates",
+                    "status": "completed" if maps_complete else "partial",
+                }],
+                **state.task_counters(),
+            },
         )
 
         # Helper to materialize day_plans from state + candidates + research tasks
@@ -819,13 +954,21 @@ async def run_multi_agent_itinerary(
                 if pending:
                     await asyncio.gather(*pending, return_exceptions=True)
 
-        await emit_progress(
-            progress_callback,
+        await report_stage_progress(
             "image_enrichment",
             "running",
             66,
             "Fetching unique verified photos for all places and recommendations…",
-            orchestration={"phaseLabel": "Finding unique recommendation images", **state.task_counters()},
+            orchestration={
+                "phaseLabel": "Finding unique recommendation images",
+                "activeAgents": [{
+                    "id": "image_agent",
+                    "name": "Image Research Agent",
+                    "detail": "Resolving unique photos across Wikimedia & online sources",
+                    "status": "running",
+                }],
+                **state.task_counters(),
+            },
         )
         img_started = perf_counter()
         day_plans = build_day_plans_from_state()
@@ -867,13 +1010,21 @@ async def run_multi_agent_itinerary(
                 break
 
             state.backtrack_count += 1
-            await emit_progress(
-                progress_callback,
+            await report_stage_progress(
                 "image_enrichment",
                 "running",
                 78,
                 f"Detected {len(dupe_issues)} duplicate or incomplete task(s); running self-correction cycle {state.backtrack_count}…",
-                orchestration={"phaseLabel": f"Checking duplicates & correcting (cycle {state.backtrack_count})", **state.task_counters()},
+                orchestration={
+                    "phaseLabel": f"Checking duplicates & correcting (cycle {state.backtrack_count})",
+                    "activeAgents": [{
+                        "id": "dedupe_agent",
+                        "name": "Deduplication & Self-Correction Agent",
+                        "detail": f"Resolving {len(dupe_issues)} duplicate/incomplete item(s) (cycle {state.backtrack_count})",
+                        "status": "running",
+                    }],
+                    **state.task_counters(),
+                },
             )
 
             global_used_names = [s["name"] for d in day_plans for s in d["stops"]] + [
@@ -1002,14 +1153,30 @@ async def run_multi_agent_itinerary(
                 else f"Resolved unique online photos for all {len(all_img_urls)} itinerary cards."
             ),
         })
-        await emit_progress(
-            progress_callback,
+        await report_stage_progress(
             "image_enrichment",
             "partial" if fallback_imgs else "completed",
             84,
             state.agent_trace[-1]["message"],
             img_ms,
-            orchestration={"phaseLabel": "Validated images and deduplicated cards", **state.task_counters()},
+            orchestration={
+                "phaseLabel": "Validated images and deduplicated cards",
+                "activeAgents": [
+                    {
+                        "id": "image_agent",
+                        "name": "Image Research Agent",
+                        "detail": f"Resolved {len(all_img_urls) - fallback_imgs}/{len(all_img_urls)} photos",
+                        "status": "partial" if fallback_imgs else "completed",
+                    },
+                    {
+                        "id": "validation_agent",
+                        "name": "Validation & Cost Agent",
+                        "detail": "Checking daily schedule, timing & cost estimates",
+                        "status": "running",
+                    },
+                ],
+                **state.task_counters(),
+            },
         )
 
         # ── Agent 8: Final Validation & Summary ──
@@ -1036,14 +1203,22 @@ async def run_multi_agent_itinerary(
             "durationMs": 0,
             "message": "No weather or verified live opening-hours provider is configured; confirm hours locally.",
         })
-        await emit_progress(
-            progress_callback,
+        await report_stage_progress(
             "schedule_and_estimate_costs",
             "partial" if itinerary_check["status"] == "warnings" else "completed",
             94,
             "Finished validating multi-agent research, schedule, and duplicates.",
             total_ms,
-            orchestration={"phaseLabel": "Final quality validation complete", **state.task_counters()},
+            orchestration={
+                "phaseLabel": "Final quality validation complete",
+                "activeAgents": [{
+                    "id": "validation_agent",
+                    "name": "Validation & Cost Agent",
+                    "detail": f"Validated {len(day_plans)} days & {itinerary_check['scheduledStopCount']} stops",
+                    "status": "completed" if itinerary_check["status"] == "passed" else "partial",
+                }],
+                **state.task_counters(),
+            },
         )
 
     warnings = [

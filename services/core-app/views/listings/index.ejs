@@ -1,5 +1,5 @@
 <% layout('layouts/boilerplate') -%>
-<link rel="stylesheet" href="/css/index.css?v=3">
+<link rel="stylesheet" href="/css/index.css?v=4">
 
 <%
   const activeFilters = typeof filters !== 'undefined' && filters ? filters : {};
@@ -220,11 +220,15 @@
   <% } else { %>
     <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4 mt-2" id="listingsGridRow">
       <% for(let listing of allListings){ %>
-        <% const isSaved = savedSet.has(listing._id.toString()); %>
+        <%
+          const isSaved = savedSet.has(listing._id.toString());
+          const basePrice = Number(listing.price || 0);
+          const gstTotal = Math.round(basePrice * 1.18);
+        %>
         <div class="col position-relative">
           <% if (currUser) { %>
             <button type="button"
-              class="btn btn-sm rounded-circle position-absolute top-0 end-0 m-3 z-3 shadow-sm card-wishlist-btn <%= isSaved ? 'btn-danger' : 'btn-light' %>"
+              class="btn btn-sm rounded-circle position-absolute top-0 start-0 m-3 z-3 shadow-sm card-wishlist-btn <%= isSaved ? 'btn-danger' : 'btn-light' %>"
               data-listing-id="<%= listing._id %>"
               aria-label="<%= isSaved ? 'Remove ' + listing.title + ' from wishlist' : 'Save ' + listing.title + ' to wishlist' %>"
               aria-pressed="<%= isSaved %>">
@@ -235,18 +239,32 @@
             <article class="card listing-card">
               <div class="listing-card__media">
                 <img src="<%= (listing.image && listing.image.url) ? listing.image.url : 'https://images.unsplash.com/photo-1625244724120-1fd1d34d00f6?auto=format&fit=crop&w=800&q=60' %>" class="card-img-top" alt="<%= listing.title %>" loading="lazy" decoding="async">
-                <% if (listing.category) { %>
-                  <span class="listing-card__badge"><%= listing.category %></span>
-                <% } %>
+                <div class="listing-card__badges">
+                  <% if (listing.isFeatured) { %>
+                    <span class="listing-card__badge listing-card__badge--featured">Featured</span>
+                  <% } %>
+                  <% if (listing.category) { %>
+                    <span class="listing-card__badge"><%= listing.category %></span>
+                  <% } %>
+                </div>
               </div>
               <div class="card-body">
                 <h2 class="listing-title"><%= listing.title %></h2>
-                <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><%= listing.location %>, <%= listing.country %></p>
-                <p class="listing-card-price">
-                  <span class="listing-price" data-base-price="<%= Number(listing.price || 0) %>">&#8377; <%= Number(listing.price || 0).toLocaleString("en-IN") %></span>
-                  <span class="price-period">/ night</span>
-                  <span class="tax-info"> &middot; incl. taxes</span>
-                </p>
+                <p class="listing-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><%= listing.location %><%= listing.country ? ', ' + listing.country : '' %></p>
+                <div class="listing-card__meta">
+                  <span><i class="fa-regular fa-user me-1" aria-hidden="true"></i>Up to <%= listing.maxGuests || 4 %> guests</span>
+                  <% if (listing.allowRoomSharing) { %>
+                    <span><i class="fa-solid fa-user-group me-1" aria-hidden="true"></i>Room share ready</span>
+                  <% } %>
+                </div>
+                <div class="listing-card__footer">
+                  <p class="listing-card-price">
+                    <span class="listing-price" data-base-price="<%= basePrice %>">&#8377;<%= basePrice.toLocaleString("en-IN") %></span>
+                    <span class="price-period">/ night</span>
+                    <span class="tax-info"> &middot; incl. taxes</span>
+                  </p>
+                  <span class="listing-card__gst">&#8377;<%= gstTotal.toLocaleString("en-IN") %> incl. GST</span>
+                </div>
               </div>
             </article>
           </a>
@@ -295,7 +313,7 @@
             document.querySelectorAll(".listing-price").forEach((priceEl) => {
                 const base = Number(priceEl.dataset.basePrice || 0);
                 const displayPrice = showWithTax ? Math.round(base * 1.18) : base;
-                priceEl.textContent = `₹ ${displayPrice.toLocaleString("en-IN")}`;
+                priceEl.textContent = `₹${displayPrice.toLocaleString("en-IN")}`;
             });
             document.querySelectorAll(".tax-info").forEach((info) => {
                 info.style.display = showWithTax ? "inline" : "none";
@@ -384,7 +402,8 @@
     function buildListingCardElement(listing) {
         const showWithTax = taxSwitch ? taxSwitch.checked : false;
         const basePrice = Number(listing.price || 0);
-        const displayPrice = showWithTax ? Math.round(basePrice * 1.18) : basePrice;
+        const gstTotal = Math.round(basePrice * 1.18);
+        const displayPrice = showWithTax ? gstTotal : basePrice;
         const isSaved = Boolean(listing.isSaved);
 
         const colDiv = document.createElement("div");
@@ -393,7 +412,7 @@
         if (hasUser) {
             const wishlistButton = document.createElement("button");
             wishlistButton.type = "button";
-            wishlistButton.className = `btn btn-sm rounded-circle position-absolute top-0 end-0 m-3 z-3 shadow-sm card-wishlist-btn ${isSaved ? "btn-danger" : "btn-light"}`;
+            wishlistButton.className = `btn btn-sm rounded-circle position-absolute top-0 start-0 m-3 z-3 shadow-sm card-wishlist-btn ${isSaved ? "btn-danger" : "btn-light"}`;
             wishlistButton.dataset.listingId = listing.id;
             wishlistButton.setAttribute("aria-label", `${isSaved ? "Remove" : "Save"} ${listing.title} ${isSaved ? "from" : "to"} wishlist`);
             wishlistButton.setAttribute("aria-pressed", String(isSaved));
@@ -418,29 +437,62 @@
         image.loading = "lazy";
         image.decoding = "async";
         media.appendChild(image);
+
+        const badges = document.createElement("div");
+        badges.className = "listing-card__badges";
+        if (listing.isFeatured) {
+            const featuredBadge = document.createElement("span");
+            featuredBadge.className = "listing-card__badge listing-card__badge--featured";
+            featuredBadge.textContent = "Featured";
+            badges.appendChild(featuredBadge);
+        }
         if (listing.category) {
             const badge = document.createElement("span");
             badge.className = "listing-card__badge";
             badge.textContent = listing.category;
-            media.appendChild(badge);
+            badges.appendChild(badge);
         }
+        media.appendChild(badges);
+
         const body = document.createElement("div");
         body.className = "card-body";
         const title = document.createElement("h2");
         title.className = "listing-title";
         title.textContent = listing.title || "Untitled stay";
+
         const location = document.createElement("p");
         location.className = "listing-location";
         const locationIcon = document.createElement("i");
         locationIcon.className = "fa-solid fa-location-dot";
         locationIcon.setAttribute("aria-hidden", "true");
-        location.append(locationIcon, document.createTextNode(`${listing.location || ""}, ${listing.country || ""}`));
+        const locationText = listing.country ? `${listing.location || ""}, ${listing.country}` : (listing.location || "");
+        location.append(locationIcon, document.createTextNode(locationText));
+
+        const meta = document.createElement("div");
+        meta.className = "listing-card__meta";
+        const guestSpan = document.createElement("span");
+        const guestIcon = document.createElement("i");
+        guestIcon.className = "fa-regular fa-user me-1";
+        guestIcon.setAttribute("aria-hidden", "true");
+        guestSpan.append(guestIcon, document.createTextNode(`Up to ${listing.maxGuests || 4} guests`));
+        meta.appendChild(guestSpan);
+        if (listing.allowRoomSharing) {
+            const shareSpan = document.createElement("span");
+            const shareIcon = document.createElement("i");
+            shareIcon.className = "fa-solid fa-user-group me-1";
+            shareIcon.setAttribute("aria-hidden", "true");
+            shareSpan.append(shareIcon, document.createTextNode("Room share ready"));
+            meta.appendChild(shareSpan);
+        }
+
+        const footer = document.createElement("div");
+        footer.className = "listing-card__footer";
         const priceLine = document.createElement("p");
         priceLine.className = "listing-card-price";
         const price = document.createElement("span");
         price.className = "listing-price";
         price.dataset.basePrice = String(basePrice);
-        price.textContent = `₹ ${displayPrice.toLocaleString("en-IN")}`;
+        price.textContent = `₹${displayPrice.toLocaleString("en-IN")}`;
         const period = document.createElement("span");
         period.className = "price-period";
         period.textContent = " / night";
@@ -449,7 +501,13 @@
         taxInfo.style.display = showWithTax ? "inline" : "none";
         taxInfo.textContent = " · incl. taxes";
         priceLine.append(price, period, taxInfo);
-        body.append(title, location, priceLine);
+
+        const gstSpan = document.createElement("span");
+        gstSpan.className = "listing-card__gst";
+        gstSpan.textContent = `₹${gstTotal.toLocaleString("en-IN")} incl. GST`;
+
+        footer.append(priceLine, gstSpan);
+        body.append(title, location, meta, footer);
         card.append(media, body);
         link.appendChild(card);
         colDiv.appendChild(link);

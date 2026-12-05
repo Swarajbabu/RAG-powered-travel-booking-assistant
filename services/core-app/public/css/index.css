@@ -432,6 +432,7 @@
 
 .listing-link {
     display: block;
+    height: 100%;
     text-decoration: none;
     color: inherit;
 }
@@ -443,29 +444,35 @@
 }
 
 .listing-card {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     margin-bottom: 0;
-    border: none !important;
-    border-radius: 1rem;
-    background: transparent !important;
+    overflow: hidden;
+    border: 1px solid var(--wl-listings-border) !important;
+    border-radius: 1rem !important;
+    background: var(--wl-listings-surface) !important;
+    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.04);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.listing-link:hover .listing-card {
+    border-color: rgba(28, 25, 23, 0.24) !important;
+    box-shadow: 0 12px 28px rgba(28, 25, 23, 0.08);
+    transform: translateY(-2px);
 }
 
 .listing-card__media {
     position: relative;
     width: 100%;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 16 / 10;
     overflow: hidden;
-    border-radius: 1rem;
-    background-color: #efeae4;
+    border-radius: 0;
+    background-color: var(--wl-listings-surface-alt);
 }
 
 .listing-card__media::after {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, rgba(28, 25, 23, 0.22) 0%, transparent 40%);
-    box-shadow: inset 0 0 0 1px rgba(28, 25, 23, 0.06);
-    content: "";
-    pointer-events: none;
+    display: none;
 }
 
 .listing-card .card-img-top {
@@ -473,8 +480,8 @@
     width: 100% !important;
     height: 100% !important;
     min-height: 0 !important;
-    aspect-ratio: 4 / 3;
-    border-radius: 1rem !important;
+    aspect-ratio: 16 / 10;
+    border-radius: 0 !important;
     object-fit: cover !important;
     transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -483,49 +490,63 @@
     transform: scale(1.03);
 }
 
-.listing-card__badge {
+.listing-card__badges {
     position: absolute;
-    top: 0.75rem;
-    left: 0.75rem;
+    inset: 0.7rem 0.7rem auto 0.7rem;
     z-index: 2;
-    padding: 0.3rem 0.65rem;
-    border: 1px solid rgba(28, 25, 23, 0.1);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.94);
-    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.1);
-    color: var(--wl-listings-ink);
-    font-size: 0.75rem;
-    font-weight: 600;
-    line-height: 1.2;
-    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
     pointer-events: none;
 }
 
+.listing-card__badge {
+    padding: 0.25rem 0.65rem;
+    border: none;
+    border-radius: 999px;
+    background: rgba(28, 25, 23, 0.84);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.25;
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+}
+
+.listing-card__badge--featured {
+    background: var(--wl-listings-accent-dark);
+}
+
 .listing-card .card-body {
-    padding: 0.875rem 0.125rem 0 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1rem !important;
+    flex: 1 1 auto;
 }
 
 .listing-card .listing-title {
     margin: 0;
     color: var(--wl-listings-ink);
     font-size: 1rem;
-    font-weight: 600;
-    line-height: 1.35;
+    font-weight: 700;
+    line-height: 1.3;
     letter-spacing: -0.015em;
-    display: block;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .listing-location {
     display: flex;
     align-items: center;
     gap: 0.375rem;
-    margin: 0.25rem 0 0.45rem;
+    margin: 0;
     overflow: hidden;
     color: var(--wl-listings-muted);
-    font-size: 0.875rem;
+    font-size: 0.84rem;
     line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -533,26 +554,51 @@
 
 .listing-location i {
     flex: 0 0 auto;
-    color: var(--wl-listings-accent-dark);
+    color: var(--wl-listings-muted);
     font-size: 0.75rem;
+}
+
+.listing-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    color: var(--wl-listings-muted);
+    font-size: 0.78rem;
+}
+
+.listing-card__footer {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: auto;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--wl-listings-divider);
 }
 
 .listing-card-price {
     margin: 0;
     color: var(--wl-listings-ink);
-    font-size: 0.9375rem;
+    font-size: 0.96rem;
     font-variant-numeric: tabular-nums;
 }
 
 .listing-card-price .listing-price {
-    font-weight: 700;
+    font-weight: 750;
 }
 
 .listing-card-price .price-period,
 .listing-card-price .tax-info {
     color: var(--wl-listings-muted);
-    font-size: 0.875rem;
-    font-weight: 400;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.listing-card__gst {
+    color: var(--wl-listings-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .tax-info {

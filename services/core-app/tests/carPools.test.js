@@ -88,6 +88,24 @@ describe("Car-pool trips", () => {
             .send({ message: "What time should we meet?" });
         expect(chatResponse.status).toBe(302);
 
+        const jsonChatResponse = await request(app)
+            .post(`/car-pools/${trip._id}/messages`)
+            .set("Cookie", driverCookie)
+            .set("Accept", "application/json")
+            .send({ message: "hi" });
+        expect(jsonChatResponse.status).toBe(201);
+        expect(jsonChatResponse.body.message.text).toBe("hi");
+
+        const syncResponse = await request(app)
+            .get(`/car-pools/${trip._id}/sync`)
+            .set("Cookie", passengerCookie);
+        expect(syncResponse.status).toBe(200);
+        expect(syncResponse.body.canChat).toBe(true);
+        expect(syncResponse.body.messages.map((m) => m.text)).toEqual([
+            "What time should we meet?",
+            "hi"
+        ]);
+
         const joinedTrip = await CarPool.findById(trip._id);
         const passenger = joinedTrip.passengers[0];
         const approvalResponse = await request(app)

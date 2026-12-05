@@ -3187,6 +3187,76 @@ body:has(.wl-itinerary-review) {
     font-weight: 650;
 }
 
+.wl-itinerary-progress-page .wl-active-agents {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.35rem 0 0.9rem;
+}
+
+.wl-itinerary-progress-page .wl-active-agent {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.72rem;
+    border: 1px solid #f0d4ce;
+    border-radius: 0.75rem;
+    background: #fff8f6;
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.wl-itinerary-progress-page .wl-active-agent__dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: 0 0 0.5rem;
+    border-radius: 50%;
+    background: #d94a38;
+    box-shadow: 0 0 0 3px rgba(217, 74, 56, 0.16);
+    animation: wl-agent-pulse 1.5s ease-in-out infinite;
+}
+
+.wl-itinerary-progress-page .wl-active-agent.is-completed,
+.wl-itinerary-progress-page .wl-active-agent.is-partial {
+    border-color: #d9eadf;
+    background: #f4fbf6;
+}
+
+.wl-itinerary-progress-page .wl-active-agent.is-completed .wl-active-agent__dot,
+.wl-itinerary-progress-page .wl-active-agent.is-partial .wl-active-agent__dot {
+    background: #32744e;
+    box-shadow: none;
+    animation: none;
+}
+
+.wl-itinerary-progress-page .wl-active-agent.is-failed .wl-active-agent__dot {
+    background: #a13232;
+    box-shadow: none;
+    animation: none;
+}
+
+.wl-itinerary-progress-page .wl-active-agent__name {
+    color: #292524;
+    font-weight: 700;
+}
+
+.wl-itinerary-progress-page .wl-active-agent__detail {
+    color: #6b635b;
+    font-weight: 500;
+}
+
+@keyframes wl-agent-pulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.55;
+        transform: scale(0.86);
+    }
+}
+
 .wl-itinerary-progress-page .wl-generation-stages {
     gap: 0.55rem;
     margin-top: 0.35rem;

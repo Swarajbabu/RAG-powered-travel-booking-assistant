@@ -160,13 +160,39 @@ async function processGenerationJob(jobId) {
             stage: "request_validation",
             status: "completed",
             progressPercent: 5,
-            message: "Trip details passed server validation."
+            message: "Trip details passed server validation.",
+            orchestration: {
+                phaseLabel: "Processing trip requirements",
+                activeAgents: [{
+                    id: "requirement_agent",
+                    name: "Requirement Processing Agent",
+                    detail: "Validated trip parameters and constraints",
+                    status: "completed"
+                }]
+            }
         });
         await updateGenerationProgress(jobId, {
             stage: "place_meal_recommendations",
             status: "running",
             progressPercent: 12,
-            message: "Requesting destination and meal recommendations."
+            message: "Requesting destination and meal recommendations.",
+            orchestration: {
+                phaseLabel: "Discovering places & meals",
+                activeAgents: [
+                    {
+                        id: "discovery_agent",
+                        name: "Destination Discovery Agent",
+                        detail: `Discovering places in ${job.plannerRequest.destination}`,
+                        status: "running"
+                    },
+                    {
+                        id: "meals_agent",
+                        name: "Meals Recommendation Agent",
+                        detail: `Planning ${job.plannerRequest.days * 3} daily meal ideas`,
+                        status: "running"
+                    }
+                ]
+            }
         });
 
         const plannerResult = await plannerClient.generate(job.plannerRequest, { jobId });
@@ -195,7 +221,16 @@ async function processGenerationJob(jobId) {
             stage: "saving_itinerary",
             status: "running",
             progressPercent: 96,
-            message: "Saving your completed itinerary."
+            message: "Saving your completed itinerary.",
+            orchestration: {
+                phaseLabel: "Saving itinerary",
+                activeAgents: [{
+                    id: "persistence_agent",
+                    name: "Itinerary Storage",
+                    detail: "Saving schedule, routes, and photos to your account",
+                    status: "running"
+                }]
+            }
         });
         const itinerary = await TripItinerary.create(getItineraryDocument(job, plannerResult.plan));
         job = await ItineraryGenerationJob.findById(jobId);
@@ -212,6 +247,17 @@ async function processGenerationJob(jobId) {
         job.progressPercent = 100;
         job.itinerary = itinerary._id;
         job.errorMessage = "";
+        job.orchestration = {
+            ...(job.orchestration || {}),
+            phaseLabel: "Itinerary ready",
+            activeAgents: [{
+                id: "persistence_agent",
+                name: "Itinerary Storage",
+                detail: "All agents completed and itinerary saved",
+                status: "completed"
+            }]
+        };
+        job.markModified("orchestration");
         job.expiresAt = new Date(Date.now() + JOB_RETENTION_MS);
         await job.save();
     } catch (error) {

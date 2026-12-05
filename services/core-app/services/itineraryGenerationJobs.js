@@ -51,16 +51,23 @@ async function updateGenerationProgress(jobId, progress) {
         return serializeGenerationJob(job);
     }
 
+    const isStaleRegression = progressPercent < job.progressPercent;
     job.status = "running";
-    job.currentStage = stage;
-    job.progressPercent = Math.max(job.progressPercent, progressPercent);
+    if (!isStaleRegression) {
+        job.currentStage = stage;
+        job.progressPercent = progressPercent;
+    }
     stageUpdate.status = status;
     stageUpdate.progressPercent = progressPercent;
     stageUpdate.message = message.trim();
     stageUpdate.durationMs = durationMs ?? null;
     stageUpdate.updatedAt = new Date();
-    if (orchestration && typeof orchestration === "object") {
-        job.orchestration = orchestration;
+    if (!isStaleRegression && orchestration && typeof orchestration === "object") {
+        job.orchestration = {
+            ...(job.orchestration || {}),
+            ...orchestration
+        };
+        job.markModified("orchestration");
     }
     await job.save();
     return serializeGenerationJob(job);

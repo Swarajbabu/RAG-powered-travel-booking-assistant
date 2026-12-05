@@ -181,13 +181,23 @@ class OrchestratorState(BaseModel):
 
     def task_counters(self) -> dict[str, Any]:
         tasks = list(self.research_tasks.values())
+        running_tasks = [t for t in tasks if t.status in {"running", "retrying"}]
         return {
             "totalPlaces": len(tasks),
             "completedPlaces": sum(1 for t in tasks if t.status in {"completed", "partial"}),
-            "runningPlaces": sum(1 for t in tasks if t.status in {"running", "retrying"}),
+            "runningPlaces": len(running_tasks),
             "pendingPlaces": sum(1 for t in tasks if t.status == "pending"),
             "failedPlaces": sum(1 for t in tasks if t.status == "failed"),
-            "activePlaceNames": [t.place_name for t in tasks if t.status in {"running", "retrying"}][:4],
+            "activePlaceNames": [t.place_name for t in running_tasks][:4],
+            "activeWorkers": [
+                {
+                    "workerId": t.worker_id or "worker",
+                    "placeName": t.place_name,
+                    "dayNumber": t.day_number,
+                    "status": t.status,
+                }
+                for t in running_tasks
+            ][:4],
             "duplicateCorrections": self.duplicate_corrections,
             "backtrackCount": self.backtrack_count,
         }

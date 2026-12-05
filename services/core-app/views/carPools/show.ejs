@@ -189,6 +189,13 @@
       <% } %>
 
       <% if (isMember) { %>
+        <div
+          id="carPoolSyncMeta"
+          data-trip-id="<%= trip._id %>"
+          data-state-hash="<%= typeof tripStateHash !== 'undefined' ? tripStateHash : '' %>"
+          data-curr-user="<%= currUser ? currUser.username : '' %>"
+          hidden
+        ></div>
         <section id="trip-chat" class="cp-surface p-4" aria-label="Trip chat">
           <div class="d-flex justify-content-between align-items-center mb-3">
             <h2 class="h5 fw-bold mb-0 text-dark">
@@ -199,14 +206,14 @@
 
           <div class="cp-chat-log mb-3" id="carPoolChatLog">
             <% if (!trip.messages.length) { %>
-              <p class="text-muted small my-auto text-center mb-0">No messages yet. Start the conversation.</p>
+              <p class="text-muted small my-auto text-center mb-0" id="carPoolChatEmptyHint">No messages yet. Start the conversation.</p>
             <% } else { %>
               <% trip.messages.forEach(function(message) { %>
                 <%
                   const senderName = message.sender ? message.sender.username : 'member';
                   const isSelf = currUser && senderName === currUser.username;
                 %>
-                <div class="cp-msg-row <%= isSelf ? 'is-self' : '' %>">
+                <div class="cp-msg-row <%= isSelf ? 'is-self' : '' %>" data-msg-id="<%= message._id %>">
                   <div class="cp-msg-meta">
                     <strong>@<%= senderName %></strong>
                     <span><%= new Date(message.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) %></span>
@@ -217,7 +224,7 @@
             <% } %>
           </div>
 
-          <form action="/car-pools/<%= trip._id %>/messages" method="POST" class="d-flex gap-2 align-items-center">
+          <form action="/car-pools/<%= trip._id %>/messages" method="POST" class="d-flex gap-2 align-items-center" id="carPoolChatForm">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <label for="carPoolChatInput" class="visually-hidden">Write a message</label>
             <input class="form-control cp-control rounded-pill px-3" id="carPoolChatInput" name="message" maxlength="500" required placeholder="Write a message">
@@ -239,6 +246,152 @@
 <script>
   document.addEventListener("DOMContentLoaded", function () {
     const log = document.getElementById("carPoolChatLog");
-    if (log) log.scrollTop = log.scrollHeight;
+    const chatForm = document.getElementById("carPoolChatForm");
+    const chatInput = document.getElementById("carPoolChatInput");
+    const syncMeta = document.getElementById("carPoolSyncMeta");
+    if (!syncMeta) {
+      if (log) log.scrollTop = log.scrollHeight;
+      return;
+    }
+
+    const tripId = syncMeta.dataset.tripId;
+    const currentStateHash = syncMeta.dataset.stateHash || "";
+    const currentUsername = syncMeta.dataset.currUser || "";
+    let isSyncing = false;
+    const knownMessageIds = new Set();
+
+    if (log) {
+      log.querySelectorAll("[data-msg-id]").forEach((el) => {
+        if (el.dataset.msgId) knownMessageIds.add(el.dataset.msgId);
+      });
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function appendMessage(msg, isOptimistic) {
+      if (!log) return null;
+      const emptyHint = document.getElementById("carPoolChatEmptyHint");
+      if (emptyHint) emptyHint.remove();
+
+      const senderLabel = msg.sender || "member";
+      const isSelfMsg = Boolean(currentUsername && senderLabel === currentUsername);
+
+      const row = document.createElement("div");
+      row.className = `cp-msg-row${isSelfMsg ? " is-self" : ""}`;
+      if (msg._id) {
+        row.dataset.msgId = msg._id;
+        knownMessageIds.add(msg._id);
+      }
+      if (isOptimistic) {
+        row.dataset.optimistic = "1";
+        row.style.opacity = "0.75";
+      }
+
+      const meta = document.createElement("div");
+      meta.className = "cp-msg-meta";
+
+      const userStrong = document.createElement("strong");
+      userStrong.textContent = `@${senderLabel}`;
+
+      const timeSpan = document.createElement("span");
+      timeSpan.textContent = msg.createdAt
+        ? new Date(msg.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+        : "Just now";
+
+      meta.appendChild(userStrong);
+      meta.appendChild(timeSpan);
+
+      const bubble = document.createElement("div");
+      bubble.className = "cp-msg-bubble";
+      bubble.textContent = msg.text;
+
+      row.appendChild(meta);
+      row.appendChild(bubble);
+      log.appendChild(row);
+      log.scrollTop = log.scrollHeight;
+      return row;
+    }
+
+    async function syncTripState() {
+      if (isSyncing) return;
+      isSyncing = true;
+      try {
+        const res = await fetch(`/car-pools/${tripId}/sync`, {
+          headers: { "Accept": "application/json" },
+          cache: "no-store"
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.stateHash) return;
+
+        if (currentStateHash && data.stateHash !== currentStateHash) {
+          window.location.reload();
+          return;
+        }
+
+        if (log && Array.isArray(data.messages)) {
+          data.messages.forEach((m) => {
+            if (m._id && !knownMessageIds.has(m._id)) {
+              appendMessage(m, false);
+            }
+          });
+        }
+      } catch (e) {
+      } finally {
+        isSyncing = false;
+      }
+    }
+
+    if (chatForm && chatInput) {
+      chatForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const message = chatInput.value.trim();
+        if (!message) return;
+
+        const csrfField = chatForm.querySelector('input[name="_csrf"]');
+        const csrfToken = csrfField ? csrfField.value : "";
+
+        const optRow = appendMessage({
+          sender: currentUsername || "you",
+          text: message,
+          createdAt: null
+        }, true);
+
+        chatInput.value = "";
+        chatInput.focus();
+
+        try {
+          const res = await fetch(chatForm.action, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+              "X-CSRF-Token": csrfToken
+            },
+            body: JSON.stringify({ message, _csrf: csrfToken })
+          });
+
+          if (res.ok) {
+            const result = await res.json();
+            if (result && result.message && optRow) {
+              optRow.style.opacity = "1";
+              if (result.message._id) {
+                optRow.dataset.msgId = result.message._id;
+                knownMessageIds.add(result.message._id);
+              }
+            }
+          } else {
+            chatForm.submit();
+          }
+        } catch (err) {
+          chatForm.submit();
+        }
+      });
+    }
+
+    setInterval(syncTripState, 1500);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") syncTripState();
+    });
+    window.addEventListener("focus", syncTripState);
   });
 </script>
