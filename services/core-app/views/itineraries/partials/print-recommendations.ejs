@@ -1,28 +1,55 @@
 <% groups.filter(([, items]) => items?.length).forEach(([label, items]) => { %>
-  <section class="wl-print-recommendations">
-    <% if (nested) { %><h4><%= label %></h4><% } else { %><h3><%= label %></h3><% } %>
-    <% if (label === "Meal ideas") { %><p>Suggestions only — not time-booked</p><% } %>
-    <ul>
-      <% items.forEach((item) => { %>
-        <li>
-          <strong><%= item.name || item.item %></strong>
-          <% const context = [titleCase(item.mealPeriod), item.dish, item.locationName || item.where, titleCase(item.bestTimeOfDay), coordinatesText(item.coordinates), costText(item.estimatedCostRange)].filter(Boolean); %>
-          <% if (context.length) { %> · <%= context.join(" · ") %><% } %>
-          <% if (item.description) { %><p><%= item.description %></p><% } %>
-          <% if (item.tip) { %><p><%= item.tip %></p><% } %>
-          <% if (item.estimatedCostRange?.label) { %><p><%= item.estimatedCostRange.label %></p><% } %>
-          <% if (webUrl(item.directionsUrl)) { %><p><strong>Directions:</strong> <a href="<%= webUrl(item.directionsUrl) %>"><%= webUrl(item.directionsUrl) %></a></p><% } %>
-          <% if (photoUrl(item.imageUrl)) { %>
-            <div class="wl-print-photos"><img src="<%= photoUrl(item.imageUrl) %>" alt="Photo of <%= item.name || item.item %>" loading="lazy"></div>
+  <section class="wl-print-recommendations <%= nested ? 'wl-print-recommendations--nested' : 'wl-print-recommendations--day' %>">
+    <div class="wl-print-recommendations__head">
+      <% if (nested) { %><h4><%= label %></h4><% } else { %><h3><%= label %></h3><% } %>
+      <% if (label === "Meal ideas") { %><span class="wl-print-recommendations__note">Suggestions only — not time-booked</span><% } %>
+    </div>
+    <div class="wl-print-rec-grid">
+      <% items.forEach((item) => {
+        const itemPhoto = photoUrl(item.imageUrl);
+        const context = [
+          titleCase(item.mealPeriod),
+          item.dish,
+          item.locationName || item.where,
+          titleCase(item.bestTimeOfDay),
+          coordinatesText(item.coordinates),
+          costText(item.estimatedCostRange)
+        ].filter(Boolean);
+        const mapHref = webUrl(item.directionsUrl);
+        const creditHref = webUrl(item.imageCreditUrl);
+      %>
+        <article class="wl-print-rec-card <%= itemPhoto ? '' : 'wl-print-rec-card--no-photo' %>">
+          <% if (itemPhoto) { %>
+            <div class="wl-print-rec-media wl-print-photo-frame">
+              <img src="<%= itemPhoto %>" alt="Photo of <%= item.name || item.item %>" loading="eager" referrerpolicy="no-referrer">
+            </div>
           <% } %>
-          <% if ((photoUrl(item.imageUrl) && item.imageCredit) || webUrl(item.imageCreditUrl)) { %>
-            <p class="wl-print-credit">
-              <% if (webUrl(item.imageCreditUrl)) { %><a href="<%= webUrl(item.imageCreditUrl) %>"><%= item.imageCredit || "Photo source" %></a>
-              <% } else { %><%= item.imageCredit %><% } %>
-            </p>
-          <% } %>
-        </li>
+          <div class="wl-print-rec-body">
+            <p class="wl-print-rec-title"><strong><%= item.name || item.item %></strong></p>
+            <% if (context.length) { %>
+              <p class="wl-print-rec-meta"><%= context.join(" · ") %></p>
+            <% } %>
+            <% if (item.description) { %><p class="wl-print-rec-desc"><%= item.description %></p><% } %>
+            <% if (item.tip) { %><p class="wl-print-rec-tip"><%= item.tip %></p><% } %>
+            <% if (item.estimatedCostRange?.label) { %><p class="wl-print-rec-cost-note"><%= item.estimatedCostRange.label %></p><% } %>
+            <% if (mapHref || (itemPhoto && item.imageCredit) || creditHref) { %>
+              <div class="wl-print-rec-footer">
+                <% if (mapHref) { %>
+                  <a class="wl-print-map-link wl-print-map-link--sm" href="<%= mapHref %>">
+                    <i class="fa-solid fa-location-arrow" aria-hidden="true"></i>
+                    <span>Directions</span>
+                  </a>
+                <% } %>
+                <% if ((itemPhoto && item.imageCredit) || creditHref) { %>
+                  <span class="wl-print-credit">
+                    <% if (creditHref) { %><a href="<%= creditHref %>"><%= item.imageCredit || "Photo source" %></a><% } else { %><%= item.imageCredit %><% } %>
+                  </span>
+                <% } %>
+              </div>
+            <% } %>
+          </div>
+        </article>
       <% }); %>
-    </ul>
+    </div>
   </section>
 <% }); %>

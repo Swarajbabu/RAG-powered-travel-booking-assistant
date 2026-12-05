@@ -4448,6 +4448,28 @@ body:has(.wl-itinerary-review) {
 }
 
 @media print {
+    html,
+    body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .skip-link,
+    .navbar,
+    .mobile-bottom-nav,
+    .mobile-nav-drawer,
+    .flash,
+    footer,
+    .site-footer,
+    .travel-guide-button,
+    .travel-guide-panel {
+        display: none !important;
+    }
+
     #main-content:has(> .wl-itinerary-print) {
         display: block;
         width: 100%;
@@ -4463,77 +4485,697 @@ body:has(.wl-itinerary-review) {
 
     .wl-itinerary-print {
         display: block;
-        color: #111;
-        font: 10.5pt/1.4 system-ui, sans-serif;
+        color: #1c1917;
+        font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+        font-size: 9.25pt;
+        line-height: 1.45;
+        font-variant-numeric: tabular-nums;
         overflow-wrap: anywhere;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
     }
 
     .wl-itinerary-print :is(h1, h2, h3, h4) {
-        margin: 0 0 2mm;
+        margin: 0;
+        color: #1c1917;
         font-weight: 700;
+        letter-spacing: -0.02em;
         line-height: 1.25;
         break-after: avoid-page;
     }
 
-    .wl-itinerary-print h1 { font-size: 21pt; }
-    .wl-itinerary-print h2 { font-size: 15pt; }
-    .wl-itinerary-print h3 { font-size: 12pt; }
-    .wl-itinerary-print h4 { font-size: 10.5pt; }
-
     .wl-itinerary-print :is(p, dl, ul) {
-        margin: 0 0 2mm;
-    }
-
-    .wl-itinerary-print ul {
-        padding-inline-start: 5mm;
-    }
-
-    .wl-itinerary-print > section,
-    .wl-itinerary-print .wl-print-stop {
-        margin-top: 5mm;
-        padding-top: 3mm;
-        border-top: 1px solid #aaa;
-    }
-
-    .wl-itinerary-print .wl-print-recommendations {
-        margin-top: 3mm;
-    }
-
-    .wl-itinerary-print .wl-print-facts > div,
-    .wl-itinerary-print li {
-        margin-bottom: 1mm;
-    }
-
-    .wl-itinerary-print .wl-print-facts > div {
-        break-inside: avoid;
-    }
-
-    .wl-itinerary-print :is(dt, dd) {
-        display: inline;
         margin: 0;
     }
 
-    .wl-itinerary-print dt::after {
-        content: ": ";
+    .wl-itinerary-print a {
+        color: #c93640;
+        text-decoration: none;
     }
 
-    .wl-itinerary-print .wl-print-photos img {
-        display: inline-block;
-        width: auto;
-        max-width: 100%;
-        height: 27mm;
-        object-fit: contain;
-        margin: 0 2mm 1mm 0;
-        vertical-align: top;
+    /* Branded cover header */
+    .wl-print-cover {
+        margin-bottom: 5mm;
     }
 
-    .wl-itinerary-print .wl-print-credit {
+    .wl-print-brand-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4mm;
+        margin-bottom: 3mm;
+    }
+
+    .wl-print-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 2mm;
+    }
+
+    .wl-print-brand__mark {
+        display: inline-grid;
+        place-items: center;
+        width: 6.5mm;
+        height: 6.5mm;
+        border-radius: 1.8mm;
+        background: #fe424d;
+        color: #ffffff;
         font-size: 9pt;
     }
 
-    .wl-itinerary-print a {
-        color: inherit;
-        text-decoration: underline;
+    .wl-print-brand__name {
+        color: #1c1917;
+        font-size: 12pt;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+    }
+
+    .wl-print-brand__divider {
+        width: 1px;
+        height: 3.5mm;
+        background: #d6d3d1;
+    }
+
+    .wl-print-brand__tag {
+        color: #57534e;
+        font-size: 8.5pt;
+        font-weight: 600;
+    }
+
+    .wl-print-eyebrow-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 1mm 3mm;
+        border: 1px solid #e6b8bc;
+        border-radius: 999px;
+        background: #fff1f2;
+        color: #c93640;
+        font-size: 7.5pt;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+    }
+
+    .wl-print-hero {
+        padding: 4.5mm 5mm;
+        border: 1px solid #e7e5e4;
+        border-top: 1mm solid #fe424d;
+        border-radius: 3mm;
+        background: #ffffff;
+    }
+
+    .wl-print-title {
+        font-size: 20pt !important;
+        font-weight: 800 !important;
+        text-transform: capitalize;
+        margin-bottom: 1.5mm !important;
+    }
+
+    .wl-print-subtitle {
+        color: #57534e;
+        font-size: 8.75pt;
+        margin-bottom: 3.5mm !important;
+    }
+
+    .wl-print-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 2.5mm;
+        margin-bottom: 3.5mm;
+    }
+
+    .wl-print-kpi {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6mm;
+        padding: 2.5mm 3mm;
+        border: 1px solid #ebe6e0;
+        border-radius: 2.2mm;
+        background: #faf8f5;
+        break-inside: avoid;
+    }
+
+    .wl-print-kpi--accent {
+        border-color: #e6b8bc;
+        background: #fff7f5;
+    }
+
+    .wl-print-kpi__label {
+        color: #6b655f;
+        font-size: 7pt;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+    }
+
+    .wl-print-kpi__value {
+        color: #1c1917;
+        font-size: 10pt;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+
+    .wl-print-kpi--accent .wl-print-kpi__value {
+        color: #c93640;
+    }
+
+    .wl-print-kpi__sub {
+        color: #57534e;
+        font-size: 7.5pt;
+    }
+
+    .wl-print-facts--grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.5mm 4mm;
+        padding-top: 3mm;
+        border-top: 1px solid #ebe6e0;
+    }
+
+    .wl-print-facts > div {
+        break-inside: avoid;
+    }
+
+    .wl-print-facts dt {
+        display: block;
+        color: #6b655f;
+        font-size: 7pt;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    .wl-print-facts dd {
+        display: block;
+        margin: 0;
+        color: #1c1917;
+        font-size: 8.5pt;
+        font-weight: 500;
+    }
+
+    /* Section cards (checks, sources) */
+    .wl-print-section-card {
+        margin-bottom: 5mm;
+        padding: 4mm 4.5mm;
+        border: 1px solid #e7e5e4;
+        border-radius: 3mm;
+        background: #faf8f5;
+        break-inside: avoid;
+    }
+
+    .wl-print-section-card__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 3mm;
+        margin-bottom: 3mm;
+    }
+
+    .wl-print-section-card__head h2 {
+        font-size: 12pt;
+    }
+
+    .wl-print-status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.6mm 2.4mm;
+        border-radius: 999px;
+        font-size: 7.25pt;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .wl-print-status-pill--passed {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #bbf7d0;
+    }
+
+    .wl-print-status-pill--warn {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fde68a;
+    }
+
+    .wl-print-status-pill--muted {
+        background: #f5f4f1;
+        color: #57534e;
+        border: 1px solid #e7e5e4;
+    }
+
+    .wl-print-check-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 2mm;
+        margin-bottom: 3mm !important;
+    }
+
+    .wl-print-check-grid > div {
+        padding: 2mm 2.5mm;
+        border: 1px solid #ebe6e0;
+        border-radius: 2mm;
+        background: #ffffff;
+    }
+
+    .wl-print-notes-list {
+        margin: 0 !important;
+        padding: 2.5mm 3.5mm 2.5mm 6.5mm;
+        border: 1px solid #ebe6e0;
+        border-left: 0.8mm solid #c93640;
+        border-radius: 2mm;
+        background: #ffffff;
+        color: #44403c;
+        font-size: 8.25pt;
+    }
+
+    .wl-print-notes-list li + li {
+        margin-top: 1mm;
+    }
+
+    .wl-print-notes-list--compact {
+        margin-top: 2.5mm !important;
+        font-size: 8pt;
+    }
+
+    /* Day sections */
+    .wl-print-day {
+        margin-top: 5mm;
+    }
+
+    .wl-print-day + .wl-print-day {
+        break-before: page;
+        margin-top: 0;
+    }
+
+    .wl-print-day-header {
+        margin-bottom: 4mm;
+        padding: 4mm 4.5mm;
+        border: 1px solid #e6b8bc;
+        border-left: 1.2mm solid #fe424d;
+        border-radius: 3mm;
+        background: #fff7f5;
+        break-inside: avoid;
+        break-after: avoid;
+    }
+
+    .wl-print-day-header__top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2mm 2.5mm;
+        margin-bottom: 1.5mm;
+    }
+
+    .wl-print-day-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.8mm 2.8mm;
+        border-radius: 999px;
+        background: #fe424d;
+        color: #ffffff;
+        font-size: 8pt;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+    }
+
+    .wl-print-day-date {
+        padding: 0.6mm 2.4mm;
+        border: 1px solid #e6b8bc;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #44403c;
+        font-size: 8pt;
+        font-weight: 600;
+    }
+
+    .wl-print-day-header__top h2 {
+        font-size: 14pt;
+    }
+
+    .wl-print-day-summary {
+        color: #44403c;
+        font-size: 9pt;
+        margin-bottom: 2.5mm !important;
+    }
+
+    .wl-print-day-stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2mm;
+        margin-top: 2mm !important;
+    }
+
+    .wl-print-day-stats > div {
+        padding: 2mm 2.5mm;
+        border: 1px solid #ebe6e0;
+        border-radius: 2mm;
+        background: #ffffff;
+    }
+
+    .wl-print-muted-note {
+        margin-top: 2mm !important;
+        color: #6b655f;
+        font-size: 7.75pt;
+    }
+
+    /* Stop cards */
+    .wl-print-stop {
+        margin-bottom: 4.5mm;
+        padding: 4mm;
+        border: 1px solid #e7e5e4;
+        border-radius: 3mm;
+        background: #ffffff;
+    }
+
+    .wl-print-stop__core {
+        break-inside: avoid;
+    }
+
+    .wl-print-stop__top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 44mm;
+        gap: 4mm;
+        align-items: start;
+        break-inside: avoid;
+    }
+
+    .wl-print-stop__top--no-photo,
+    .wl-print-stop__top:has(> .wl-print-photo-frame.is-broken) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wl-print-stop__heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.5mm 2mm;
+        margin-bottom: 1.5mm;
+    }
+
+    .wl-print-stop__order {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 6.5mm;
+        height: 5.5mm;
+        padding: 0 1.6mm;
+        border-radius: 1.5mm;
+        background: #fff1f2;
+        border: 1px solid #e6b8bc;
+        color: #c93640;
+        font-size: 8pt;
+        font-weight: 700;
+    }
+
+    .wl-print-stop__heading h3 {
+        font-size: 11.5pt;
+    }
+
+    .wl-print-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.4mm 2.2mm;
+        border-radius: 999px;
+        font-size: 7.25pt;
+        font-weight: 600;
+    }
+
+    .wl-print-pill--category {
+        background: #f5f4f1;
+        color: #44403c;
+        border: 1px solid #e7e5e4;
+    }
+
+    .wl-print-pill--optional {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fde68a;
+    }
+
+    .wl-print-stop__badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5mm;
+        margin-bottom: 2mm;
+    }
+
+    .wl-print-stop__badges > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 1.2mm;
+        padding: 0.7mm 2mm;
+        border: 1px solid #ebe6e0;
+        border-radius: 1.5mm;
+        background: #faf8f5;
+        color: #44403c;
+        font-size: 7.75pt;
+        font-weight: 600;
+    }
+
+    .wl-print-stop__badges i {
+        color: #c93640;
+        font-size: 7.5pt;
+    }
+
+    .wl-print-stop__desc {
+        color: #44403c;
+        font-size: 8.75pt;
+        line-height: 1.45;
+        margin-bottom: 2mm !important;
+    }
+
+    .wl-print-stop__actions {
+        margin-top: 1.5mm !important;
+    }
+
+    .wl-print-map-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 1.4mm;
+        padding: 0.8mm 2.4mm;
+        border: 1px solid #e6b8bc;
+        border-radius: 1.6mm;
+        background: #fff7f5;
+        color: #c93640 !important;
+        font-size: 7.75pt;
+        font-weight: 600;
+        text-decoration: none !important;
+    }
+
+    .wl-print-map-link--sm {
+        padding: 0.5mm 1.8mm;
+        font-size: 7pt;
+    }
+
+    .wl-print-photo-frame.is-broken {
+        display: none !important;
+    }
+
+    .wl-print-photos {
+        display: grid;
+        gap: 1.5mm;
+    }
+
+    .wl-print-photos img {
+        display: block;
+        width: 100%;
+        height: 29mm;
+        object-fit: cover;
+        border-radius: 2.2mm;
+        border: 1px solid #e7e5e4;
+        background: #f5f4f1;
+    }
+
+    .wl-print-credit {
+        margin-top: 1mm !important;
+        color: #78716c;
+        font-size: 6.75pt;
+        line-height: 1.3;
+    }
+
+    .wl-print-credit a {
+        color: #78716c !important;
+    }
+
+    .wl-print-stop__details {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.8mm 4mm;
+        margin-top: 3mm !important;
+        padding: 2.8mm 3.2mm;
+        border: 1px solid #ebe6e0;
+        border-radius: 2.2mm;
+        background: #faf8f5;
+        break-inside: avoid;
+    }
+
+    /* Recommendations grid */
+    .wl-print-recommendations {
+        margin-top: 3.5mm;
+    }
+
+    .wl-print-recommendations--day {
+        margin-top: 4mm;
+        padding: 3.5mm;
+        border: 1px solid #e7e5e4;
+        border-radius: 3mm;
+        background: #ffffff;
+    }
+
+    .wl-print-recommendations__head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 3mm;
+        margin-bottom: 2mm;
+        padding-bottom: 1.2mm;
+        border-bottom: 1px solid #ebe6e0;
+        break-after: avoid;
+    }
+
+    .wl-print-recommendations__head h3 {
+        font-size: 11pt;
+    }
+
+    .wl-print-recommendations__head h4 {
+        font-size: 9.25pt;
+        color: #c93640;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+
+    .wl-print-recommendations__note {
+        color: #6b655f;
+        font-size: 7.5pt;
+        font-style: italic;
+    }
+
+    .wl-print-rec-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 2.2mm;
+    }
+
+    .wl-print-rec-card {
+        display: grid;
+        grid-template-columns: 18mm minmax(0, 1fr);
+        gap: 2.4mm;
+        align-items: start;
+        padding: 2.2mm;
+        border: 1px solid #ebe6e0;
+        border-radius: 2.2mm;
+        background: #fafaf9;
+        break-inside: avoid;
+    }
+
+    .wl-print-rec-card--no-photo,
+    .wl-print-rec-card:has(> .wl-print-rec-media.is-broken) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wl-print-rec-media {
+        width: 18mm;
+        height: 18mm;
+        border-radius: 1.8mm;
+        overflow: hidden;
+        border: 1px solid #e7e5e4;
+        background: #f5f4f1;
+    }
+
+    .wl-print-rec-media img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .wl-print-rec-body {
+        min-width: 0;
+    }
+
+    .wl-print-rec-title {
+        font-size: 8.5pt;
+        line-height: 1.25;
+        color: #1c1917;
+        margin-bottom: 0.6mm !important;
+    }
+
+    .wl-print-rec-meta {
+        color: #c93640;
+        font-size: 7.25pt;
+        font-weight: 600;
+        margin-bottom: 0.8mm !important;
+    }
+
+    .wl-print-rec-desc,
+    .wl-print-rec-tip,
+    .wl-print-rec-cost-note {
+        color: #44403c;
+        font-size: 7.75pt;
+        line-height: 1.35;
+        margin-bottom: 0.8mm !important;
+    }
+
+    .wl-print-rec-cost-note {
+        color: #6b655f;
+        font-size: 7pt;
+    }
+
+    .wl-print-rec-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.5mm 2.5mm;
+        margin-top: 1.2mm;
+    }
+
+    /* Planning trace grid */
+    .wl-print-trace {
+        margin-top: 5mm;
+    }
+
+    .wl-print-trace-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 2.2mm;
+    }
+
+    .wl-print-trace-item {
+        padding: 2.2mm 2.8mm;
+        border: 1px solid #ebe6e0;
+        border-radius: 2mm;
+        background: #ffffff;
+        break-inside: avoid;
+    }
+
+    .wl-print-trace-item__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 2mm;
+        margin-bottom: 0.8mm;
+        font-size: 8.25pt;
+    }
+
+    .wl-print-trace-item__meta {
+        color: #57534e;
+        font-size: 7.5pt;
+        line-height: 1.35;
+    }
+
+    .wl-print-doc-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 4mm;
+        margin-top: 5mm;
+        padding-top: 2.5mm;
+        border-top: 1px solid #e7e5e4;
+        color: #78716c;
+        font-size: 7.5pt;
     }
 }
 @media print {

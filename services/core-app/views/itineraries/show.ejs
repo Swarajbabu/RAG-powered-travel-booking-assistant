@@ -389,18 +389,55 @@
   }).replace(/</g, '\\u003c') %>;
 
   document.addEventListener("DOMContentLoaded", function () {
+    const hideBrokenPrintPhoto = (photo) => {
+      const frame = photo.closest(".wl-print-photo-frame");
+      if (!frame) return;
+      const siblings = [...frame.querySelectorAll("img")].filter((img) => img !== photo && !img.hidden);
+      photo.hidden = true;
+      if (!siblings.length) {
+        frame.classList.add("is-broken");
+      }
+    };
+
+    const preparePrintPhotos = async (waitForLoad = false) => {
+      const photos = [...document.querySelectorAll(".wl-itinerary-print img")];
+      photos.forEach((photo) => {
+        photo.loading = "eager";
+        if (!photo.dataset.printErrorBound) {
+          photo.dataset.printErrorBound = "true";
+          photo.addEventListener("error", () => hideBrokenPrintPhoto(photo));
+        }
+      });
+
+      if (waitForLoad && photos.length) {
+        let timeout;
+        await Promise.race([
+          Promise.allSettled(photos.map((photo) => {
+            if (photo.complete) return Promise.resolve();
+            return new Promise((resolve) => {
+              photo.addEventListener("load", resolve, { once: true });
+              photo.addEventListener("error", resolve, { once: true });
+            });
+          })),
+          new Promise((resolve) => { timeout = window.setTimeout(resolve, 4000); })
+        ]).finally(() => window.clearTimeout(timeout));
+      }
+
+      photos.forEach((photo) => {
+        if (!photo.complete || photo.naturalWidth === 0) {
+          hideBrokenPrintPhoto(photo);
+        }
+      });
+    };
+
+    window.addEventListener("beforeprint", () => {
+      preparePrintPhotos(false);
+    });
+
     const printButton = document.getElementById("printItineraryButton");
     if (printButton) {
       printButton.addEventListener("click", async () => {
-        const photos = [...document.querySelectorAll(".wl-itinerary-print img")];
-        photos.forEach((photo) => { photo.loading = "eager"; });
-        if (photos.length) {
-          let timeout;
-          await Promise.race([
-            Promise.allSettled(photos.map((photo) => photo.decode())),
-            new Promise((resolve) => { timeout = window.setTimeout(resolve, 2000); })
-          ]).finally(() => window.clearTimeout(timeout));
-        }
+        await preparePrintPhotos(true);
         window.print();
       });
     }

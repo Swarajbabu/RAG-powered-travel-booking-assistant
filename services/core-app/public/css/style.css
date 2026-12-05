@@ -1883,12 +1883,27 @@ body {
 
 @media print {
     @page {
-        margin: 14mm;
+        size: A4;
+        margin: 12mm 13mm;
+    }
+
+    html,
+    body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
     }
 
     .skip-link,
     .navbar,
+    .mobile-bottom-nav,
+    .mobile-nav-drawer,
+    .flash,
     footer,
+    .site-footer,
     .travel-guide-button,
     .travel-guide-panel,
     .itinerary-results .itinerary-no-print,
