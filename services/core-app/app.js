@@ -148,8 +148,8 @@ app.get(["/health", "/api/health"], (req, res) => {
     res.status(200).json({ status: "healthy", timestamp: new Date().toISOString() });
 });
 
-// Home Page & User Dashboard routes
-app.get("/", wrapAsync(homeController.renderHomeDashboard));
+// Root redirect & User Dashboard route
+app.get("/", (req, res) => res.redirect("/listings"));
 app.get("/dashboard", isLoggedIn, wrapAsync(homeController.renderUserDashboard));
 
 // Route mountings

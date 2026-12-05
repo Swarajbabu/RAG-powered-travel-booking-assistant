@@ -30,7 +30,7 @@ afterAll(async () => {
     }
 });
 
-describe("Public Homepage (GET /) & User Dashboard (GET /dashboard)", () => {
+describe("Root redirect (GET /) & User Dashboard (GET /dashboard)", () => {
     let travellerCookie;
     let hostUser;
     let travellerUser;
@@ -130,19 +130,11 @@ describe("Public Homepage (GET /) & User Dashboard (GET /dashboard)", () => {
         });
     });
 
-    test("Public homepage renders product story, multi-vertical search tabs, featured stays, and real DB reviews", async () => {
+    test("GET / redirects to /listings", async () => {
         const res = await request(app).get("/");
 
-        expect(res.status).toBe(200);
-        expect(res.text).toContain("Four connected ways Wanderlust helps you travel");
-        expect(res.text).toContain("From search to itinerary in four clear steps");
-        expect(res.text).toContain('role="tablist" aria-label="Search travel services"');
-        expect(res.text).toContain("Sunrise Ganga Haveli");
-        expect(res.text).not.toContain("Hidden Pending Villa");
-        expect(res.text).toContain("Spotless ghats view and seamless check-in.");
-        expect(res.text).toContain("Lucknow &rarr; Varanasi");
-        expect(res.text).toContain("3,540 incl. GST");
-        expect(res.text).toContain('href="/guest-login"');
+        expect(res.status).toBe(302);
+        expect(res.headers.location).toBe("/listings");
     });
 
     test("GET /dashboard requires authentication and redirects guests to /login", async () => {
@@ -195,9 +187,8 @@ describe("Public Homepage (GET /) & User Dashboard (GET /dashboard)", () => {
         });
 
         const homeRes = await request(app).get("/").set("Cookie", travellerCookie);
-        expect(homeRes.status).toBe(200);
-        expect(homeRes.text).toContain('href="/dashboard"');
-        expect(homeRes.text).toContain("Open my dashboard");
+        expect(homeRes.status).toBe(302);
+        expect(homeRes.headers.location).toBe("/listings");
 
         const dashRes = await request(app).get("/dashboard").set("Cookie", travellerCookie);
         expect(dashRes.status).toBe(200);

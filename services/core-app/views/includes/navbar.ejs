@@ -1,6 +1,5 @@
 <%
   const activePath = typeof currentPath !== "undefined" ? currentPath : "";
-  const isHomeActive = activePath === "/";
   const isDashboardActive = activePath === "/dashboard";
   const isExploreActive = activePath.startsWith("/listings");
   const isRoomSharesActive = activePath.startsWith("/room-shares");
@@ -9,7 +8,7 @@
 %>
 <nav class="navbar navbar-expand-xl sticky-top main-navbar wl-editorial-navbar">
     <div class="container-fluid px-xl-4 px-3 wl-header-inner">
-        <a class="navbar-brand d-flex align-items-center" href="/" aria-label="Wanderlust home">
+        <a class="navbar-brand d-flex align-items-center" href="/listings" aria-label="Wanderlust stays">
             <i class="fa-solid fa-compass brand-icon me-2" aria-hidden="true"></i>
             <span class="brand-text">wanderlust</span>
         </a>
@@ -26,7 +25,6 @@
 
         <div class="wl-navbar-desktop d-none d-xl-flex" id="navbarNavAltMarkup">
             <nav class="wl-primary-links" aria-label="Primary navigation">
-                <a class="wl-editorial-link <%= isHomeActive ? 'is-active' : '' %>" href="/"<%= isHomeActive ? ' aria-current="page"' : '' %>>Home</a>
                 <a class="wl-editorial-link <%= isExploreActive ? 'is-active' : '' %>" href="/listings"<%= isExploreActive ? ' aria-current="page"' : '' %>>Explore</a>
                 <a class="wl-editorial-link <%= isRoomSharesActive ? 'is-active' : '' %>" href="/room-shares" title="Find roommates and shared stays"<%= isRoomSharesActive ? ' aria-current="page"' : '' %>>Room shares</a>
                 <a class="wl-editorial-link <%= isCarPoolsActive ? 'is-active' : '' %>" href="/car-pools" title="Find or post a shared ride"<%= isCarPoolsActive ? ' aria-current="page"' : '' %>>Car pools</a>
@@ -105,7 +103,7 @@
 <!-- Mobile Navigation Drawer (< 1200px) -->
 <div class="offcanvas offcanvas-end mobile-nav-drawer d-xl-none" tabindex="-1" id="mobileNavOffcanvas" aria-labelledby="mobileNavOffcanvasLabel">
     <div class="offcanvas-header border-bottom py-3 px-3">
-        <a class="d-flex align-items-center text-decoration-none" href="/" id="mobileNavOffcanvasLabel">
+        <a class="d-flex align-items-center text-decoration-none" href="/listings" id="mobileNavOffcanvasLabel">
             <i class="fa-solid fa-compass brand-icon me-2" aria-hidden="true"></i>
             <span class="brand-text">wanderlust</span>
         </a>
@@ -161,14 +159,6 @@
         <!-- Categorized Mobile Navigation Links -->
         <div class="mobile-drawer-nav px-3 pb-4">
             <div class="drawer-section-label">Explore</div>
-            <a href="/" class="mobile-drawer-item">
-                <div class="drawer-item-left">
-                    <i class="fa-solid fa-house drawer-item-icon text-secondary" aria-hidden="true"></i>
-                    <span>Home dashboard</span>
-                </div>
-                <i class="fa-solid fa-chevron-right drawer-item-chevron" aria-hidden="true"></i>
-            </a>
-
             <a href="/listings" class="mobile-drawer-item">
                 <div class="drawer-item-left">
                     <i class="fa-solid fa-compass drawer-item-icon text-secondary" aria-hidden="true"></i>
