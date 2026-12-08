@@ -1,0 +1,50 @@
+services:
+  rag-service:
+    build:
+      context: ./services/rag-service
+    container_name: wanderlust-rag
+    env_file:
+      - .env
+    expose:
+      - "8001"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  ai-planner-service:
+    build:
+      context: ./services/ai-planner-service
+    container_name: wanderlust-planner
+    env_file:
+      - .env
+    expose:
+      - "8002"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  core-app:
+    build:
+      context: ./services/core-app
+    container_name: wanderlust-core
+    env_file:
+      - .env
+    environment:
+      PORT: "8081"
+      RAG_SERVICE_URL: "http://rag-service:8001"
+      PLANNER_SERVICE_URL: "http://ai-planner-service:8002"
+      PLANNER_PROGRESS_CALLBACK_URL: "http://core-app:8081/internal/itinerary-progress"
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      - rag-service
+      - ai-planner-service
+    restart: unless-stopped
