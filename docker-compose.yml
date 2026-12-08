@@ -21,6 +21,8 @@ services:
     container_name: wanderlust-planner
     env_file:
       - .env
+    environment:
+      PLANNER_PROGRESS_CALLBACK_URL: "http://core-app:8081/internal/itinerary-progress"
     expose:
       - "8002"
     restart: unless-stopped
