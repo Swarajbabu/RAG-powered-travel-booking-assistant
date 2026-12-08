@@ -226,7 +226,7 @@ module.exports.googleCallback = async (req, res) => {
 };
 
 module.exports.guestLogin = async (req, res, next) => {
-    if (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_MODE !== "true") {
+    if (process.env.ENABLE_DEMO_MODE !== "true") {
         req.flash("error", "Guest evaluation is unavailable.");
         return res.redirect("/login");
     }

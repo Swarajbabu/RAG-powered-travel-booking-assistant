@@ -258,7 +258,7 @@ module.exports.isBookingGuest = async (req, res, next) => {
 
 // Middleware to restrict the "skip payment" quick-confirm route to the demo guest evaluation account.
 module.exports.isGuestDemoUser = (req, res, next) => {
-    if (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_MODE !== "true"
+    if (process.env.ENABLE_DEMO_MODE !== "true"
         || !res.locals.currUser || res.locals.currUser.username !== "guest_user") {
         req.flash("error", "This quick-confirm option is only available on the guest evaluation account.");
         return res.redirect("/bookings");

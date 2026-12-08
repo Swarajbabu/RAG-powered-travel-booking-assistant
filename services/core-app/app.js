@@ -128,6 +128,9 @@ app.use(isActiveAccount);
 // Expose flash messages, CSRF tokens, and current user to locals
 app.use((req, res, next) => {
     const isHealthProbe = req.path === "/favicon.ico" || req.path === "/health" || req.path === "/api/health" || req.path === "/ready";
+    if (!isHealthProbe && process.env.NODE_ENV !== "test" && req.session && !req.session.csrfInit) {
+        req.session.csrfInit = true;
+    }
     res.locals.csrfToken = process.env.NODE_ENV === "test" || isHealthProbe ? "mock-csrf-token" : generateCsrfToken(req, res);
     const hasFlashMessages = Boolean(req.session && req.session.flash && Object.keys(req.session.flash).length > 0);
     res.locals.success = hasFlashMessages ? req.flash("success") : [];
