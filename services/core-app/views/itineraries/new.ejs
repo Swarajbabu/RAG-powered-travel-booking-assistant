@@ -46,7 +46,7 @@
         <div class="wl-planner-field">
           <label for="days">Trip duration</label>
           <div class="wl-planner-input-suffix">
-            <input type="number" id="days" name="itinerary[days]" class="form-control" min="1" max="7" step="1" value="<%= prefill.days || 3 %>" required aria-describedby="daysHint daysError">
+            <input type="number" id="days" name="itinerary[days]" class="form-control" min="1" max="7" step="1" value="<%= prefill.days || 2 %>" required aria-describedby="daysHint daysError">
             <span>days</span>
           </div>
           <small id="daysHint" class="wl-planner-hint">1 to 7 days</small>
@@ -133,7 +133,12 @@
           <small id="foodPreferenceHint" class="wl-planner-hint">Suggestions are not allergy or dietary-safety verified</small>
         </div>
         <fieldset class="wl-planner-field wl-planner-field--wide wl-planner-interests">
-          <legend>Interests <span class="wl-planner-optional">Optional</span></legend>
+          <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <legend class="mb-0">Interests <span class="wl-planner-optional">Optional</span></legend>
+            <button type="button" id="toggleAllInterestsBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+              Select all
+            </button>
+          </div>
           <p class="wl-planner-hint">Leave unselected for a balanced mix</p>
           <% const selectedInterests = Array.isArray(prefill.interests) ? prefill.interests : []; %>
           <div class="wl-planner-interest-list">

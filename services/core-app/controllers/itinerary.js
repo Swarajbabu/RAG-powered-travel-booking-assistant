@@ -351,7 +351,7 @@ function deriveStayDays({ booking, listing, queryDays }) {
     if (/\bweek\b/i.test(titleText)) return 7;
     if (listing && ["Farms", "Camping", "Rooms"].includes(listing.category)) return 2;
     if (listing && ["Mountains", "Iconic Cities", "Houseboats"].includes(listing.category)) return 3;
-    return 3;
+    return 2;
 }
 
 function deriveInterests({ listing, booking, user }) {

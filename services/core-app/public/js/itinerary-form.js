@@ -11,6 +11,26 @@
     const startTimeInput = document.getElementById("dailyStartTime");
     const hoursInput = document.getElementById("dailyHours");
     const submitButton = document.getElementById("generateItineraryBtn");
+    const toggleAllInterestsBtn = document.getElementById("toggleAllInterestsBtn");
+    const interestCheckboxes = Array.from(form.querySelectorAll('input[name="itinerary[interests][]"]'));
+
+    function syncInterestToggleLabel() {
+        if (!toggleAllInterestsBtn || !interestCheckboxes.length) return;
+        const allChecked = interestCheckboxes.every((cb) => cb.checked);
+        toggleAllInterestsBtn.textContent = allChecked ? "Clear all" : "Select all";
+    }
+
+    if (toggleAllInterestsBtn && interestCheckboxes.length) {
+        toggleAllInterestsBtn.addEventListener("click", () => {
+            const shouldCheckAll = !interestCheckboxes.every((cb) => cb.checked);
+            interestCheckboxes.forEach((cb) => {
+                cb.checked = shouldCheckAll;
+            });
+            syncInterestToggleLabel();
+        });
+        interestCheckboxes.forEach((cb) => cb.addEventListener("change", syncInterestToggleLabel));
+        syncInterestToggleLabel();
+    }
 
     function updatePlaceCountFields() {
         const mode = countModeSelect.value;
