@@ -1,6 +1,8 @@
 # Wanderlust
 
-**Wanderlust** is a full-stack vacation rental marketplace, split-payment social travel platform, AI multi-day trip planner, and hybrid Live-DB + Document RAG travel assistant built with **Node.js / Express**, **MongoDB Atlas**, and two **FastAPI Python microservices** (powered by **Google Gemini** and **Groq**).
+> **Live Deployment:** [https://w.swarajvecha.in](https://w.swarajvecha.in/listings) · **Architecture Diagrams:** [docs/architecture.md](docs/architecture.md)
+
+**Wanderlust** is a full-stack vacation rental marketplace, split-payment social travel platform, multi-agent AI trip planner, and hybrid Live-DB + Document RAG travel assistant built with **Node.js / Express**, **MongoDB Atlas**, and two **FastAPI Python microservices** (powered by **Google Gemini** and **Groq**), containerized with **Docker Compose** and deployed on **AWS EC2** behind **Nginx + Let's Encrypt HTTPS**.
 
 ---
 
@@ -98,6 +100,7 @@ flowchart LR
 | **Security & Validation** | `passport`, `passport-local-mongoose`, `passport-google-oauth20`, `bcrypt`, `csrf-csrf`, `helmet`, `express-rate-limit`, `joi`, `winston` |
 | **RAG Service (`services/rag-service`)** | Python FastAPI, Uvicorn, Pydantic, PyMongo, `pypdf`, `sentence-transformers/all-MiniLM-L6-v2`, NumPy, `httpx` + Google Gemini (`gemini-2.5-flash`) |
 | **AI Planner (`services/ai-planner-service`)** | Python FastAPI, Uvicorn, Pydantic, `httpx` + Groq (`openai/gpt-oss-20b`) + Mapbox Geocoding/Directions |
+| **Deployment & Infra** | Docker, Docker Compose, AWS EC2 (`ap-south-1`), Nginx Reverse Proxy (SSE-ready), Certbot (Let's Encrypt SSL) |
 | **Testing** | Jest `30.4.2`, Supertest `7.2.2`, `mongodb-memory-server 11.2.0`, `pytest` |
 
 ---
@@ -105,10 +108,15 @@ flowchart LR
 ## Project Structure
 
 ```text
-Ai Rag WanderLust/
+RAG-powered-travel-booking-assistant/
 ├── .env.example                          # Shared environment variable reference
-├── Procfile                              # Starts the core service from the repository root
+├── docker-compose.yml                    # Multi-container orchestration (core-app, rag-service, ai-planner-service)
+├── deploy/
+│   └── nginx/
+│       └── wanderlust.conf               # Reverse proxy config with SSE buffering disabled & 180s timeout
 ├── docs/
+│   ├── architecture.md                   # Visual Mermaid architecture & data-flow diagrams
+│   ├── production-readiness-audit.md     # Production readiness audit notes
 │   └── screenshots/                      # Desktop & mobile UI screenshots
 ├── shared/
 │   └── contracts/                        # Cross-service JSON request/response schemas
@@ -117,32 +125,74 @@ Ai Rag WanderLust/
 │       ├── plan.request.json
 │       └── plan.response.json
 └── services/
-    ├── core-app/                         # Primary Node.js + Express application
-    │   ├── app.js                        # App setup, Helmet CSP, CSRF, Passport, route mounting
-    │   ├── middleware.js                 # Auth, isAdmin, isActiveAccount, ownership & Joi guards
+    ├── core-app/                         # Primary Node.js + Express application (Dockerfile included)
+    │   ├── app.js                        # App setup, Helmet CSP, session-bound CSRF, Passport, route mounting
+    │   ├── middleware.js                 # Auth, isAdmin, isActiveAccount, isGuestDemoUser, ownership & Joi guards
     │   ├── schema.js                     # Joi request validation schemas
     │   ├── cloudconfig.js                # Cloudinary multer storage setup
     │   ├── config/                       # db, env validation, csrf, logger, email, passport, session
     │   ├── controllers/                  # admin, booking, carPool, chat, host, itinerary, listing, otp, review, roomShare, user
     │   ├── models/                       # User, Listing, Booking, Review, RoomSharePool, CarPool, Itinerary, ItineraryGenerationJob, AuditLog
     │   ├── routes/                       # Express routers mapped cleanly by domain
-    │   ├── services/                     # liveChatContext, ragClient, plannerClient, receiptQr
+    │   ├── services/                     # liveChatContext, ragClient, plannerClient, receiptQr, reservations, refunds
     │   ├── init/                         # Sample Indian destination seed data (data.js, index.js)
     │   ├── utils/                        # createAdmin.js CLI, ExpressError, wrapAsync, bookingHelpers, locationHierarchy
-    │   ├── public/                       # Modular page CSS (admin, auth, booking, index, itinerary, pages, show, style, etc.) & client JS
+    │   ├── public/                       # Modular page CSS & client JS (itinerary-form, itinerary-progress, travelGuideButton)
     │   ├── views/                        # EJS templates (admin, bookings, carPools, host, includes, itineraries, layouts, listings, pages, roomShares, users)
     │   └── tests/                        # Jest + Supertest suites
-    ├── rag-service/                      # FastAPI Hybrid RAG microservice
-    │   ├── main.py                       # /health, /ingest, /chat endpoints
-    │   ├── app/                          # config, embeddings, gemini, ingestion, mongo, retrieval
+    ├── rag-service/                      # FastAPI Hybrid RAG microservice (Dockerfile included)
+    │   ├── main.py                       # /health, /ready, /ingest, /chat endpoints
+    │   ├── app/
+    │   │   ├── config.py                 # Env & model/index settings
+    │   │   ├── prompts.py                # Grounded system instructions & prompt builder
+    │   │   ├── embeddings.py             # Sentence-transformer encoder (all-MiniLM-L6-v2)
+    │   │   ├── retrieval.py              # MongoDB Atlas Vector Search & audience filtering
+    │   │   ├── ingestion.py              # PDF extraction, chunking, hashing & bulk upsert
+    │   │   ├── gemini.py                 # Gemini HTTP client with 404/429/503 model fallback
+    │   │   ├── mongo.py                  # MongoDB Atlas client & index helpers
+    │   │   └── services/
+    │   │       └── chat_service.py       # Hybrid RAG workflow (vector + liveContext + citations)
     │   ├── documents/                    # Official Wanderlust PDF documentation (01..11)
     │   ├── notebooks/                    # index_documents helper notebook
     │   └── tests/                        # pytest suite
-    └── ai-planner-service/               # FastAPI Multi-Day Trip Planner microservice
+    └── ai-planner-service/               # FastAPI Multi-Agent Trip Planner microservice (Dockerfile included)
         ├── main.py                       # /health, /plan endpoints & strict Pydantic models
-        ├── app/                          # config, media, planner
+        ├── app/
+        │   ├── config.py                 # Groq & Mapbox settings
+        │   ├── state.py                  # Shared OrchestratorState, checkpoints & task models
+        │   ├── orchestrator.py           # Stateful central orchestrator coordinating all agents
+        │   ├── planner.py                # Groq structured-output client, Mapbox routing & scheduler
+        │   ├── media.py                  # Wikimedia Commons & photo resolution tools
+        │   ├── dedupe_and_validate.py    # Global duplicate detection & final quality checks
+        │   ├── prompts/
+        │   │   └── agent_prompts.py      # Centralized system prompts for Discovery, Meals & Research
+        │   └── agents/
+        │       ├── schemas.py            # Shared Pydantic I/O models
+        │       ├── requirement_agent.py  # Validates trip input into TravelProfile
+        │       ├── discovery_agent.py    # Discovers & geocodes candidate attractions
+        │       ├── meals_agent.py        # Plans distinct daily meals
+        │       ├── selection_agent.py    # Scores & spatially clusters stops per day
+        │       ├── place_research_agent.py # Bounded async worker pool for per-place deep research
+        │       ├── route_schedule_agent.py # Mapbox route estimates & timed daily schedules
+        │       ├── image_agent.py        # Unique verified photo resolution
+        │       └── dedupe_validation_agent.py # Self-correction loop & final itinerary validation
         └── tests/                        # pytest suite
 ```
+
+---
+
+## Multi-Agent AI Planner Architecture
+
+The Trip Planner (`services/ai-planner-service`) is organized into a stateful orchestrator (`app/orchestrator.py`) coordinating 8 specialized modules in `app/agents/` (full diagrams in [docs/architecture.md](docs/architecture.md)):
+
+1. **Requirement Agent (`requirement_agent.py`):** Validates form inputs (1–7 days, default 2 days, pace, budget, count mode) into a `TravelProfile` and flags schedule conflicts.
+2. **Destination Discovery Agent (`discovery_agent.py`):** Discovers diverse candidate attractions via Groq, geocodes via Mapbox, and deduplicates by normalized name & proximity.
+3. **Meals Recommendation Agent (`meals_agent.py`):** Runs in parallel with Discovery to generate distinct `breakfast`, `lunch`, and `dinner` ideas per day.
+4. **Selection & Clustering Agent (`selection_agent.py`):** Scores candidates against user interests, budget, and starting area, then clusters stops per day using nearest-neighbor ordering.
+5. **Place Research Worker Pool (`place_research_agent.py`):** Runs a bounded concurrent worker pool researching each selected stop independently (overview, local foods, photo spots, shopping, activities, and cost estimates) with isolated retries.
+6. **Route & Schedule Agent (`route_schedule_agent.py`):** Computes Mapbox travel times/distances and builds timed daily stop schedules and cost totals.
+7. **Image Research Agent (`image_agent.py`):** Resolves unique, non-duplicated photos across all stops, nested recommendations, and meals.
+8. **Deduplication & Validation Agent (`dedupe_validation_agent.py`):** Detects global duplicates or incomplete tasks, runs a backward/forward self-correction loop, and emits final validation status.
 
 ---
 
@@ -207,16 +257,18 @@ Copy `.env.example` to `.env` at the repository root (each Python service also r
 ### Optional & Microservice Variables
 | Variable | Default / Purpose |
 | :--- | :--- |
-| `PORT` | Core-app HTTP port (default `8080`, commonly `8081` locally) |
-| `ENABLE_DEMO_MODE` | Explicit opt-in for the isolated demo account outside production |
-| `RAZORPAY_WEBHOOK_SECRET` | Webhook HMAC signature verification |
+| `PORT` | Core-app HTTP port (default `8080`, `8081` in Docker & local dev) |
+| `PUBLIC_APP_ORIGIN` | Canonical HTTPS origin in production (e.g. `https://w.swarajvecha.in`) |
+| `APP_BASE_URL` | Base URL used in links/callbacks (`https://w.swarajvecha.in`) |
+| `ENABLE_DEMO_MODE` | Set `true` to enable 1-click `guest_user` demo login & quick-confirm |
+| `RAZORPAY_WEBHOOK_SECRET` | Webhook HMAC signature verification (required in production) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Nodemailer SMTP delivery (falls back to Winston email stub in dev/test) |
 | `DEMO_HOST_PASSWORD`, `DEMO_GUEST_PASSWORD` | Override seeded host/guest passwords |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used by `init/index.js` and `utils/createAdmin.js` |
-| `RAG_SERVICE_URL`, `RAG_SERVICE_SECRET`, `RAG_CHAT_ENABLED`, `RAG_REQUEST_TIMEOUT_MS` | RAG microservice connection (`http://127.0.0.1:8001` or `:8000`) |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`, `EMBEDDING_MODEL`, `ATLAS_VECTOR_INDEX` | `rag-service` LLM, embeddings & Atlas vector index name (`rag_vector_index`) |
-| `PLANNER_SERVICE_URL`, `PLANNER_SERVICE_SECRET`, `PLANNER_REQUEST_TIMEOUT_MS` | AI Trip Planner connection (`http://127.0.0.1:8002`) |
-| `PLANNER_PROGRESS_CALLBACK_URL`, `PLANNER_GROQ_MODEL`, `GROQ_API_KEY` | Planner callback endpoint & Groq model (`openai/gpt-oss-20b`) |
+| `RAG_SERVICE_URL`, `RAG_SERVICE_SECRET`, `RAG_CHAT_ENABLED`, `RAG_REQUEST_TIMEOUT_MS` | RAG microservice connection (`http://rag-service:8001` in Docker, `http://127.0.0.1:8001` locally) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `EMBEDDING_MODEL`, `ATLAS_VECTOR_INDEX` | `rag-service` LLM (with automatic fallback on 404/429/503), embeddings & Atlas vector index (`rag_vector_index`) |
+| `PLANNER_SERVICE_URL`, `PLANNER_SERVICE_SECRET`, `PLANNER_REQUEST_TIMEOUT_MS` | AI Trip Planner connection (`http://ai-planner-service:8002` in Docker, `http://127.0.0.1:8002` locally) |
+| `PLANNER_PROGRESS_CALLBACK_URL`, `PLANNER_GROQ_MODEL`, `GROQ_API_KEY` | Planner callback endpoint (`http://core-app:8081/internal/itinerary-progress` in Docker) & Groq model |
 
 ---
 
@@ -258,6 +310,27 @@ python -m venv .venv
 
 ---
 
+## Production Deployment (Docker Compose + AWS EC2 + Nginx + Certbot)
+
+All 3 microservices are containerized (`services/*/Dockerfile`) and orchestrated via `docker-compose.yml` on AWS EC2 (`ap-south-1` Mumbai, aligned with MongoDB Atlas for low DB latency):
+
+```bash
+# On Ubuntu EC2 with Docker Compose, Nginx & Certbot installed:
+git clone -b audit/production-readiness https://github.com/Swarajbabu/RAG-powered-travel-booking-assistant.git wanderlust
+cd wanderlust
+# Configure .env (NODE_ENV=production, PUBLIC_APP_ORIGIN=https://w.swarajvecha.in, etc.)
+sudo docker compose up -d --build
+
+# Configure Nginx reverse proxy & Let's Encrypt SSL:
+sudo cp deploy/nginx/wanderlust.conf /etc/nginx/sites-available/wanderlust
+sudo ln -sf /etc/nginx/sites-available/wanderlust /etc/nginx/sites-enabled/wanderlust
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d w.swarajvecha.in
+```
+
+---
+
 ### Operational checks before payment traffic
 
 Use a MongoDB replica set or sharded cluster. Core reservations, itinerary publication, and refund state use MongoDB transactions. Do not run mixed core revisions while changing payment and inventory behavior. Audit existing overlapping reservations and unresolved payments before the deployment.
@@ -279,14 +352,14 @@ Demo seed accounts are created in the isolated `wanderlust_demo` database. Set t
 
 | Domain | Endpoints | Access |
 | :--- | :--- | :--- |
-| **System** | `GET /`, `GET /health`, `GET /api/health`, `GET /favicon.ico` | Public |
-| **Auth & Profile** | `GET/POST /signup`, `GET/POST /login`, `GET/POST /guest-login`, `GET /logout`, `GET/POST /forgot-password`, `GET/POST /reset-password/:token`, `GET /auth/google`, `GET /auth/google/callback`, `GET/POST /login/otp/request`, `GET/POST /login/otp/verify` | Public / Guest |
+| **System** | `GET /`, `GET /health`, `GET /api/health`, `GET /ready`, `GET /favicon.ico` | Public |
+| **Auth & Profile** | `GET/POST /signup`, `GET/POST /login`, `POST /guest-login`, `POST /guest-data/clear`, `POST /logout`, `GET/POST /forgot-password`, `GET/POST /reset-password/:token`, `GET /auth/google`, `GET /auth/google/callback`, `GET/POST /login/otp/request`, `GET/POST /login/otp/verify` | Public / Guest |
 | **Wishlist & Profile** | `POST /listings/:id/wishlist`, `GET /wishlist`, `GET/PATCH /profile` | Authenticated |
 | **Listings & Reviews** | `GET /listings`, `GET /listings/:id`, `GET /listings/new`, `POST /listings`, `GET /listings/:id/edit`, `PUT/DELETE /listings/:id`, `POST /listings/:id/reviews`, `DELETE /listings/:id/reviews/:reviewId` | Public read; Verified/Owner/Author mutations |
-| **Bookings & Checkout** | `GET /listings/:id/book`, `POST /listings/:id/bookings`, `GET /listings/:id/bookings/booked-dates`, `GET /bookings`, `PATCH /bookings/:bookingId/edit-dates\|cancel\|confirm\|guest-confirm`, `GET /bookings/:bookingId/checkout\|receipt`, `POST /bookings/:bookingId/verify-payment`, `POST /webhooks/razorpay`, `DELETE /bookings/guest-clear` | Authenticated / Guest / Owner / HMAC Webhook |
-| **Room Shares** | `GET/POST /room-shares`, `GET/POST /listings/:id/room-shares(/new)`, `GET /room-shares/:poolId(/sync\|checkout\|messages)`, `POST /room-shares/:poolId/(select-stay\|join\|lock\|verify-payment\|messages)`, `PATCH /room-shares/:poolId/(participants/:participantId\|cancel)` | Public browse; Verified / Member actions |
-| **Car Pools** | `GET/POST /car-pools`, `GET /car-pools/new`, `GET /car-pools/:tripId`, `POST /car-pools/:tripId/(join\|messages\|contact)`, `PATCH /car-pools/:tripId/passengers/:passengerId` | Public browse; Verified / Driver actions |
-| **AI Itineraries** | `GET /itineraries`, `GET /itineraries/new`, `POST /itineraries/generate`, `GET /itineraries/generation/:jobId(/status\|events)`, `GET/DELETE /itineraries/:id`, `GET /itineraries/:id/days/:dayNumber/stops/:order`, `POST .../swap`, `POST /internal/itinerary-progress` | Authenticated (`POST /internal/itinerary-progress` internal) |
+| **Bookings & Checkout** | `GET /listings/:id/book`, `POST /listings/:id/bookings`, `GET /listings/:id/bookings/booked-dates`, `GET /bookings`, `POST /bookings/clear-all`, `PATCH /bookings/:bookingId/edit-dates\|cancel\|confirm\|guest-confirm`, `GET /bookings/:bookingId/checkout\|receipt`, `POST /bookings/:bookingId/verify-payment`, `POST /webhooks/razorpay`, `DELETE /bookings/guest-clear` | Authenticated / Guest / Owner / HMAC Webhook |
+| **Room Shares** | `GET/POST /room-shares`, `POST /room-shares/clear-all`, `GET/POST /listings/:id/room-shares(/new)`, `GET /room-shares/:poolId(/sync\|checkout\|messages)`, `POST /room-shares/:poolId/(select-stay\|join\|lock\|verify-payment\|messages)`, `PATCH /room-shares/:poolId/(participants/:participantId\|cancel)` | Public browse; Verified / Member actions |
+| **Car Pools** | `GET/POST /car-pools`, `POST /car-pools/clear-all`, `GET /car-pools/new`, `GET /car-pools/:tripId`, `POST /car-pools/:tripId/(join\|messages\|contact)`, `PATCH /car-pools/:tripId/passengers/:passengerId` | Public browse; Verified / Driver actions |
+| **AI Itineraries** | `GET /itineraries`, `POST /itineraries/clear-all`, `GET /itineraries/new`, `POST /itineraries/generate`, `GET /itineraries/generation/:jobId(/status\|events)`, `GET/DELETE /itineraries/:id`, `GET /itineraries/:id/days/:dayNumber/stops/:order`, `POST .../swap`, `POST /internal/itinerary-progress` | Authenticated (`POST /internal/itinerary-progress` internal) |
 | **Host Dashboard** | `GET /host/dashboard` | Authenticated |
 | **Admin Console** | `GET /admin`, `GET /admin/(users\|listings\|bookings\|reviews\|community\|audit-logs)`, `PATCH /admin/users/:id/(role\|status\|verify)`, `PATCH /admin/listings/:id/(moderation\|feature)`, `DELETE /admin/listings/:id`, `PATCH /admin/bookings/:id/(status\|refund)`, `DELETE /admin/reviews/:id`, `PATCH /admin/(room-shares\|car-pools)/:id/close` | Strict `role === "admin"` |
 | **RAG Chat & Docs** | `POST /api/chat`, `GET /help`, `GET /cancellation-policy`, `GET /privacy`, `GET /terms` | Public (scoped user context if signed in) |
