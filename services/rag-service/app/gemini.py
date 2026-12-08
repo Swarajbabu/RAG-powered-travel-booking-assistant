@@ -49,8 +49,21 @@ def generate_grounded_answer(
         history=history,
     )
 
-    encoded_model = quote(str(model or "").strip(), safe="")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{encoded_model}:generateContent"
+    primary_model = str(model or "").strip()
+    fallback_models = [
+        m for m in (
+            primary_model,
+            "gemini-3.5-flash-lite",
+            "gemini-flash-lite-latest",
+            "gemini-flash-latest",
+            "gemini-3.5-flash",
+            "gemini-2.5-flash",
+        )
+        if m
+    ]
+    # Deduplicate while preserving order
+    candidate_models = list(dict.fromkeys(fallback_models))
+
     payload = {
         "system_instruction": {
             "parts": [{"text": SYSTEM_INSTRUCTION}]
@@ -66,14 +79,26 @@ def generate_grounded_answer(
     }
 
     client = _get_http_client(timeout_ms)
-    response = client.post(
-        url,
-        headers={"x-goog-api-key": api_key},
-        json=payload,
-        timeout=max(1.0, timeout_ms / 1000),
-    )
+    per_attempt_timeout = min(12.0, max(1.0, timeout_ms / 1000))
+    response = None
+    for candidate_model in candidate_models:
+        encoded_model = quote(candidate_model, safe="")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{encoded_model}:generateContent"
+        try:
+            response = client.post(
+                url,
+                headers={"x-goog-api-key": api_key},
+                json=payload,
+                timeout=per_attempt_timeout,
+            )
+        except httpx.TimeoutException:
+            response = None
+            continue
+        if response.status_code in {404, 429, 503}:
+            continue
+        break
 
-    if response.status_code >= 400:
+    if response is None or response.status_code >= 400:
         raise RuntimeError("Gemini returned an unavailable or invalid response")
 
     payload = response.json()
